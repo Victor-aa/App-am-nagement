@@ -19,7 +19,7 @@ export interface Ligne {
   axe?: Axe
 }
 
-export interface Achat { nom: string; quantite: number }
+export interface Achat { nom: string; quantite: number; equipement: boolean }
 
 const lettre = (i: number): string => (i >= 26 ? lettre(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26))
 
@@ -30,12 +30,12 @@ export function dimensionsPlan(p: Piece): [number, number] {
 
 export function listeDebit(instances: Pick<Instance, 'meuble'>[]): { lignes: Ligne[]; achats: Achat[] } {
   const lignes: Ligne[] = []
-  const achats = new Map<string, number>()
-  const ajouter = (nom: string, q: number) => achats.set(nom, (achats.get(nom) ?? 0) + q)
+  const achats = new Map<string, Achat>()
+  const ajouter = (nom: string, q: number, equipement: boolean) => achats.set(nom, { nom, quantite: (achats.get(nom)?.quantite ?? 0) + q, equipement })
   instances.forEach(({ meuble }, i) => {
     const groupes = new Map<string, Ligne>()
     for (const p of meuble.pieces) {
-      if (p.genre === 'equipement') { ajouter(p.nom, 1); continue }
+      if (p.genre === 'equipement') { if (!p.compris) ajouter(p.nom, 1, true); continue }
       const [l, h] = p.genre === 'barre' ? [p.taille[p.axe], 0] : dimensionsPlan(p)
       const cle = JSON.stringify([p.materiau, l, h, p.fil, p.decoupes.map(({ id: _, ...d }) => d), p.contour && [p.axe, p.contour]])
       const g = groupes.get(cle)
@@ -47,9 +47,9 @@ export function listeDebit(instances: Pick<Instance, 'meuble'>[]): { lignes: Lig
       }
     }
     lignes.push(...groupes.values())
-    for (const q of meuble.quincaillerie) ajouter(q.nom, q.quantite)
+    for (const q of meuble.quincaillerie) ajouter(q.nom, q.quantite, false)
   })
-  return { lignes, achats: [...achats].map(([nom, quantite]) => ({ nom, quantite })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')) }
+  return { lignes, achats: [...achats.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')) }
 }
 
 /** Surface nette en m² ; les découpes supposées ne pas se chevaucher. */

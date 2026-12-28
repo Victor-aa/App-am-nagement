@@ -106,7 +106,7 @@ const APPAREILS: [RegExp, (t: V3, couleur: string) => THREE.Mesh][] = [
   [/réchaud|plaque/i, ([L, H, P]) => {
     const hs = Math.min(26, H * 0.3), corps = bloc([L, H - hs, P], metal('inox'), [0, 0, 0], 6)
     corps.geometry.translate(0, -hs / 2, 0)
-    const n = L > P * 1.7 ? 2 : 1, y = H / 2 - hs, rb = Math.min(P * 0.3, L / n / 2.8)
+    const n = L > P * 1.5 ? 2 : 1, y = H / 2 - hs, rb = Math.min(P * 0.3, L / n / 2.8)
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) / n - 0.5) * L, z = -P * 0.06
       corps.add(rond(rb * 0.5, 9, metal('noir'), [x, y + 4.5, z]), rond(rb * 0.36, 5, metal('laiton'), [x, y + 11, z]))

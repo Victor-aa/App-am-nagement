@@ -58,7 +58,7 @@ export function Cote({ nom, valeur, unite = 'mm', min, max, pas = 10, surChange,
       <span className="cote-nom">{couleur && <i style={{ background: couleur }} />}{nom}</span>
       <span className="cote-saisie">
         <input
-          disabled={inactif} aria-invalid={!!alerte} inputMode="decimal" value={texte ?? mm(valeur)}
+          disabled={inactif} aria-invalid={!!alerte} inputMode="decimal" value={texte ?? (unite === '€' ? nombre(valeur, Number.isInteger(valeur) ? 0 : 2) : mm(valeur))}
           onFocus={(e) => e.target.select()}
           onChange={(e) => setTexte(e.target.value)}
           onBlur={() => { if (!annule.current && texte !== null) valider(calculer(texte)); annule.current = false; setTexte(null) }}

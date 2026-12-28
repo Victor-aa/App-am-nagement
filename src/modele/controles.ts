@@ -78,6 +78,9 @@ export function boitesPassages(v: Vehicule): { centre: [number, number, number];
 
 export interface Alerte { instance: string; texte: string }
 
+/** Hauteur du toit au-dessus du plancher de chargement. */
+export const hauteurToit = (v: Vehicule) => Math.max(v.chargement.hauteur, v.dimensions.hauteur - v.chargement.position.y)
+
 export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   const alertes: Alerte[] = []
   const obbs = new Map(instances.map((i) => [i.id, boites(i)]))
@@ -99,6 +102,12 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
         long = Math.max(long, Math.abs(q.z) - c.longueur / 2)
         larg = Math.max(larg, Math.abs(q.x) - largeurA(v, q.y) / 2)
       }
+    }
+    if (i.meuble.toit) {
+      // Le toit est plus étroit que les parois : sa largeur utile est celle du haut du véhicule.
+      const b = Math.max(long, larg)
+      if (b > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du bord du toit de ${Math.round(b)} mm` })
+      continue
     }
     if (haut > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du plafond de ${Math.round(haut)} mm` })
     if (long > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse de la zone de chargement de ${Math.round(long)} mm en longueur` })

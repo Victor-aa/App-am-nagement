@@ -375,7 +375,8 @@ export class SceneAmenagement {
     p.add(g.ecart)
     const i = this.projet.instances.find((x) => x.id === g.id)
     if (!i) return
-    if (g.vertical) {
+    if (g.vertical && i.meuble.toit) g.pos = i.pos
+    else if (g.vertical) {
       let y = Math.max(0, p.y)
       if (!e.altKey) {
         const b = boiteInstance(i), h = i.meuble.taille[1], plafond = this.projet.vehicule.chargement.hauteur
