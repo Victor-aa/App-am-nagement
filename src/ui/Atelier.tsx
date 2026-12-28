@@ -236,7 +236,7 @@ function OuvertureChoisie() {
         const u = ouvertureSimple(pieces, sens as SensOuverture, pieces.length === 1 ? pieces[0].nom : undefined)
         modifierAtelier((x) => ({ ...libre(x), ouvertures: [...(x.ouvertures ?? []), u] }))
       }} />
-      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Le curseur « Ouvrir » en haut montre le résultat.</p>
+      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Le curseur « Ouvrir » en haut montre le résultat.</p>
     </>}
   </Section>
 }

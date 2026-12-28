@@ -114,7 +114,7 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
           const mp = mi.clone().multiply(d).multiply(matricePiece(p))
           const b = boite(mp, p.taille)
           const voisin = instances.find((x) => x.id !== i.id && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
-          if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
+          if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
           for (const s of sommets(p)) {
             const q = s.applyMatrix4(mp)
             if (q.y > c.hauteur + 2) obstacle ||= 'le plafond'
@@ -125,7 +125,7 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
         }
         if (obstacle) break
       }
-      if (obstacle) alertes.push({ instance: i.id, texte: `: « ${o.nom} » ${ACTION[o.genre]}, gêné par ${obstacle}` })
+      if (obstacle) alertes.push({ instance: i.id, texte: `: « ${o.nom} » ${ACTION[o.genre]}, gêné par ${obstacle}` })
     }
   }
   return alertes

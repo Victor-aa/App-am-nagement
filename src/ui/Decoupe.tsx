@@ -97,7 +97,7 @@ function Document({ plans, lignes, achats, nom, trait, vehicule }: { plans: Plan
       {impossibles.length > 0 && <div className="alerte-bloc"><b>Pièces plus grandes que le matériau vendu</b>
         <ul>{[...new Set(impossibles.map((x) => `${x.r}, ${lignes.find((l) => l.repere === x.r)?.nom} : ne rentre pas dans ${x.m.nom} (${nombre(x.m.longueur)}${x.m.genre === 'panneau' ? ` × ${nombre(x.m.largeur)}` : ''} mm)`))].map((t) => <li key={t}>{t}</li>)}</ul></div>}
       {formes.length > 0 && paroiEstimee(vehicule) && <div className="alerte-bloc"><b>Avant de couper, mesure ta paroi</b>
-        <p>La forme des parois du {vehicule.marque} {vehicule.modele} est estimée. Reporte tes mesures dans « Corriger les cotes », puis essaie un gabarit en carton pour {formes.map((l) => l.repere).join(', ')}.</p></div>}
+        <p>La forme des parois du {vehicule.marque} {vehicule.modele} est estimée. Reporte tes mesures dans « Corriger les cotes », puis essaie un gabarit en carton pour {formes.map((l) => l.repere).join(', ')}.</p></div>}
       {plans.map((p) => p.panneaux ? p.panneaux.panneaux.map((f, k) => <Feuille key={p.materiau.id + k} f={f} p={p} k={k} lignes={lignes} />)
         : <section className="feuille" key={p.materiau.id}>
           <h2>{p.materiau.nom}<small>{p.nombre} × {nombre(p.materiau.longueur)} mm</small></h2>

@@ -36,13 +36,13 @@ export function FormulaireMaquette({ vehicule, fermer, fini }: { vehicule?: Vehi
     try {
       if (vehicule) await corrigerVehicule(v)
       else await ajouterVehicule(v, null)
-      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.` : `« ${c.nom} » est ajouté à tes véhicules.`)
+      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.` : `« ${c.nom} » est ajouté à tes véhicules.`)
       fini(v)
     } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
   }
 
   return (
-    <Fenetre titre={vehicule ? `Cotes de « ${vehicule.modele} »` : 'Créer mon van avec mes cotes'} fermer={fermer} large>
+    <Fenetre titre={vehicule ? `Cotes de « ${vehicule.modele} »` : 'Créer mon van avec mes cotes'} fermer={fermer} large>
       <div className="import">
         <div className="import-vue"><VueMaquette c={c} transparente={transparente} />
           <div className="outils"><div className="groupe">
@@ -91,7 +91,9 @@ function VueMaquette({ c, transparente }: { c: CotesMaquette; transparente: bool
   const cotes = useDeferredValue(c)
   useEffect(() => {
     const x = (vue.current = new Vue3D(hote.current!))
-    x.scene.add(new THREE.GridHelper(12000, 24, '#b3ac9e', '#cfc9bc'))
+    const grille = new THREE.GridHelper(12000, 24, '#b3ac9e', '#cfc9bc')
+    Object.assign(grille.material, { transparent: true, opacity: 0.35 })
+    x.scene.add(grille)
     premiere.current = true
     return () => { vue.current = null; x.detruire() }
   }, [])

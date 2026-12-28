@@ -1,7 +1,7 @@
 /* Couleurs. Les feuilles de découpe restent toujours claires, comme le papier qu'on imprime. */
 :root, .feuille {
   --encre: #24211c; --encre2: #6d675c; --trait: #e5e0d5; --trait-fort: #d3ccbe;
-  --fond: #f7f4ee; --carte: #fffefb; --champ: #fffefb; --creux: #efebe2; --survol: #ebe6db; --vue: #e6e1d6;
+  --fond: #f7f4ee; --carte: #fffefb; --champ: #fffefb; --creux: #efebe2; --survol: #ebe6db; --actif: #fffefb; --vue: #e6e1d6;
   --sapin: #2c5f4c; --sapin-fonce: #234d3e; --sur-sapin: #fbfaf5; --sapin-clair: #dfeae2;
   --cote: #a8481f; --cote-clair: #f8e6db; --danger: #a5342a;
   --ombre: 0 1px 2px #3a2f1c14, 0 6px 20px #3a2f1c14; --ombre-forte: 0 2px 6px #3a2f1c1a, 0 18px 50px #3a2f1c33;
@@ -10,7 +10,7 @@
   :root[data-theme=sombre] {
     color-scheme: dark;
     --encre: #f1ede4; --encre2: #aaa396; --trait: #383530; --trait-fort: #4b4740;
-    --fond: #1e1c19; --carte: #282622; --champ: #2f2c28; --creux: #2f2c28; --survol: #38352f; --vue: #35322d;
+    --fond: #1e1c19; --carte: #282622; --champ: #2f2c28; --creux: #2f2c28; --survol: #38352f; --actif: #47433b; --vue: #35322d;
     --sapin: #8cc3a6; --sapin-fonce: #a2d2b8; --sur-sapin: #14251d; --sapin-clair: #2d3f36;
     --cote: #f0a07a; --cote-clair: #45302480; --danger: #f09a8d;
     --ombre: 0 1px 2px #0004, 0 6px 20px #0004; --ombre-forte: 0 2px 6px #0005, 0 18px 50px #0008;
@@ -72,7 +72,7 @@ strong.marque { font: 600 20px var(--titres); padding-left: 4px; }
 .barre nav { display: flex; gap: 2px; background: var(--creux); border-radius: 11px; padding: 3px; }
 .barre nav button { border: 0; background: none; border-radius: 8px; padding: 6px 15px; color: var(--encre2); white-space: nowrap; }
 .barre nav button:hover { color: var(--encre); background: none; }
-.barre nav [aria-current], .barre nav [aria-current]:hover { background: var(--carte); color: var(--encre); font-weight: 600; box-shadow: 0 1px 3px #3a2f1c26; }
+.barre nav [aria-current], .barre nav [aria-current]:hover { background: var(--actif); color: var(--encre); font-weight: 600; box-shadow: 0 1px 3px #3a2f1c26; }
 .sauve { display: flex; align-items: center; gap: 4px; color: var(--encre2); font-size: 13px; white-space: nowrap; }
 .sauve svg { width: 14px; height: 14px; color: var(--sapin); }
 .barre-gauche .champ input { background: transparent; border-color: transparent; font-weight: 600; width: auto; text-overflow: ellipsis; field-sizing: content; min-width: 80px; max-width: 230px; }
@@ -150,7 +150,7 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .raccourcis .touches { margin-top: 10px; }
 .section b svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; color: var(--sapin); }
 
-.vue { position: relative; min-width: 0; min-height: 0; background: var(--vue); border-radius: 14px; }
+.vue { container-type: inline-size; position: relative; min-width: 0; min-height: 0; background: var(--vue); border-radius: 14px; }
 .toile { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
 .toile canvas { display: block; touch-action: none; }
 .etiquettes { position: absolute !important; inset: 0; pointer-events: none; }
@@ -167,12 +167,18 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .volet-corps { position: absolute; right: -4px; top: calc(100% + 10px); width: 344px; background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; box-shadow: var(--ombre-forte); padding: 8px 16px 16px; display: grid; gap: 9px; }
 .segments { display: flex; background: var(--creux); border-radius: 10px; padding: 3px; }
 .segments button { flex: 1 1 auto; white-space: nowrap; font-size: 13px; padding: 6px 8px; color: var(--encre2); }
-.segments [aria-pressed=true], .segments [aria-pressed=true]:hover { background: var(--carte); color: var(--encre); box-shadow: 0 1px 3px #3a2f1c26; }
+.segments [aria-pressed=true], .segments [aria-pressed=true]:hover { background: var(--actif); color: var(--encre); box-shadow: 0 1px 3px #3a2f1c26; }
 .volet-corps .puces button { border-radius: 99px; padding: 5px 13px; background: var(--creux); }
 .volet-corps .puces [aria-pressed=true] { background: var(--sapin-clair); }
 .battants { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 290px); }
 .battants button { padding: 8px 14px; border: 0; border-radius: 99px; background: var(--carte); box-shadow: var(--ombre); }
 .battants [aria-pressed=true] { color: var(--sapin); background: var(--sapin-clair); font-weight: 600; }
+@container (max-width: 650px) {
+  .volet-corps { right: auto; left: -4px; }
+  .battants { flex-direction: column; align-items: flex-end; }
+  .battants button { font-size: 13px; padding: 6px 12px; white-space: nowrap; }
+  .plaque u, .plaque span:not(.plaque-cotes) { font-size: 12px; }
+}
 .astuce, .saisie, .message { background: #2b2721; color: #f7f4ee; border-radius: 99px; font-size: 13px; box-shadow: var(--ombre-forte); }
 .astuce { position: absolute; bottom: 64px; left: 50%; translate: -50% 0; padding: 9px 18px; pointer-events: none; white-space: nowrap; }
 kbd { font: 500 11px var(--texte); border: 1px solid var(--trait-fort); border-radius: 5px; padding: 0 5px; color: var(--encre2); }
@@ -344,6 +350,7 @@ td small { display: block; color: var(--cote); }
   .achats-imprimes .aide { display: none; }
   details::details-content { content-visibility: visible; block-size: auto; }
   tr { break-inside: avoid; }
+  th, td { padding-block: 4px; }
 }
 
 .notes { display: grid; gap: 4px; padding-left: 16px; list-style: disc; font-size: 13px; }

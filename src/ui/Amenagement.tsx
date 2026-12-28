@@ -238,7 +238,7 @@ function Bibliotheque() {
       </button>
       {perso && <div className="carte-actions">
         <button className="lien" onClick={() => ouvrirAtelier(m)}>Modifier</button>
-        <button className="lien" onClick={() => { if (confirm(`Retirer « ${m.nom} » de ta bibliothèque ?`)) void supprimerDeBibliotheque(m.id) }}>Retirer</button>
+        <button className="lien" onClick={() => { if (confirm(`Retirer « ${m.nom} » de ta bibliothèque ?`)) void supprimerDeBibliotheque(m.id) }}>Retirer</button>
       </div>}
     </li>
   )
@@ -284,7 +284,7 @@ function Resume() {
         </Section>
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
           const nom = projet.instances.find((i) => i.id === a.instance)!.meuble.nom
-          return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
+          return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
         })}</ul></Section>}
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">

@@ -8,7 +8,7 @@ import { nombre } from './commun'
 import { GrilleVehicules, nomVehicule } from './Vehicules'
 
 const relatif = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' })
-/** « il y a 5 minutes », « hier », puis la date. */
+/** « il y a 5 minutes », « hier », puis la date. */
 export function quand(t: number, maintenant = Date.now()) {
   const minutes = Math.round((maintenant - t) / 60000)
   if (minutes < 1) return 'à l’instant'
@@ -58,7 +58,7 @@ function Carte({ p, renomme, surRenommer }: { p: ProjetRange; renomme: boolean; 
       {renomme ? <Renommer nom={projet.nom} fini={(nom) => { surRenommer(null); if (nom) essayer(() => renommerProjet(p.id, nom), 'Le projet n’a pas pu être renommé.') }} /> : <div className="carte-actions">
         <button className="icone" aria-label="Renommer" title="Renommer" onClick={() => surRenommer(p.id)}><Pencil /></button>
         <button className="icone" aria-label="Dupliquer" title="Dupliquer, pour essayer une variante" onClick={() => essayer(async () => surRenommer(await dupliquerProjet(p.id)), 'Le projet n’a pas pu être dupliqué.')}><Copy /></button>
-        <button className="icone" aria-label="Supprimer" title="Supprimer" onClick={() => { if (confirm(`Supprimer définitivement le projet « ${projet.nom} » ?`)) essayer(() => supprimerProjet(p.id), 'Le projet n’a pas pu être supprimé.') }}><Trash2 /></button>
+        <button className="icone" aria-label="Supprimer" title="Supprimer" onClick={() => { if (confirm(`Supprimer définitivement le projet « ${projet.nom} » ?`)) essayer(() => supprimerProjet(p.id), 'Le projet n’a pas pu être supprimé.') }}><Trash2 /></button>
       </div>}
     </li>
   )
