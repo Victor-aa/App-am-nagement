@@ -32,7 +32,7 @@ jobs:
           node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
       - name: Essayer la mise à jour depuis une version plus ancienne
         run: |
-          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=ancienne -c.compression=store
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=ancienne' '-c.compression=store'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $exe = Get-ChildItem ancienne/*-installation.exe | Select-Object -First 1
           Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\Ancienne"
