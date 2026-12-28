@@ -55,6 +55,7 @@ describe('prix indicatifs', () => {
     expect([...sans].sort()).toMatchInlineSnapshot(`
       [
         "Loquets de maintien en position relevée",
+        "Poignée de tirage",
         "Seau inox",
         "Tuyau de gaz N,N m",
       ]

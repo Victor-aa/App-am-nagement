@@ -27,7 +27,8 @@ function circuit(c: Contexte, amperes: number, o: { fusible?: number; fusibles?:
   c.quinc(nomFusible(o.fusible ?? calibreFusible(amperes)), o.fusibles ?? 1)
 }
 
-/** Volume en parts de l'encombrement : coin minimal puis coin maximal, et couleur. */
+/** Les appareils que src/scene/garnitures.ts sait dessiner (batterie, réfrigérateur, réservoir…) n'ont qu'un volume, sans détails en double.
+ *  Volume en parts de l'encombrement : coin minimal puis coin maximal, et couleur. */
 type Volume = [string, V3, V3, string]
 function objet(c: Contexte, nom: string, ...volumes: Volume[]) {
   const t: V3 = [c.L, c.H, c.P]
@@ -54,8 +55,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqbatterie', nom: 'Batterie auxiliaire', categorie: ELEC, description: 'Batterie lithium, coupe-batterie et fusible principal',
     taille: [344, 202, 172], params: [q('capacite', 'Capacité', 50, 300, 100, 10, 'Ah'), cable(1), poids(16)],
     construire(c) {
-      objet(c, `Batterie lithium ${c.param('capacite')} Ah`,
-        ['', [0, 0, 0], [1, 0.9, 1], '#3e4a4d'], ['borne +', [0.08, 0.9, 0.35], [0.18, 1, 0.65], '#b3372a'], ['borne -', [0.82, 0.9, 0.35], [0.92, 1, 0.65], '#20292b'])
+      objet(c, `Batterie lithium ${c.param('capacite')} Ah`, ['', [0, 0, 0], [1, 1, 1], '#3e4a4d'])
       circuit(c, 100)
       c.quinc('Coupe-batterie', 1)
     },
@@ -139,7 +139,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqfrigo', nom: 'Réfrigérateur à compression', categorie: CUISINE, description: 'Environ 50 litres, 12 V',
     taille: [380, 532, 482], params: [cable(3), poids(18)],
     construire(c) {
-      objet(c, 'Réfrigérateur à compression', ['', [0, 0, 0], [1, 1, 0.92], '#5b686b'], ['porte', [0, 0.02, 0.925], [1, 0.98, 0.97], '#77868a'], ['poignée', [0.1, 0.86, 0.971], [0.6, 0.9, 1], '#20292b'])
+      objet(c, 'Réfrigérateur à compression', ['', [0, 0, 0], [1, 1, 1], '#5b686b'])
       circuit(c, 5)
     },
   }),
@@ -147,20 +147,19 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqglaciere', nom: 'Glacière', categorie: CUISINE, description: 'Glacière à compression, environ 35 litres, 12 V',
     taille: [580, 450, 360], params: [cable(3), poids(12)],
     construire(c) {
-      objet(c, 'Glacière', ['', [0.06, 0, 0], [0.94, 0.8, 1], '#8c9a9c'], ['couvercle', [0.03, 0.8, 0], [0.97, 1, 1], '#5b686b'],
-        ['poignée gauche', [0, 0.6, 0.3], [0.06, 0.7, 0.7], '#3e4a4d'], ['poignée droite', [0.94, 0.6, 0.3], [1, 0.7, 0.7], '#3e4a4d'])
+      objet(c, 'Glacière', ['', [0, 0, 0], [1, 1, 1], '#8c9a9c'])
       circuit(c, 5)
     },
   }),
   eq({
     id: 'eqrechaud', nom: 'Réchaud', categorie: CUISINE, description: 'Réchaud à gaz portable, 2 feux', poseHauteur: 0,
     taille: [560, 90, 320], params: [poids(3)],
-    construire(c) { feux(c, 'Réchaud', '#4a5557') },
+    construire(c) { objet(c, 'Réchaud', ['', [0, 0, 0], [1, 1, 1], '#4a5557']) },
   }),
   eq({
     id: 'eqplaque', nom: 'Plaque de cuisson gaz', categorie: CUISINE, description: '2 feux, à encastrer dans un plan de travail',
     taille: [530, 100, 326], params: [poids(5)],
-    construire(c) { feux(c, 'Plaque de cuisson gaz 2 feux', '#aab4b6') },
+    construire(c) { objet(c, 'Plaque de cuisson gaz 2 feux', ['', [0, 0, 0], [1, 1, 1], '#aab4b6']) },
   }),
   eq({
     id: 'eqgaz', nom: 'Bouteille de gaz', categorie: CUISINE, description: 'Bouteille 907 avec détendeur et tuyau',
@@ -175,12 +174,12 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
   eq({
     id: 'eqeau', nom: 'Réservoir d’eau', categorie: EAU, description: 'Eau propre, environ 45 litres',
     taille: [500, 300, 300], params: [poids(4)],
-    construire(c) { objet(c, 'Réservoir d’eau', ['', [0, 0, 0], [1, 0.93, 1], '#7fb0c9'], ['bouchon', [0.1, 0.93, 0.35], [0.3, 1, 0.65], '#2f6d8c']) },
+    construire(c) { objet(c, 'Réservoir d’eau', ['', [0, 0, 0], [1, 1, 1], '#7fb0c9']) },
   }),
   eq({
     id: 'eqeausale', nom: 'Réservoir d’eaux usées', categorie: EAU, description: 'Récupère l’eau de l’évier, environ 45 litres',
     taille: [500, 300, 300], params: [poids(4)],
-    construire(c) { objet(c, 'Réservoir d’eaux usées', ['', [0, 0, 0], [1, 0.93, 1], '#8d9793'], ['bouchon', [0.1, 0.93, 0.35], [0.3, 1, 0.65], '#4f5a57']) },
+    construire(c) { objet(c, 'Réservoir d’eaux usées', ['', [0, 0, 0], [1, 1, 1], '#8d9793']) },
   }),
   eq({
     id: 'eqpompe', nom: 'Pompe à eau', categorie: EAU, description: 'Pompe automatique 12 V, 7 litres par minute ; inutile si ton évier compte déjà la sienne',
@@ -213,7 +212,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqchauffage', nom: 'Chauffage', categorie: CHAUFFAGE, description: 'Chauffage à air au gazole, 2 kW',
     taille: [310, 130, 120], params: [cable(3), poids(3)],
     construire(c) {
-      objet(c, 'Chauffage', ['', [0.08, 0, 0], [0.92, 1, 1], '#495355'], ['entrée d’air', [0, 0.2, 0.2], [0.08, 0.8, 0.8], '#20292b'], ['sortie d’air', [0.92, 0.2, 0.2], [1, 0.8, 0.8], '#20292b'])
+      objet(c, 'Chauffage', ['', [0, 0, 0], [1, 1, 1], '#495355'])
       circuit(c, 10)
     },
   }),
@@ -223,8 +222,3 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     construire(c) { objet(c, 'Détecteur de monoxyde de carbone', ['', [0, 0, 0], [1, 1, 0.85], '#eef0ee'], ['témoin', [0.4, 0.4, 0.85], [0.6, 0.6, 1], '#c2410c']) },
   }),
 ]
-
-function feux(c: Contexte, nom: string, couleur: string) {
-  objet(c, nom, ['', [0, 0, 0], [1, 0.7, 1], couleur],
-    ['feu gauche', [0.1, 0.7, 0.25], [0.4, 1, 0.8], '#20292b'], ['feu droit', [0.6, 0.7, 0.25], [0.9, 1, 0.8], '#20292b'])
-}

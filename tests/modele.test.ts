@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { bornesTaille, construireMeuble, MODELES, optionsLimitees } from '../src/modele/meublesPrets'
 import { bornes, etirer } from '../src/modele/etirer'
 import { listeDebit, surfacePiece } from '../src/modele/debit'
-import { controler } from '../src/modele/controles'
+import { controler, largeurEntre, matriceInstance } from '../src/modele/controles'
 import { controlerOuvertures, encombrementOuvert, mouvements, nettoyerOuvertures, ouvertureSimple, toutOuvert } from '../src/modele/ouvertures'
 import { matricePiece } from '../src/modele/controles'
 import { Matrix3, Matrix4, Vector3 } from 'three'
@@ -83,8 +84,27 @@ describe('ouvertures', () => {
     const deplie = (id: string) => { const b = construireMeuble(MODELES.find((m) => m.id === id)!, mats); return encombrementOuvert(b, { [b.ouvertures!.find((o) => o.genre === 'lit')!.id]: 1 }) }
     expect(deplie('peignelong')[2]).toBe(1900)
     expect(deplie('peignelarg')[2]).toBe(1150)
+    expect(deplie('peignecuisine')[2]).toBe(1150)
     expect(deplie('litportefeuille')[2]).toBe(1900)
     expect(deplie('dinette').slice(0, 1)).toEqual([1900])
+  })
+  it('la cuisine coulissante tient dans le Kangoo 2 Maxi, lit déplié et tiroir sorti par les portes arrière', () => {
+    const v = (JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: (Vehicule & { portes: { arriere: { largeur: number; hauteur: number } } })[] }).vehicules.find((x) => x.id === 'renault-kangoo-2-maxi')!
+    const m = MODELES.find((x) => x.id === 'peignecuisine')!
+    for (const cote of [1, -1]) {
+      const b = construireMeuble(m, mats, { params: { sortie: cote > 0 ? 0 : 1 } })
+      const i = { id: 'i', meuble: b, pos: [cote * (largeurEntre(v, 0, b.taille[1]) / 2 - b.taille[2] / 2), 0, -(v.chargement.longueur - b.taille[0]) / 2] as V3, rotY: cote > 0 ? 270 : 90 }
+      expect(controler([i], v)).toEqual([])
+      expect(controlerOuvertures([i], v)).toEqual([])
+      const tiroir = b.ouvertures!.find((o) => o.nom === 'Tiroir cuisine')!
+      const mv = mouvements(b, { [tiroir.id]: 1 })
+      for (const p of b.pieces.filter((q) => tiroir.etapes[0].pieces.includes(q.id))) for (const s of [-1, 1]) for (const h of [-1, 1]) {
+        const c = new Vector3(0, (h * p.taille[1]) / 2, (s * p.taille[2]) / 2).applyMatrix4(matriceInstance(i).multiply(mv.get(p.id)!).multiply(matricePiece(p)))
+        expect(c.z, p.nom).toBeLessThan(-v.chargement.longueur / 2 + 20)
+        expect(Math.abs(c.x), p.nom).toBeLessThan(v.portes.arriere.largeur / 2)
+        expect(c.y, p.nom).toBeLessThan(v.portes.arriere.hauteur)
+      }
+    }
   })
   it('garde les mêmes identifiants quand le meuble est recalculé', () => {
     const m = MODELES.find((x) => x.id === 'cuisine')!
