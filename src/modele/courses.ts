@@ -1,5 +1,5 @@
 import type { PlanMateriau } from '../optim/plan'
-import type { Achat } from './debit'
+import { accorder, type Achat } from './debit'
 import { article, prixMateriau, RAYONS } from './prix'
 import type { Materiau } from './types'
 
@@ -38,7 +38,7 @@ export function listeCourses(plans: PlanMateriau[], achats: Achat[], materiaux: 
     const x = article(a.nom, a.equipement), lots = Math.ceil(a.quantite / x.lot)
     const saisi = Object.hasOwn(prix, a.nom), unitaire = saisi ? prix[a.nom] : x.prix
     const ligne: LigneCourse = {
-      cle: a.nom, nom: a.quantite === 1 ? a.nom.replace(/^(Loquet|Paire|Vérin|Équerre|Taquet)s /, '$1 ') : a.nom, quantite: x.metre ? `${a.quantite} m` : String(a.quantite),
+      cle: a.nom, nom: accorder(a.nom, a.quantite), quantite: x.metre ? `${a.quantite} m` : String(a.quantite),
       note: [x.lot > 1 && `${pluriel(lots, 'lot')} de ${x.lot}`, x.note].filter(Boolean).join(', '),
       prix: unitaire, saisi, total: unitaire === null ? null : unitaire * lots,
     }
