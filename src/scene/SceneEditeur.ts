@@ -47,9 +47,9 @@ export class SceneEditeur {
   constructor(conteneur: HTMLElement, rappels: RappelsEditeur) {
     this.rappels = rappels
     this.vue = new Vue3D(conteneur)
-    this.vue.scene.background = new THREE.Color('#e4e8e6')
-    const grille = new THREE.GridHelper(4000, 40, '#8b9a98', '#b9c4c2')
+    const grille = new THREE.GridHelper(4000, 40, '#8f897d', '#8f897d')
     grille.position.y = -1
+    Object.assign(grille.material, { transparent: true, opacity: 0.28 })
     this.vue.scene.add(grille, this.lignes, this.contours, this.ancre)
     this.poignees = new Poignees(this.vue)
     this.poignees.surEtirement = (e, fin) => this.etirer(e.axe, e.signe, e.delta, fin)

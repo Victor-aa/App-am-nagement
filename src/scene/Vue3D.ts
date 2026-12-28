@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 
+import { couleur, suivreTheme } from '../ui/theme'
+
 export type NomVue = 'perspective' | 'interieur' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
 
 const DIRECTIONS: Record<Exclude<NomVue, 'perspective' | 'interieur'>, THREE.Vector3> = {
@@ -32,6 +34,7 @@ export class Vue3D {
   private cible = new THREE.Box3(new THREE.Vector3(-1000, 0, -1000), new THREE.Vector3(1000, 1000, 1000))
   readonly conteneur: HTMLElement
   detruit = false
+  private arreterTheme: () => void
 
   constructor(conteneur: HTMLElement) {
     this.conteneur = conteneur
@@ -40,7 +43,8 @@ export class Vue3D {
     this.rendu.localClippingEnabled = true
     this.rendu.toneMapping = THREE.NeutralToneMapping
     this.rendu.shadowMap.enabled = true
-    this.scene.background = new THREE.Color('#dde4e4')
+    this.teinter()
+    this.arreterTheme = suivreTheme(() => this.teinter())
     this.scene.fog = null
     const pmrem = new THREE.PMREMGenerator(this.rendu)
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -62,6 +66,11 @@ export class Vue3D {
     this.observateur = new ResizeObserver(() => this.redimensionner())
     this.observateur.observe(conteneur)
     this.redimensionner()
+  }
+
+  private teinter() {
+    this.scene.background = new THREE.Color(couleur('--vue'))
+    this.demander()
   }
 
   demander() {
@@ -162,6 +171,7 @@ export class Vue3D {
 
   detruire() {
     this.detruit = true
+    this.arreterTheme()
     cancelAnimationFrame(this.demande)
     this.observateur.disconnect()
     this.orbite.dispose()

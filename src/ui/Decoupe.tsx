@@ -1,3 +1,4 @@
+import { FileDown, Layers, Table } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { changerMateriau, changerMateriaux, dire, modifierProjet, useEtat } from '../etat/etat'
 import { nomFichier } from '../etat/fichiers'
@@ -10,7 +11,7 @@ import type { Demande, PlanMateriau } from '../optim/plan'
 import { enOctets, pont } from '../plateforme'
 import { Cote, Fenetre, mm, nombre, Section, Texte } from './commun'
 
-const TEINTES = ['#d9e6df', '#f1dcc7', '#d5e2ea', '#ece3bf', '#e6d6df', '#d9dfc8', '#dcd9ea', '#efd3cc']
+const TEINTES = ['#cfe0d5', '#f2dcc4', '#d3e0ea', '#efe3b8', '#e9d5dc', '#dbe0c2', '#dcd8ea', '#f0d0c4']
 const euros = (v: number) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 const lettreDe = (repere: string) => repere.replace(/\d+$/, '')
 const teinte = (repere: string) => TEINTES[(lettreDe(repere).charCodeAt(0) - 65 + TEINTES.length) % TEINTES.length]
@@ -49,12 +50,12 @@ export function Decoupe() {
             <Cote nom="Trait de scie" valeur={projet.reglages.trait} min={0} max={10} pas={0.5} surChange={(v) => reglage('trait', v)} />
             <Cote nom="Bord à retirer" valeur={projet.reglages.bord} min={0} max={50} pas={5} surChange={(v) => reglage('bord', v)} />
             <p className="aide">Le trait de scie est l’épaisseur de ta lame. Retire les bords si tes panneaux sont abîmés.</p>
-            <button onClick={() => setMateriaux(true)}>Matériaux, formats et prix</button>
+            <button onClick={() => setMateriaux(true)}><Layers />Matériaux, formats et prix</button>
           </Section>
           {plans && <Section titre="À acheter"><Achats plans={plans} /></Section>}
           <div className="actions">
-            <button className="principal" disabled={!plans} onClick={() => void pont.pdf(`${nomFichier(projet.nom)} - découpe`).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}>Exporter en PDF</button>
-            <button disabled={!lignes.length} onClick={() => void csv()}>Exporter la liste en CSV</button>
+            <button className="principal" disabled={!plans} onClick={() => void pont.pdf(`${nomFichier(projet.nom)} - découpe`).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />Exporter en PDF</button>
+            <button disabled={!lignes.length} onClick={() => void csv()}><Table />Exporter la liste en CSV</button>
           </div>
         </div>
       </aside>
@@ -96,7 +97,7 @@ function Document({ plans, lignes, achats, nom, trait, vehicule }: { plans: Plan
       {impossibles.length > 0 && <div className="alerte-bloc"><b>Pièces plus grandes que le matériau vendu</b>
         <ul>{[...new Set(impossibles.map((x) => `${x.r}, ${lignes.find((l) => l.repere === x.r)?.nom} : ne rentre pas dans ${x.m.nom} (${nombre(x.m.longueur)}${x.m.genre === 'panneau' ? ` × ${nombre(x.m.largeur)}` : ''} mm)`))].map((t) => <li key={t}>{t}</li>)}</ul></div>}
       {formes.length > 0 && paroiEstimee(vehicule) && <div className="alerte-bloc"><b>Avant de couper, mesure ta paroi</b>
-        <p>La forme des parois du {vehicule.marque} {vehicule.modele} est estimée. Reporte tes mesures dans « Corriger les cotes », puis essaie un gabarit en carton pour {formes.map((l) => l.repere).join(', ')}.</p></div>}
+        <p>La forme des parois du {vehicule.marque} {vehicule.modele} est estimée. Reporte tes mesures dans « Corriger les cotes », puis essaie un gabarit en carton pour {formes.map((l) => l.repere).join(', ')}.</p></div>}
       {plans.map((p) => p.panneaux ? p.panneaux.panneaux.map((f, k) => <Feuille key={p.materiau.id + k} f={f} p={p} k={k} lignes={lignes} />)
         : <section className="feuille" key={p.materiau.id}>
           <h2>{p.materiau.nom}<small>{p.nombre} × {nombre(p.materiau.longueur)} mm</small></h2>
@@ -133,14 +134,14 @@ function Gabarit({ l }: { l: Ligne }) {
     <figure className="gabarit">
       <figcaption><b><i style={{ background: teinte(l.repere) }}>{l.repere}</i> {l.nom}</b><span>{mm(l.l)} × {mm(l.h)} mm{l.quantite > 1 && `, ${l.quantite} pièces`}</span></figcaption>
       <svg viewBox={`${-t * 2} ${-t * 2} ${l.l + t * 4} ${l.h + t * 4}`} role="img" aria-label={`Forme de la pièce ${l.repere}`}>
-        <rect width={l.l} height={l.h} fill="none" stroke="#8b9a98" strokeWidth={t / 12} strokeDasharray={t / 2} />
-        <polygon points={c.map(([u, v]) => `${u},${l.h - v}`).join(' ')} fill={teinte(l.repere)} stroke="#c2410c" strokeWidth={t / 6} strokeLinejoin="round" />
-        {l.decoupes.map((d) => d.forme === 'rond' ? <circle key={d.id} cx={d.u} cy={l.h - d.v} r={d.l / 2} fill="#fff" stroke="#c2410c" strokeWidth={t / 9} />
-          : <rect key={d.id} x={d.u} y={l.h - d.v - d.h} width={d.l} height={d.h} fill="#fff" stroke="#c2410c" strokeWidth={t / 9} />)}
-        <circle cx={0} cy={l.h} r={t * 0.35} fill="#14201f" />
+        <rect width={l.l} height={l.h} fill="none" stroke="#a39c8f" strokeWidth={t / 12} strokeDasharray={t / 2} />
+        <polygon points={c.map(([u, v]) => `${u},${l.h - v}`).join(' ')} fill={teinte(l.repere)} stroke="#c0562a" strokeWidth={t / 6} strokeLinejoin="round" />
+        {l.decoupes.map((d) => d.forme === 'rond' ? <circle key={d.id} cx={d.u} cy={l.h - d.v} r={d.l / 2} fill="#fff" stroke="#c0562a" strokeWidth={t / 9} />
+          : <rect key={d.id} x={d.u} y={l.h - d.v - d.h} width={d.l} height={d.h} fill="#fff" stroke="#c0562a" strokeWidth={t / 9} />)}
+        <circle cx={0} cy={l.h} r={t * 0.35} fill="#24211c" />
         {c.map(([u, v], k) => {
           const d = Math.hypot(u - cu, v - cv) || 1
-          return <text key={k} x={u + ((u - cu) / d) * t * 1.1} y={l.h - v - ((v - cv) / d) * t * 1.1} fontSize={t * 1.2} fontWeight="600" textAnchor="middle" dominantBaseline="central" fill="#14201f">{k + 1}</text>
+          return <text key={k} x={u + ((u - cu) / d) * t * 1.1} y={l.h - v - ((v - cv) / d) * t * 1.1} fontSize={t * 1.2} fontWeight="600" textAnchor="middle" dominantBaseline="central" fill="#24211c">{k + 1}</text>
         })}
       </svg>
       <table><thead><tr><th>Point</th><th className="n">Vers la droite</th><th className="n">Vers le haut</th></tr></thead>
@@ -159,11 +160,11 @@ function Feuille({ f, p, k, lignes }: { f: Panneau; p: PlanMateriau; k: number; 
     <section className="feuille">
       <h2>{m.nom}<small>panneau {k + 1} sur {p.nombre}, {nombre(W)} × {nombre(H)} mm, {nombre(occupe * 100)} % utilisé</small></h2>
       <svg viewBox={`${-t * 2.4} ${-t * 2.4} ${W + t * 3} ${H + t * 3}`} role="img" aria-label={`Plan de découpe du panneau ${k + 1}`}>
-        <defs><pattern id="hachure" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="36" height="36" fill="#fff" /><path d="M0 0V36" stroke="#c3cccb" strokeWidth="5" /></pattern></defs>
-        <rect width={W} height={H} fill="url(#hachure)" stroke="#1c2b2c" strokeWidth={t / 8} />
-        <text x={W / 2} y={-t * 0.8} fontSize={t * 1.1} textAnchor="middle" fill="#4a5a5b">{nombre(W)}</text>
-        <text transform={`translate(${-t * 0.8} ${H / 2}) rotate(-90)`} fontSize={t * 1.1} textAnchor="middle" fill="#4a5a5b">{nombre(H)}</text>
-        {restes.map((z, i) => <text key={i} x={z.x + z.l / 2} y={z.y + z.h / 2} fontSize={t} textAnchor="middle" dominantBaseline="middle" fill="#6a7a7a" stroke="#fff" strokeWidth={t / 2.5} paintOrder="stroke">{z.l < t * 9 ? mm(Math.floor(z.l)) : `chute ${mm(Math.floor(z.l))} × ${mm(Math.floor(z.h))}`}</text>)}
+        <defs><pattern id="hachure" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="36" height="36" fill="#fff" /><path d="M0 0V36" stroke="#d8d2c6" strokeWidth="5" /></pattern></defs>
+        <rect width={W} height={H} fill="url(#hachure)" stroke="#2b2721" strokeWidth={t / 8} />
+        <text x={W / 2} y={-t * 0.8} fontSize={t * 1.1} textAnchor="middle" fill="#6b655a">{nombre(W)}</text>
+        <text transform={`translate(${-t * 0.8} ${H / 2}) rotate(-90)`} fontSize={t * 1.1} textAnchor="middle" fill="#6b655a">{nombre(H)}</text>
+        {restes.map((z, i) => <text key={i} x={z.x + z.l / 2} y={z.y + z.h / 2} fontSize={t} textAnchor="middle" dominantBaseline="middle" fill="#6b655a" stroke="#fff" strokeWidth={t / 2.5} paintOrder="stroke">{z.l < t * 9 ? mm(Math.floor(z.l)) : `chute ${mm(Math.floor(z.l))} × ${mm(Math.floor(z.h))}`}</text>)}
         {f.placees.map((x, i) => {
           const l = lignes.find((q) => q.repere === x.cle)!
           const petit = Math.min(x.l, x.h)
@@ -173,14 +174,14 @@ function Feuille({ f, p, k, lignes }: { f: Panneau; p: PlanMateriau; k: number; 
           // Une pièce couchée sur le panneau voit ses découpes tourner avec elle.
           const couche = (l.fil === 'v') !== x.tournee
           return <g key={i}>
-            <rect x={x.x} y={x.y} width={x.l} height={x.h} fill={teinte(x.cle)} stroke="#1c2b2c" strokeWidth={t / 14} />
+            <rect x={x.x} y={x.y} width={x.l} height={x.h} fill={teinte(x.cle)} stroke="#2b2721" strokeWidth={t / 14} />
             {/* Le dessin garde le même endroit que les gabarits : le coin d'origine est en bas à gauche, ou en haut à gauche pour une pièce couchée. */}
-            {l.contour && <polygon points={l.contour.map(([u, v]) => (couche ? `${x.x + v},${x.y + u}` : `${x.x + u},${x.y + x.h - v}`)).join(' ')} fill="none" stroke="#c2410c" strokeWidth={t / 7} strokeLinejoin="round" />}
-            {l.contour && <circle cx={x.x} cy={couche ? x.y : x.y + x.h} r={t / 3} fill="#14201f" />}
+            {l.contour && <polygon points={l.contour.map(([u, v]) => (couche ? `${x.x + v},${x.y + u}` : `${x.x + u},${x.y + x.h - v}`)).join(' ')} fill="none" stroke="#c0562a" strokeWidth={t / 7} strokeLinejoin="round" />}
+            {l.contour && <circle cx={x.x} cy={couche ? x.y : x.y + x.h} r={t / 3} fill="#24211c" />}
             {l.decoupes.map((d) => { const [a, b, w, h] = couche ? [d.v, d.u, d.h, d.l] : [d.u, x.h - d.v - (d.forme === 'rond' ? 0 : d.h), d.l, d.h]
-              return d.forme === 'rond' ? <circle key={d.id} cx={x.x + a} cy={x.y + b} r={d.l / 2} fill="none" stroke="#c2410c" strokeWidth={t / 9} strokeDasharray={t / 2} />
-                : <rect key={d.id} x={x.x + a} y={x.y + b} width={w} height={h} fill="none" stroke="#c2410c" strokeWidth={t / 9} strokeDasharray={t / 2} /> })}
-            <g transform={`translate(${x.x + x.l / 2} ${x.y + x.h / 2})${debout ? ' rotate(-90)' : ''}`} textAnchor="middle" fill="#14201f">
+              return d.forme === 'rond' ? <circle key={d.id} cx={x.x + a} cy={x.y + b} r={d.l / 2} fill="none" stroke="#c0562a" strokeWidth={t / 9} strokeDasharray={t / 2} />
+                : <rect key={d.id} x={x.x + a} y={x.y + b} width={w} height={h} fill="none" stroke="#c0562a" strokeWidth={t / 9} strokeDasharray={t / 2} /> })}
+            <g transform={`translate(${x.x + x.l / 2} ${x.y + x.h / 2})${debout ? ' rotate(-90)' : ''}`} textAnchor="middle" fill="#24211c">
               {ht > c * 2.6 ? <><text fontSize={c * 1.15} fontWeight="600" y={-c * 0.15}>{x.cle}</text><text fontSize={c * 0.85} y={c * 0.95}>{mm(debout ? x.h : x.l)} × {mm(debout ? x.l : x.h)}</text></>
                 : <text fontSize={Math.min(c, ht * 0.6)} dominantBaseline="middle"><tspan fontWeight="600">{x.cle}</tspan> {lg > t * 9 && `${mm(lg)} × ${mm(ht)}`}</text>}
             </g></g>
@@ -189,8 +190,8 @@ function Feuille({ f, p, k, lignes }: { f: Panneau; p: PlanMateriau; k: number; 
           const [x, y] = c.sens === 'x' ? [c.pos, c.de] : [c.de, c.pos]
           const [bx, by] = c.sens === 'x' ? [x, y + Math.min(t * 0.9, (c.a - c.de) / 2)] : [x + Math.min(t * 0.9, (c.a - c.de) / 2), y]
           return <g key={i}>
-            <line x1={x} y1={y} x2={c.sens === 'x' ? x : c.a} y2={c.sens === 'x' ? c.a : y} stroke="#0f6a78" strokeWidth={t / 9} />
-            <circle cx={bx} cy={by} r={t * 0.62} fill="#0f6a78" /><text x={bx} y={by} fontSize={t * 0.72} fill="#fff" textAnchor="middle" dominantBaseline="central">{i + 1}</text>
+            <line x1={x} y1={y} x2={c.sens === 'x' ? x : c.a} y2={c.sens === 'x' ? c.a : y} stroke="#2c5f4c" strokeWidth={t / 9} />
+            <circle cx={bx} cy={by} r={t * 0.62} fill="#2c5f4c" /><text x={bx} y={by} fontSize={t * 0.72} fill="#fff" textAnchor="middle" dominantBaseline="central">{i + 1}</text>
           </g>
         })}
       </svg>

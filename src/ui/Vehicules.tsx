@@ -1,3 +1,4 @@
+import { Ruler, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { ajouterVehicule, choisirVehicule, corrigerVehicule, dire, supprimerVehicule, useEtat } from '../etat/etat'
@@ -25,7 +26,7 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
     const f = await choisirFichier('.glb')
     if (!f) return
     const octets = await f.arrayBuffer()
-    if (octets.byteLength < 12 || new TextDecoder().decode(octets.slice(0, 4)) !== 'glTF') { dire(`« ${f.name} » n’est pas un fichier GLB.`, true); return }
+    if (octets.byteLength < 12 || new TextDecoder().decode(octets.slice(0, 4)) !== 'glTF') { dire(`« ${f.name} » n’est pas un fichier GLB.`, true); return }
     setImporte({ octets, nom: f.name.replace(/\.glb$/i, '') })
   }
   const fini = (v: Vehicule) => { setImporte(null); setMaquette(null); setCherche(''); surChoix(v) }
@@ -34,8 +35,8 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
       <div className="recherche">
         <input type="search" autoFocus placeholder="Chercher une marque ou un modèle" aria-label="Chercher un véhicule" value={cherche} onChange={(e) => setCherche(e.target.value)} />
         <span>Ton van n’est pas dans la liste ?</span>
-        <button onClick={() => setMaquette({})}>Entrer mes cotes</button>
-        <button onClick={() => void importer()}>Importer un modèle 3D</button>
+        <button onClick={() => setMaquette({})}><Ruler />Entrer mes cotes</button>
+        <button onClick={() => void importer()}><Upload />Importer un modèle 3D</button>
       </div>
       <ul className="vehicules">
         {vus.map((v) => (
@@ -49,7 +50,7 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
             <div className="carte-actions">
               {v.id === choisi && surCorriger && <button className="lien" onClick={surCorriger}>Corriger les cotes</button>}
               {!surCorriger && v.maquette && <button className="lien" onClick={() => setMaquette({ vehicule: v })}>Modifier les cotes</button>}
-              {v.perso && v.id !== choisi && <button className="lien" onClick={() => { if (confirm(`Retirer « ${v.modele} » de tes véhicules ? Tes projets qui l’utilisent ne changent pas.`)) void supprimerVehicule(v.id) }}>Retirer</button>}
+              {v.perso && v.id !== choisi && <button className="lien" onClick={() => { if (confirm(`Retirer « ${v.modele} » de tes véhicules ? Tes projets qui l’utilisent ne changent pas.`)) void supprimerVehicule(v.id) }}>Retirer</button>}
             </div>
           </li>
         ))}
@@ -187,7 +188,9 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
 
   useEffect(() => {
     const x = (vue.current = new Vue3D(hote.current!))
-    x.scene.add(new THREE.GridHelper(10000, 20, '#8b9a98', '#b9c4c2'))
+    const grille = new THREE.GridHelper(10000, 20, '#b3ac9e', '#cfc9bc')
+    Object.assign(grille.material, { transparent: true, opacity: 0.35 })
+    x.scene.add(grille)
     return () => { vue.current = null; x.detruire() }
   }, [])
 
@@ -200,11 +203,11 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
     const peau = new Carrosserie(enveloppe, complet)
     peau.appliquer('transparente')
     const c = complet.chargement
-    const boite = new THREE.Mesh(new THREE.BoxGeometry(c.largeur, c.hauteur, c.longueur), new THREE.MeshBasicMaterial({ color: '#c2410c', transparent: true, opacity: 0.28, depthTest: false }))
+    const boite = new THREE.Mesh(new THREE.BoxGeometry(c.largeur, c.hauteur, c.longueur), new THREE.MeshBasicMaterial({ color: '#c0562a', transparent: true, opacity: 0.28, depthTest: false }))
     boite.position.set(0, c.position.y + c.hauteur / 2, c.position.z)
-    boite.add(new THREE.LineSegments(new THREE.EdgesGeometry(boite.geometry), new THREE.LineBasicMaterial({ color: '#c2410c', depthTest: false })))
+    boite.add(new THREE.LineSegments(new THREE.EdgesGeometry(boite.geometry), new THREE.LineBasicMaterial({ color: '#c0562a', depthTest: false })))
     const d = complet.dimensions
-    const fleche = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 20, d.longueur / 2 + 100), 700, '#0f6a78', 220, 160)
+    const fleche = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 20, d.longueur / 2 + 100), 700, '#2c5f4c', 220, 160)
     x.scene.add(enveloppe, boite, fleche)
     x.viser(new THREE.Box3(new THREE.Vector3(-d.largeur / 2, 0, -d.longueur / 2), new THREE.Vector3(d.largeur / 2, d.hauteur, d.longueur / 2)))
     if (premiere.current) { premiere.current = false; x.regarder('perspective') }
@@ -234,7 +237,7 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
       </div>
       <footer><button onClick={fermer}>Annuler</button>
         <button className="principal" disabled={!complet} onClick={() => void (async () => {
-          try { await ajouterVehicule(complet!, octets); dire(`« ${complet!.modele} » est ajouté à tes véhicules.`); fini(complet!) } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
+          try { await ajouterVehicule(complet!, octets); dire(`« ${complet!.modele} » est ajouté à tes véhicules.`); fini(complet!) } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
         })()}>Ajouter ce véhicule</button></footer>
     </Fenetre>
   )
