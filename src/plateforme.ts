@@ -4,6 +4,8 @@ export interface Pont {
   lire(nom: string): Promise<ArrayBuffer | null>
   ecrire(nom: string, octets: ArrayBuffer): Promise<void>
   supprimer(nom: string): Promise<void>
+  /** Identifiants des projets rangés dans projets/. */
+  listerProjets(): Promise<string[]>
   /** Renvoie le nom du fichier choisi, ou null si l'utilisateur annule. */
   enregistrerSous(nom: string, extension: string, octets: ArrayBuffer): Promise<string | null>
   pdf(nom: string): Promise<string | null>
@@ -64,6 +66,7 @@ const navigateur: Pont = {
   lire: async (nom) => (await transaction<ArrayBuffer | undefined>('readonly', (s) => s.get(nom))) ?? null,
   ecrire: async (nom, octets) => { await transaction('readwrite', (s) => s.put(octets, nom)) },
   supprimer: async (nom) => { await transaction('readwrite', (s) => s.delete(nom)) },
+  listerProjets: async () => (await transaction('readonly', (s) => s.getAllKeys())).flatMap((k) => /^projets\/([\w-]+)\.json$/.exec(String(k))?.[1] ?? []),
   enregistrerSous: async (nom, extension, octets) => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([octets]))

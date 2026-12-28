@@ -1,6 +1,6 @@
 import type { Projet } from '../modele/types'
 import { choisirFichier, enOctets, pont } from '../plateforme'
-import { ajouterVehicule, dire, octetsVehicule, ouvrirProjet, useEtat } from './etat'
+import { ajouterProjet, ajouterVehicule, dire, octetsVehicule, useEtat } from './etat'
 
 interface FichierProjet { type: 'atelier-van'; version: 1; projet: Projet; glb?: string }
 
@@ -14,7 +14,8 @@ const deBase64 = (t: string) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0))
 
 export const nomFichier = (t: string) => t.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'amenagement'
 
-export async function enregistrerProjet() {
+/** Copie du projet dans un fichier choisi par l'utilisateur, véhicule importé compris. */
+export async function exporterProjet() {
   const { projet } = useEtat.getState()
   const f: FichierProjet = { type: 'atelier-van', version: 1, projet }
   if (projet.vehicule.perso) {
@@ -22,7 +23,7 @@ export async function enregistrerProjet() {
     if (o) f.glb = enBase64(o)
   }
   const nom = await pont.enregistrerSous(nomFichier(projet.nom), 'van', enOctets(JSON.stringify(f)))
-  if (nom) { useEtat.setState({ modifie: false }); dire(`Projet enregistré : ${nom}`) }
+  if (nom) dire(`Copie du projet enregistrée : ${nom}`)
 }
 
 export async function ouvrirFichierProjet() {
@@ -32,7 +33,9 @@ export async function ouvrirFichierProjet() {
     const f = JSON.parse(await fichier.text()) as FichierProjet
     if (f.type !== 'atelier-van' || !f.projet?.vehicule || !Array.isArray(f.projet.instances)) throw new Error('format')
     if (f.projet.vehicule.perso && f.glb) await ajouterVehicule(f.projet.vehicule, deBase64(f.glb))
-    ouvrirProjet(f.projet)
+    else if (f.projet.vehicule.maquette && !useEtat.getState().vehiculesPerso.some((v) => v.id === f.projet.vehicule.id)) await ajouterVehicule(f.projet.vehicule, null)
+    await ajouterProjet(f.projet)
+    dire(`« ${f.projet.nom} » est ajouté à tes projets.`)
   } catch {
     dire(`« ${fichier.name} » n’est pas un projet Atelier Van lisible.`, true)
   }

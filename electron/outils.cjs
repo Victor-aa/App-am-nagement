@@ -65,7 +65,8 @@ const outil = (name, title, description, properties = {}, required = [], lecture
 })
 
 const OUTILS = [
-  outil('voir_amenagement', 'Voir l’aménagement', 'Donne le véhicule et ses cotes intérieures, les meubles posés, ceux de la bibliothèque de l’utilisateur, les matériaux disponibles et les problèmes de placement. À appeler en premier.', {}, [], true),
+  outil('voir_amenagement', 'Voir l’aménagement', 'Donne le projet ouvert et la liste des projets, le véhicule et ses cotes intérieures, les meubles posés, ceux de la bibliothèque de l’utilisateur, les matériaux disponibles et les problèmes de placement. À appeler en premier.', {}, [], true),
+  outil('ouvrir_projet', 'Ouvrir un projet', 'Ouvre un projet de la liste donnée par voir_amenagement. Le projet en cours est enregistré avant. À utiliser quand aucun projet n’est ouvert ou quand l’utilisateur nomme un autre projet.', { id: texte('Identifiant du projet') }, ['id']),
   outil('lister_modeles', 'Lister les meubles prêts', 'Liste les modèles paramétrables fournis avec l’application : dimensions limites et options.', {}, [], true),
   outil('lire_meuble', 'Lire un meuble', 'Renvoie toutes les pièces d’un meuble posé, de la bibliothèque ou d’un modèle prêt, avec une image.', { id: texte('Identifiant du meuble') }, ['id'], true),
   outil('voir_image', 'Voir une image', 'Image 3D d’un meuble, ou de tout l’aménagement si aucun identifiant n’est donné.', {
@@ -99,6 +100,7 @@ const CONSIGNES = `Atelier Van est l'application de l'utilisateur pour concevoir
 Toutes les longueurs sont en millimètres.
 Repère d'un meuble : x = largeur, de gauche à droite vu de face ; y = hauteur ; z = profondeur, façade vers +z ; origine au coin bas arrière gauche.
 Repère du véhicule : origine au centre du plancher de chargement, y vers le haut, +z vers l'avant du véhicule, +x vers le côté gauche (conducteur en France), -x vers le côté droit.
+L'utilisateur peut avoir plusieurs projets, un par véhicule ou par essai. voir_amenagement dit lequel est ouvert : tes meubles vont dans celui-là. Si aucun n'est ouvert ou s'il parle d'un autre, ouvre le bon avec ouvrir_projet ; en cas de doute, demande-lui.
 Méthode : appelle voir_amenagement, puis pars d'un modèle prêt s'il convient, sinon décris chaque pièce. Les pièces se touchent sans se chevaucher : une tablette entre deux côtés mesure la largeur moins deux épaisseurs. Laisse 2 mm de jeu autour des portes et façades, et 13 mm de chaque côté d'un tiroir pour les glissières. Déclare dans « ouvertures » chaque porte, couvercle et tiroir, et vérifie-les avec voir_image et ouvert à vrai. Compte la quincaillerie.
 Regarde l'image renvoyée et corrige les anomalies avant d'annoncer que c'est fait. Si l'utilisateur ne donne pas une cote, choisis une valeur usuelle qui tient dans son véhicule et dis-la-lui.
 Certaines cotes de véhicule sont estimées : rappelle de les mesurer avant de couper.`
