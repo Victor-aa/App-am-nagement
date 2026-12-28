@@ -4,7 +4,7 @@ import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../model
 import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
 import type { Etat } from '../modele/ouvertures'
-import { fonduRond, ombreContact } from './eclairage'
+import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Poignees } from './Poignees'
 import { Portes, type Porte } from './portes3d'
@@ -84,7 +84,7 @@ export class SceneAmenagement {
   private carrosserie: Carrosserie | null = null
   private volume = new THREE.Group()
   private lignes = new THREE.Group()
-  private contour = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c2410c'))
+  private contour = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c0562a'))
   private poignees: Poignees
   private poigneeHaut: THREE.Mesh
   private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; pos: V3; vertical: boolean; bouge: boolean } | null = null
@@ -106,14 +106,8 @@ export class SceneAmenagement {
     this.vue.scene.add(this.volume, this.lignes, this.contour)
     ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
     this.contour.visible = false
-    const sol = new THREE.Mesh(new THREE.CircleGeometry(9000, 48), new THREE.MeshStandardMaterial({ color: '#c8d1d1', roughness: 1, envMapIntensity: 0.85, transparent: true, alphaMap: fonduRond(), depthWrite: false }))
-    sol.rotation.x = -Math.PI / 2
-    sol.name = 'sol'
-    sol.renderOrder = -2
-    this.vue.scene.add(sol)
-    this.sol = sol
 
-    this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#0f6a78', depthTest: false, transparent: true }))
+    this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#2c5f4c', depthTest: false, transparent: true }))
     this.poigneeHaut.renderOrder = 21
     this.poigneeHaut.visible = false
     this.vue.scene.add(this.poigneeHaut)
@@ -138,7 +132,6 @@ export class SceneAmenagement {
     })
     el.addEventListener('wheel', (e) => { if (this.interieur) { e.preventDefault(); this.marcher(-Math.sign(e.deltaY) * 90, 0) } }, { passive: false })
   }
-  private sol: THREE.Mesh
   /** Ombre douce sous le véhicule. */
   private ombre: THREE.Mesh | null = null
   private modeleComplet = false
@@ -165,7 +158,6 @@ export class SceneAmenagement {
     this.retirees = '?'
     for (const p of this.portes.presentes) this.portes.regler(p, this.ouvertes[p], true)
     this.rappels.portes(this.portes.presentes)
-    this.sol.position.y = -y - 2
     if (this.ombre) { this.vue.scene.remove(this.ombre); liberer(this.ombre) }
     const d = v.dimensions
     this.ombre = ombreContact(d.largeur - 120, d.longueur - 160, 330, 0.62)
@@ -188,8 +180,16 @@ export class SceneAmenagement {
     this.volume.add(plancher)
     const pts: THREE.Vector3[] = []
     const lz = c.longueur / 2, lx = largeurA(v, 0) / 2
-    for (let x = 0; x < lx; x += 100) for (const s of x ? [1, -1] : [1]) pts.push(new THREE.Vector3(s * x, 0.5, -lz), new THREE.Vector3(s * x, 0.5, lz))
-    for (let z = 0; z <= c.longueur; z += 100) pts.push(new THREE.Vector3(-lx, 0.5, z - lz), new THREE.Vector3(lx, 0.5, z - lz))
+    // Le quadrillage s'arrête aux passages de roue.
+    const p = v.passagesRoue, bord = p ? c.largeur / 2 - p.largeur : lx
+    for (let x = 0; x < lx; x += 100) for (const s of x ? [1, -1] : [1]) {
+      const bouts = p && x > bord ? [-lz, p.z - p.longueur / 2, p.z + p.longueur / 2, lz] : [-lz, lz]
+      for (const z of bouts) pts.push(new THREE.Vector3(s * x, 0.5, z))
+    }
+    for (let z = 0; z <= c.longueur; z += 100) {
+      const l = p && Math.abs(z - lz - p.z) < p.longueur / 2 ? Math.min(lx, bord) : lx
+      pts.push(new THREE.Vector3(-l, 0.5, z - lz), new THREE.Vector3(l, 0.5, z - lz))
+    }
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#8b9a98', transparent: true, opacity: 0.45 })))
     this.bords.forEach((b, k) => { b.constant = k < 2 ? largeurA(v, 0) / 2 : c.longueur / 2 })
     plancher.visible = !this.modeleComplet || this.mode === 'masquee'
@@ -210,7 +210,7 @@ export class SceneAmenagement {
     }
     const haut = profil[profil.length - 1]
     for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, -lz), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
-    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#0f6a78', transparent: true, opacity: 0.5 })))
+    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#2c5f4c', transparent: true, opacity: 0.5 })))
     this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
   }
 

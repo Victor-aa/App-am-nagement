@@ -72,15 +72,3 @@ export function ombreContact(largeur: number, profondeur: number, flou: number, 
   o.raycast = () => {}
   return o
 }
-
-/** Transparence en dégradé, pour que le sol se fonde dans l'arrière-plan. */
-export function fonduRond(): THREE.Texture {
-  const t = 256, c = document.createElement('canvas')
-  c.width = c.height = t
-  const x = c.getContext('2d')!, g = x.createRadialGradient(t / 2, t / 2, t * 0.12, t / 2, t / 2, t / 2)
-  g.addColorStop(0, '#fff')
-  g.addColorStop(1, '#000')
-  x.fillStyle = g
-  x.fillRect(0, 0, t, t)
-  return new THREE.CanvasTexture(c)
-}

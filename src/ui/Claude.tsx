@@ -18,7 +18,7 @@ export function Claude({ fermer }: { fermer: () => void }) {
     <Fenetre titre="Créer des meubles avec Claude" fermer={fermer}>
       <div className="claude">
         <p>Décris un meuble à Claude, il le crée ici, dans ta bibliothèque ou directement dans ton véhicule. Tu peux ensuite le modifier comme les autres.</p>
-        <p className="claude-exemple">« Crée-moi un meuble bas de 90 cm pour le côté gauche, avec trois tiroirs et une niche ouverte à droite, en bouleau 15 mm. »</p>
+        <p className="claude-exemple">« Crée-moi un meuble bas de 90 cm pour le côté gauche, avec trois tiroirs et une niche ouverte à droite, en bouleau 15 mm. »</p>
         {etat && <p role="status"><b>{etat.relie ? 'Claude est relié à Atelier Van.' : 'Claude n’est pas encore relié.'}</b></p>}
         {etat?.relie && <p>{change ? 'Quitte complètement Claude puis rouvre-le, et fais ta demande dans une nouvelle conversation.' : 'Fais ta demande dans Claude Code ou dans l’application Claude de cet ordinateur.'} Atelier Van s’ouvre tout seul s’il est fermé.</p>}
         {etat && !etat.relie && <p className="aide">Relier ajoute Atelier Van aux réglages de Claude Code{etat.ordinateur ? ' et de l’application Claude' : ''} sur cet ordinateur. Tes autres réglages ne changent pas, et une copie de l’ancien fichier est gardée à côté.</p>}

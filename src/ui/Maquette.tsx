@@ -36,13 +36,13 @@ export function FormulaireMaquette({ vehicule, fermer, fini }: { vehicule?: Vehi
     try {
       if (vehicule) await corrigerVehicule(v)
       else await ajouterVehicule(v, null)
-      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.` : `« ${c.nom} » est ajouté à tes véhicules.`)
+      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.` : `« ${c.nom} » est ajouté à tes véhicules.`)
       fini(v)
     } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
   }
 
   return (
-    <Fenetre titre={vehicule ? `Cotes de « ${vehicule.modele} »` : 'Créer mon van avec mes cotes'} fermer={fermer} large>
+    <Fenetre titre={vehicule ? `Cotes de « ${vehicule.modele} »` : 'Créer mon van avec mes cotes'} fermer={fermer} large>
       <div className="import">
         <div className="import-vue"><VueMaquette c={c} transparente={transparente} />
           <div className="outils"><div className="groupe">
@@ -91,7 +91,9 @@ function VueMaquette({ c, transparente }: { c: CotesMaquette; transparente: bool
   const cotes = useDeferredValue(c)
   useEffect(() => {
     const x = (vue.current = new Vue3D(hote.current!))
-    x.scene.add(new THREE.GridHelper(12000, 24, '#8b9a98', '#b9c4c2'))
+    const grille = new THREE.GridHelper(12000, 24, '#b3ac9e', '#cfc9bc')
+    Object.assign(grille.material, { transparent: true, opacity: 0.35 })
+    x.scene.add(grille)
     premiere.current = true
     return () => { vue.current = null; x.detruire() }
   }, [])
@@ -107,7 +109,7 @@ function VueMaquette({ c, transparente }: { c: CotesMaquette; transparente: bool
       if (transparente) {
         const tour = [cotes.largeur, largeurA(v, ch.hauteur / 2), cotes.largeurHaut].map((l, i) => new THREE.Vector2(l / 2, (ch.hauteur * i) / 2))
         const forme = new THREE.ExtrudeGeometry(new THREE.Shape([...tour, ...tour.map((p) => new THREE.Vector2(-p.x, p.y)).reverse()]), { depth: ch.longueur, bevelEnabled: false })
-        const traits = new THREE.LineSegments(new THREE.EdgesGeometry(forme, 20), new THREE.LineBasicMaterial({ color: '#c2410c' }))
+        const traits = new THREE.LineSegments(new THREE.EdgesGeometry(forme, 20), new THREE.LineBasicMaterial({ color: '#c0562a' }))
         forme.dispose()
         traits.position.set(0, ch.position.y, ch.position.z - ch.longueur / 2)
         g.add(traits)

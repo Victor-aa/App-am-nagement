@@ -41,7 +41,7 @@ const ouvrir = async () => {
 
 let { app, page } = await ouvrir()
 assert.equal(await app.evaluate(({ app: a }) => a.getVersion()), '0.0.1')
-await page.locator('button', { hasText: 'Nouveau projet' }).click()
+await page.locator('button', { hasText: 'Créer mon premier projet' }).click()
 await page.locator('.vehicules li > button').first().click()
 await page.locator('button', { hasText: 'Créer le projet' }).click()
 await page.locator('.carte', { hasText: 'Bloc cuisine' }).click()

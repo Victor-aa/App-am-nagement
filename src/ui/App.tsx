@@ -1,3 +1,4 @@
+import { Check, ChevronRight, Moon, Redo2, Share, Sun, Undo2, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { allerAccueil, annuler, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, sauverProjet, useEtat, type Onglet } from '../etat/etat'
 import { exporterProjet, ouvrirFichierProjet } from '../etat/fichiers'
@@ -7,7 +8,9 @@ import { Atelier } from './Atelier'
 import { Claude } from './Claude'
 import { dansUnChamp, Texte } from './commun'
 import { Decoupe } from './Decoupe'
+import { Logo } from './Logo'
 import { MiseAJour } from './MiseAJour'
+import { choisirTheme, useTheme } from './theme'
 import { pont } from '../plateforme'
 
 const ONGLETS: { id: Onglet; nom: string }[] = [
@@ -21,6 +24,7 @@ const quitterAtelier = () => !useEtat.getState().atelier?.passe.length || confir
 export function App() {
   const { pret, onglet, projetId, projet, passe, futur, atelier, modifie, message } = useEtat()
   const [claude, setClaude] = useState(false)
+  const sombre = useTheme() === 'sombre'
   const peutAnnuler = onglet === 'atelier' ? !!atelier?.passe.length : onglet === 'amenagement' && passe.length > 0
   const peutRetablir = onglet === 'atelier' ? !!atelier?.futur.length : onglet === 'amenagement' && futur.length > 0
 
@@ -48,22 +52,27 @@ export function App() {
   return (
     <div className="app">
       <header className="barre">
-        <strong className="marque">Atelier Van</strong>
-        <MiseAJour />
+        <div className="barre-gauche">
+          {projetId ? <button className="marque" onClick={accueil} title="Revenir à tes projets"><Logo />Projets</button> : <strong className="marque"><Logo />Atelier Van</strong>}
+          {!projetId && <MiseAJour />}
+          {projetId && <>
+            <ChevronRight className="chevron" />
+            <Texte cache nom="Nom du projet" valeur={projet.nom} surChange={(nom) => modifierProjet((p) => ({ ...p, nom }))} />
+            <span className="sauve" role="status">{modifie ? 'Enregistrement…' : <><Check />Enregistré</>}</span>
+          </>}
+        </div>
         {projetId && <nav>
-          <button onClick={accueil}>Projets</button>
           {ONGLETS.map((o) => <button key={o.id} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}
         </nav>}
-        <div className="barre-projet">
+        <div className="barre-droite">
           {projetId && <>
-            <span className="sauve">{modifie ? 'Enregistrement…' : 'Enregistré'}</span>
-            <Texte cache nom="Nom du projet" valeur={projet.nom} surChange={(nom) => modifierProjet((p) => ({ ...p, nom }))} />
-            <button className="discret" disabled={!peutAnnuler} onClick={annuler} title="Ctrl+Z">Annuler</button>
-            <button className="discret" disabled={!peutRetablir} onClick={retablir} title="Ctrl+Y">Rétablir</button>
-            <span className="trait" />
+            <MiseAJour />
+            <button className="icone" disabled={!peutAnnuler} onClick={annuler} aria-label="Annuler" title="Annuler (Ctrl+Z)"><Undo2 /></button>
+            <button className="icone" disabled={!peutRetablir} onClick={retablir} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 /></button>
           </>}
-          {pont.claude && <button className="discret" onClick={() => setClaude(true)}>Claude</button>}
-          {projetId && <button className="discret" onClick={() => void exporterProjet()} title="Enregistre une copie du projet dans un fichier .van, à garder ou à partager">Exporter</button>}
+          <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
+          {pont.claude && <button className="discret" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
+          {projetId && <button onClick={() => void exporterProjet()} title="Enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
         </div>
       </header>
       {!projetId && <Accueil />}

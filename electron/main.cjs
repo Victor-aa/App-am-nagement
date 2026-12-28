@@ -6,7 +6,7 @@ const { brancherClaude } = require('./claude.cjs')
 const { brancherMaj } = require('./maj.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
-const FOND = '#dde4e4'
+const FOND = '#f7f4ee'
 const ORIGINE = 'app://atelier'
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
