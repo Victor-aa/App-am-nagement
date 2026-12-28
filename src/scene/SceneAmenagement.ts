@@ -72,6 +72,11 @@ export interface Rappels {
   basculer: (id: string, ouverture: string) => void
 }
 
+/** Sans rappels, la scène se regarde mais ne se modifie pas. */
+const MUETS: Rappels = {
+  selection() {}, deplacer() {}, redimensionner: (m) => m, appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
+}
+
 export class SceneAmenagement {
   readonly vue: Vue3D
   private rappels: Rappels
@@ -98,8 +103,8 @@ export class SceneAmenagement {
   private interieur = false
   avecCotes = true
 
-  constructor(conteneur: HTMLElement, rappels: Rappels) {
-    this.rappels = rappels
+  constructor(conteneur: HTMLElement, rappels?: Rappels) {
+    this.rappels = rappels ?? MUETS
     this.vue = new Vue3D(conteneur)
     this.poignees = new Poignees(this.vue)
     this.vue.scene.add(this.volume, this.lignes, this.contour)
@@ -124,6 +129,8 @@ export class SceneAmenagement {
     })
     this.poignees.surEtirement = (e, fin) => this.etirer(e.axe, e.signe, e.delta, fin)
     const el = this.vue.rendu.domElement
+    el.addEventListener('wheel', (e) => { if (this.interieur) { e.preventDefault(); this.marcher(-Math.sign(e.deltaY) * 90, 0) } }, { passive: false })
+    if (!rappels) return
     el.addEventListener('pointerdown', this.appui, { capture: true })
     el.addEventListener('pointermove', this.mouvement)
     el.addEventListener('pointerup', this.relache)
@@ -135,7 +142,6 @@ export class SceneAmenagement {
       if (porte && porte.distance < devant) this.rappels.basculerPorte(porte.porte)
       else if (id) this.rappels.ouvrir(id)
     })
-    el.addEventListener('wheel', (e) => { if (this.interieur) { e.preventDefault(); this.marcher(-Math.sign(e.deltaY) * 90, 0) } }, { passive: false })
   }
   private sol: THREE.Mesh
 
@@ -215,6 +221,15 @@ export class SceneAmenagement {
     // Debout quand la hauteur le permet, sinon à hauteur d'une personne assise ou accroupie.
     this.vue.entrer(new THREE.Vector3(0, Math.min(1600, c.hauteur * 0.78), -c.longueur / 2 - 150), new THREE.Vector3(0, -0.16, 1))
     this.habillerSelection()
+  }
+
+  /** Montre la même chose qu'une autre scène. À l'intérieur, la place est reportée à l'échelle du véhicule. */
+  suivre(autre: SceneAmenagement) {
+    if (this.interieur !== autre.interieur) { this.interieur = autre.interieur; this.retirees = '?'; this.habillerSelection() }
+    const c = this.projet?.vehicule.chargement, d = autre.projet?.vehicule.chargement
+    if (!this.interieur || !c || !d) { this.vue.copierRegard(autre.vue); return }
+    const { x, y, z } = autre.vue.interieure.position
+    this.vue.entrer(new THREE.Vector3((x * c.largeur) / d.largeur, (y * c.hauteur) / d.hauteur, (z * c.longueur) / d.longueur), autre.vue.interieure.getWorldDirection(new THREE.Vector3()))
   }
 
   marcher(avant: number, droite: number) {

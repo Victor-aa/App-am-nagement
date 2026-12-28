@@ -489,8 +489,11 @@ export async function sauverProjet() {
   if (get().projet === projet) set({ modifie: false })
 }
 
+/** Le projet tel qu'il s'ouvre : meubles prêts à jour et masses de la carte grise. Celui qui est rangé ne change pas. */
+export const projetOuvert = (p: Projet): Projet => ({ ...mettreAJour(p), masses: { ...p.masses, ...get().masses } })
+
 function afficher(id: string, p: Projet) {
-  set({ projetId: id, projet: { ...mettreAJour(p), masses: { ...p.masses, ...get().masses } }, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+  set({ projetId: id, projet: projetOuvert(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
 /** Range un projet nouveau, ou venu d'un fichier, puis l'ouvre. */
