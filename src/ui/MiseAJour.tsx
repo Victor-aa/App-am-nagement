@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { sauverProjet, useEtat } from '../etat/etat'
 import { pont, type EtatMaj } from '../plateforme'
@@ -14,11 +15,15 @@ function phrase(e: EtatMaj) {
   }
 }
 
-/** Numéro de version dans la barre, qui devient un bouton bien visible quand une mise à jour est prête. */
+/** Le message n'est proposé qu'une fois par ouverture de l'application, même si d'autres versions sortent. Le point, lui, reste. */
+let avisFerme = false
+
+/** Numéro de version dans la barre, avec un point dès qu'une mise à jour arrive, puis un message quand elle est prête. */
 export function MiseAJour() {
   const [etat, setEtat] = useState<EtatMaj | null>(null)
   const [ouvert, setOuvert] = useState(false)
   const [depart, setDepart] = useState(false)
+  const [avis, setAvis] = useState(!avisFerme)
   const atelierEnCours = useEtat((e) => !!e.atelier?.passe.length)
   const maj = pont.maj
   useEffect(() => {
@@ -30,13 +35,37 @@ export function MiseAJour() {
   if (!maj || !etat) return null
 
   const prete = etat.phase === 'prete'
+  const nouvelle = prete || etat.phase === 'telechargement'
+  const fermerAvis = () => { avisFerme = true; setAvis(false) }
+  const ouvrir = () => {
+    fermerAvis()
+    setOuvert(true)
+    if (['a-jour', 'erreur'].includes(etat.phase)) void maj.chercher().then(setEtat)
+  }
   const installer = async () => {
     setDepart(true)
-    try { await sauverProjet(); await maj.installer() } catch (e) { console.error(e); setDepart(false) }
+    try {
+      await sauverProjet()
+      // Une version plus récente a pu commencer à se télécharger entre-temps.
+      if (!(await maj.installer())) setDepart(false)
+    } catch (e) { console.error(e); setDepart(false) }
   }
   return (
     <>
-      <button className={prete ? 'maj-prete' : 'maj-version'} title="Mises à jour" onClick={() => setOuvert(true)}>{prete ? 'Mettre à jour' : etat.version}</button>
+      <button className={prete ? 'maj-prete' : 'maj-version'} title={nouvelle ? `Version ${etat.suivante} disponible` : 'Mises à jour'} onClick={ouvrir}>
+        {nouvelle && <i className="maj-point" aria-hidden />}{prete ? 'Mettre à jour' : etat.version}
+      </button>
+      {prete && avis && !ouvert && (
+        <aside className="maj-avis" role="status">
+          <button className="icone" aria-label="Fermer" onClick={fermerAvis}><X /></button>
+          <b>Nouvelle version {etat.suivante}</b>
+          <p className="aide">L’application se ferme, se met à jour et se rouvre. Tes projets sont conservés.</p>
+          <div>
+            <button className="principal" disabled={depart} onClick={() => { if (atelierEnCours) ouvrir(); else void installer() }}>{depart ? 'Fermeture…' : 'Mettre à jour'}</button>
+            <button className="discret" onClick={fermerAvis}>Plus tard</button>
+          </div>
+        </aside>
+      )}
       {ouvert && (
         <Fenetre titre="Mises à jour" fermer={() => setOuvert(false)}>
           <div className="claude">

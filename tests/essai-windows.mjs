@@ -10,7 +10,7 @@ import { _electron } from 'playwright-core'
 const profil = mkdtempSync(path.join(tmpdir(), 'atelier-'))
 const erreurs = []
 // Un dossier personnel à part : l'essai ne touche pas aux réglages de Claude de cet ordinateur.
-const env = { ...process.env, ATELIER_TEST: '1', HOME: profil, USERPROFILE: profil, APPDATA: path.join(profil, 'appdata'), LOCALAPPDATA: path.join(profil, 'local') }
+const env = { ...process.env, ATELIER_TEST: '1', ATELIER_SANS_MAJ: '1', HOME: profil, USERPROFILE: profil, APPDATA: path.join(profil, 'appdata'), LOCALAPPDATA: path.join(profil, 'local') }
 const bureau = path.join(profil, 'appdata', 'Claude')
 mkdirSync(bureau, { recursive: true })
 const reglage = path.join(profil, '.claude.json')
