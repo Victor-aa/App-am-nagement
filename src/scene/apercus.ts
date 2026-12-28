@@ -1,5 +1,6 @@
 // Petites images des véhicules et des projets, pour l'accueil et le choix du véhicule.
 import * as THREE from 'three'
+import { instancesReelles } from '../modele/adaptation'
 import type { Projet, Vehicule } from '../modele/types'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Carrosserie, modeleVehicule, type Paroi } from './vehicule3d'
@@ -30,7 +31,7 @@ async function dessiner(v: Vehicule, octets: ArrayBuffer | null, projet: Projet 
   const caisse = new THREE.Group().add(modele)
   const peau = new Carrosserie(caisse, v)
   tout.add(caisse)
-  for (const i of projet?.instances ?? []) {
+  for (const i of projet ? instancesReelles(projet) : []) {
     const g = groupeMeuble(i.meuble, projet!.materiaux)
     ouvrirGroupe(g, i.meuble, i.ouvert)
     placerGroupe(g, i)

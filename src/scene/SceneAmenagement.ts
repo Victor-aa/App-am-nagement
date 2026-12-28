@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { boitesPassages, largeurA, largeurEntre, matriceInstance } from '../modele/controles'
+import { instanceReelle } from '../modele/adaptation'
+import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../modele/controles'
 import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
 import type { Etat } from '../modele/ouvertures'
@@ -36,7 +37,7 @@ export function aimanter(i: Instance, pos: V3, projet: Projet, libre: boolean): 
   const p: V3 = [...pos]
   const b = boiteInstance({ ...i, pos: p })
   const demi: V3 = [(b.max[0] - b.min[0]) / 2, 0, (b.max[2] - b.min[2]) / 2]
-  const larg = largeurEntre(v, p[1], p[1] + i.meuble.taille[1])
+  const larg = largeurPour(i, p[1], v)
   if (libre) return p.map(Math.round) as V3
   const voisins = [...projet.instances.filter((x) => x.id !== i.id).map(boiteInstance), ...boitesFixes(v)]
   for (const a of [0, 2] as Axe[]) {
@@ -233,20 +234,27 @@ export class SceneAmenagement {
     const vus = new Set<string>()
     for (const i of projet.instances) {
       vus.add(i.id)
-      let g = this.groupes.get(i.id)
-      if (!g || g.meuble !== i.meuble || g.materiaux !== projet.materiaux) {
-        if (g) { this.vue.scene.remove(g.groupe); liberer(g.groupe) }
-        g = { meuble: i.meuble, materiaux: projet.materiaux, groupe: groupeMeuble(i.meuble, projet.materiaux), ouvert: g?.ouvert ?? { ...i.ouvert } }
-        ouvrirGroupe(g.groupe, i.meuble, g.ouvert)
-        g.groupe.userData.instance = i.id
-        this.groupes.set(i.id, g)
-        this.vue.scene.add(g.groupe)
-      }
-      placerGroupe(g.groupe, i)
+      this.dessiner(i)
     }
     for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id) }
     this.habiller(projet.instances.find((i) => i.id === selection) ?? null)
     this.animer()
+  }
+
+  /** Dessine un meuble à sa place, tel qu'il sera fabriqué : ses pièces suivent la paroi s'il y est adapté. */
+  private dessiner(i: Instance) {
+    const { materiaux, vehicule } = this.projet!
+    const { meuble } = instanceReelle(i, vehicule)
+    let g = this.groupes.get(i.id)
+    if (!g || g.meuble !== meuble || g.materiaux !== materiaux) {
+      if (g) { this.vue.scene.remove(g.groupe); liberer(g.groupe) }
+      g = { meuble, materiaux, groupe: groupeMeuble(meuble, materiaux), ouvert: g?.ouvert ?? { ...i.ouvert } }
+      ouvrirGroupe(g.groupe, meuble, g.ouvert)
+      g.groupe.userData.instance = i.id
+      this.groupes.set(i.id, g)
+      this.vue.scene.add(g.groupe)
+    }
+    placerGroupe(g.groupe, i)
   }
 
   /** Amène en douceur les portes, tiroirs et lits à l'état demandé par le projet. */
@@ -307,7 +315,7 @@ export class SceneAmenagement {
     const y = b.min[1] + 12
     for (const a of [0, 2] as Axe[]) for (const s of [-1, 1]) {
       const depart = s > 0 ? b.max[a] : b.min[a]
-      let arrivee = (s * (a === 0 ? largeurEntre(v, b.min[1], b.max[1]) : v.chargement.longueur)) / 2
+      let arrivee = (s * (a === 0 ? largeurPour(i, i.pos[1], v) : v.chargement.longueur)) / 2
       for (const w of voisins) {
         if (!croise(b, w, a)) continue
         const f = s > 0 ? w.min[a] : w.max[a]
@@ -380,7 +388,7 @@ export class SceneAmenagement {
       g.pos = aimanter(i, [Math.abs(g.plan.normal.x) > 0.9 ? i.pos[0] : p.x, i.pos[1], Math.abs(g.plan.normal.z) > 0.9 ? i.pos[2] : p.z], this.projet, e.altKey)
     }
     const provisoire = { ...i, pos: g.pos }
-    placerGroupe(this.groupes.get(g.id)!.groupe, provisoire)
+    this.dessiner(provisoire)
     this.habiller(provisoire)
   }
 
@@ -417,15 +425,7 @@ export class SceneAmenagement {
     const net = pos.map((x) => Math.round(x * 10) / 10) as V3
     if (fin) { this.rappels.appliquerTaille(i.id, meuble, net); return }
     const provisoire = { ...i, meuble, pos: net }
-    const g = this.groupes.get(i.id)!
-    this.vue.scene.remove(g.groupe)
-    liberer(g.groupe)
-    g.groupe = groupeMeuble(meuble, this.projet!.materiaux)
-    g.groupe.userData.instance = i.id
-    g.meuble = meuble
-    ouvrirGroupe(g.groupe, meuble, g.ouvert)
-    this.vue.scene.add(g.groupe)
-    placerGroupe(g.groupe, provisoire)
+    this.dessiner(provisoire)
     this.habiller(provisoire)
   }
 

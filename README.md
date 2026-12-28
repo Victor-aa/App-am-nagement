@@ -8,6 +8,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
+- **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Bois et découpe** : quantités à acheter, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 

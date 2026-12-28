@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
+import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
-  changerInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, changerInstance, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
 } from '../etat/etat'
 import { controler } from '../modele/controles'
@@ -25,7 +26,7 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
 
-const toutesAlertes = (p: Projet) => [...controler(p.instances, p.vehicule), ...controlerOuvertures(p.instances, p.vehicule)]
+const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
 export function Amenagement() {
@@ -42,7 +43,7 @@ export function Amenagement() {
   const enVue = useRef<NomVue>('perspective')
   const avantEntree = useRef<ReadonlySet<Paroi> | null>(null)
   const [cotes, setCotes] = useState(true)
-  const [choixVehicule, setChoixVehicule] = useState(false)
+  const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger'>(false)
   const v = projet.vehicule
 
   useEffect(() => {
@@ -172,14 +173,14 @@ export function Amenagement() {
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
           {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
-        <button className="plaque" onClick={() => setChoixVehicule(true)}>
+        <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
           <b>{nomVehicule(v)}</b><span>{v.variante}</span>
           <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
           <u>Changer ou corriger les cotes</u>
         </button>
       </div>
-      {instance ? <InspecteurMeuble key={instance.id} i={instance} /> : <Resume />}
-      {choixVehicule && <Vehicules fermer={() => setChoixVehicule(false)} />}
+      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule('corriger')} /> : <Resume />}
+      {choixVehicule && <Vehicules corriger={choixVehicule === 'corriger'} fermer={() => setChoixVehicule(false)} />}
     </main>
   )
 }
@@ -236,14 +237,15 @@ function Bibliotheque() {
 function Resume() {
   const { projet } = useEtat()
   const alertes = useMemo(() => toutesAlertes(projet), [projet.instances, projet.vehicule])
-  const poids = projet.instances.reduce((s, i) => s + poidsMeuble(i.meuble, projet.materiaux), 0)
+  const reelles = instancesReelles(projet)
+  const poids = reelles.reduce((s, i) => s + poidsMeuble(i.meuble, projet.materiaux), 0)
   return (
     <aside className="panneau droite">
       <div className="defile">
         <Section titre="Aménagement">
           {!projet.instances.length ? <p className="aide">Clique sur un meuble de la bibliothèque ou fais-le glisser dans le véhicule. Il se colle tout seul aux parois et aux autres meubles.</p> : <>
             <ul className="liste">
-              {projet.instances.map((i) => {
+              {reelles.map((i) => {
                 const n = alertes.filter((a) => a.instance === i.id).length
                 return <li key={i.id}><button onClick={() => useEtat.setState({ selection: i.id })}><span>{i.meuble.nom}</span>{n > 0 && <em className="alerte-puce">à vérifier</em>}<small>{nombre(poidsMeuble(i.meuble, projet.materiaux), 1)} kg</small></button></li>
               })}
@@ -292,7 +294,31 @@ const noteOption = (q: Parametre, l: OptionLimitee[]) => {
   return x && `Ramené à ${nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
 }
 
-function InspecteurMeuble({ i }: { i: Instance }) {
+function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
+  const { projet: { vehicule: v } } = useEtat()
+  const r = adaptation(i, v)
+  if (!r) return (
+    <Section titre="Paroi du véhicule">
+      <button onClick={() => adapterInstance(i.id)}>Adapter à la paroi</button>
+      <p className="aide">Pousse le meuble contre la paroi et recoupe ce qui dépasse, passage de roue compris.</p>
+    </Section>
+  )
+  const reel = instanceReelle(i, v).meuble
+  const recoupees = r.changees.map((id) => reel.pieces.find((p) => p.id === id)!.nom)
+  return (
+    <Section titre="Paroi du véhicule">
+      <p><b>Adapté à la paroi.</b> {recoupees.length ? `${recoupees.length} ${recoupees.length > 1 ? 'pièces recoupées' : 'pièce recoupée'}, reprises dans les plans de découpe.` : 'Aucune pièce à recouper à cette place.'}</p>
+      {recoupees.length > 0 && <details className="recoupees"><summary>Voir lesquelles</summary><p className="aide">{recoupees.join(', ')}.</p></details>}
+      <Cote nom="Jeu avec la paroi" valeur={i.adapte!.jeu} min={0} max={50} pas={1} surChange={(jeu) => changerInstance(i.id, { adapte: { jeu } })} />
+      {r.notes.length > 0 && <ul className="notes">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>}
+      {paroiEstimee(v) && <div className="alertes"><p>La forme de la paroi est estimée. Mesure ton véhicule avant de couper : les pièces se recalculent dès que tu corriges les cotes.</p></div>}
+      <button onClick={corriger}>Corriger la forme de la paroi</button>
+      <button onClick={() => desadapterInstance(i.id)}>Retrouver le meuble entier</button>
+    </Section>
+  )
+}
+
+function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }) {
   const { projet } = useEtat()
   const m = i.meuble
   const mod = modele(m.modele)
@@ -316,7 +342,8 @@ function InspecteurMeuble({ i }: { i: Instance }) {
           <Texte nom="Nom" valeur={m.nom} surChange={(nom) => changerInstance(i.id, { meuble: { ...m, nom } })} />
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a, k) => <li key={k}>Ce meuble {a.texte}.</li>)}</ul>}
         </Section>
-        {!!m.ouvertures?.length && <Ouvertures i={i} />}
+        {!equipement && <Paroi i={i} corriger={corriger} />}
+        {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         <Section titre="Dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>

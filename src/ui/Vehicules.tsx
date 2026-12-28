@@ -62,11 +62,12 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
 }
 
 /** Changer le véhicule du projet ouvert, ou corriger ses cotes. */
-export function Vehicules({ fermer }: { fermer: () => void }) {
+export function Vehicules({ fermer, corriger = false }: { fermer: () => void; corriger?: boolean }) {
+  const retour = () => (corriger ? fermer() : setCorrige(false))
   const vehicule = useEtat((e) => e.projet.vehicule)
-  const [corrige, setCorrige] = useState(false)
-  if (corrige && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={() => setCorrige(false)} fini={fermer} />
-  if (corrige) return <CorrigerCotes vehicule={vehicule} fermer={() => setCorrige(false)} fini={fermer} />
+  const [corrige, setCorrige] = useState(corriger)
+  if (corrige && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={retour} fini={fermer} />
+  if (corrige) return <CorrigerCotes vehicule={vehicule} fermer={retour} fini={fermer} />
   return (
     <Fenetre titre="Changer de véhicule" fermer={fermer} large>
       <GrilleVehicules choisi={vehicule.id} surChoix={(v) => { choisirVehicule(v); fermer() }} surCorriger={() => setCorrige(true)} />

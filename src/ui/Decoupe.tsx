@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { changerMateriau, changerMateriaux, dire, modifierProjet, useEtat } from '../etat/etat'
 import { nomFichier } from '../etat/fichiers'
+import { instancesReelles, paroiEstimee } from '../modele/adaptation'
 import { listeDebit, type Achat, type Ligne } from '../modele/debit'
-import type { Materiau } from '../modele/types'
+import type { Materiau, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import type { Panneau } from '../optim/decoupe'
 import type { Demande, PlanMateriau } from '../optim/plan'
@@ -16,7 +17,7 @@ const teinte = (repere: string) => TEINTES[(lettreDe(repere).charCodeAt(0) - 65 
 
 export function Decoupe() {
   const { projet } = useEtat()
-  const { lignes, achats } = useMemo(() => listeDebit(projet.instances), [projet.instances])
+  const { lignes, achats } = useMemo(() => listeDebit(instancesReelles(projet)), [projet.instances, projet.vehicule])
   const [plans, setPlans] = useState<PlanMateriau[] | null>(null)
   const [materiaux, setMateriaux] = useState(false)
 
@@ -34,8 +35,8 @@ export function Decoupe() {
   const csv = async () => {
     const cel = (x: string | number) => { const s = typeof x === 'number' ? String(x).replace('.', ',') : /^[=+\-@]/.test(x) ? `'${x}` : x; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
     const nomMat = (id: string) => projet.materiaux.find((m) => m.id === id)?.nom ?? id
-    const t: (string | number)[][] = [['Repère', 'Meuble', 'Pièce', 'Quantité', 'Matériau', 'Longueur mm', 'Largeur mm', 'Découpes'],
-      ...lignes.map((l) => [l.repere, l.meuble, l.nom, l.quantite, nomMat(l.materiau), l.l, l.h || '', texteDecoupes(l)]), [], ['Quincaillerie et équipements', 'Quantité'], ...achats.map((a) => [a.nom, a.quantite])]
+    const t: (string | number)[][] = [['Repère', 'Meuble', 'Pièce', 'Quantité', 'Matériau', 'Longueur mm', 'Largeur mm', 'Découpes', 'Forme, points depuis le coin bas gauche'],
+      ...lignes.map((l) => [l.repere, l.meuble, l.nom, l.quantite, nomMat(l.materiau), l.l, l.h || '', texteDecoupes(l), l.contour?.map(([u, v]) => `${mm(u)} / ${mm(v)}`).join(', ') ?? '']), [], ['Quincaillerie et équipements', 'Quantité'], ...achats.map((a) => [a.nom, a.quantite])]
     const nom = await pont.enregistrerSous(`${nomFichier(projet.nom)} - débit`, 'csv', enOctets('\ufeff' + t.map((r) => r.map(cel).join(';')).join('\r\n')))
     if (nom) dire(`Liste enregistrée : ${nom}`)
   }
@@ -60,7 +61,7 @@ export function Decoupe() {
       <div className="feuilles">
         {!lignes.length ? <div className="vide"><h2>Rien à découper pour l’instant</h2><p>Place des meubles dans ton véhicule : le bois nécessaire et les plans de découpe apparaissent ici.</p></div>
           : !plans ? <div className="vide"><h2>Recherche du meilleur découpage…</h2><p>{lignes.reduce((s, l) => s + l.quantite, 0)} pièces à placer.</p></div>
-            : <Document plans={plans} lignes={lignes} achats={achats} nom={projet.nom} trait={projet.reglages.trait} />}
+            : <Document plans={plans} lignes={lignes} achats={achats} nom={projet.nom} trait={projet.reglages.trait} vehicule={projet.vehicule} />}
       </div>
       {materiaux && <Materiaux fermer={() => setMateriaux(false)} />}
     </main>
@@ -83,8 +84,9 @@ function Achats({ plans }: { plans: PlanMateriau[] }) {
   </>
 }
 
-function Document({ plans, lignes, achats, nom, trait }: { plans: PlanMateriau[]; lignes: Ligne[]; achats: Achat[]; nom: string; trait: number }) {
+function Document({ plans, lignes, achats, nom, trait, vehicule }: { plans: PlanMateriau[]; lignes: Ligne[]; achats: Achat[]; nom: string; trait: number; vehicule: Vehicule }) {
   const meubles = [...new Map(lignes.map((l) => [lettreDe(l.repere), l.meuble]))]
+  const formes = lignes.filter((l) => l.contour)
   const impossibles = plans.flatMap((p) => (p.panneaux ?? p.barres)!.impossibles.map((r) => ({ r, m: p.materiau })))
   return (
     <article className="document">
@@ -93,6 +95,8 @@ function Document({ plans, lignes, achats, nom, trait }: { plans: PlanMateriau[]
       <div className="achats-imprimes"><h2>À acheter</h2><Achats plans={plans} /></div>
       {impossibles.length > 0 && <div className="alerte-bloc"><b>Pièces plus grandes que le matériau vendu</b>
         <ul>{[...new Set(impossibles.map((x) => `${x.r}, ${lignes.find((l) => l.repere === x.r)?.nom} : ne rentre pas dans ${x.m.nom} (${nombre(x.m.longueur)}${x.m.genre === 'panneau' ? ` × ${nombre(x.m.largeur)}` : ''} mm)`))].map((t) => <li key={t}>{t}</li>)}</ul></div>}
+      {formes.length > 0 && paroiEstimee(vehicule) && <div className="alerte-bloc"><b>Avant de couper, mesure ta paroi</b>
+        <p>La forme des parois du {vehicule.marque} {vehicule.modele} est estimée. Reporte tes mesures dans « Corriger les cotes », puis essaie un gabarit en carton pour {formes.map((l) => l.repere).join(', ')}.</p></div>}
       {plans.map((p) => p.panneaux ? p.panneaux.panneaux.map((f, k) => <Feuille key={p.materiau.id + k} f={f} p={p} k={k} lignes={lignes} />)
         : <section className="feuille" key={p.materiau.id}>
           <h2>{p.materiau.nom}<small>{p.nombre} × {nombre(p.materiau.longueur)} mm</small></h2>
@@ -100,16 +104,49 @@ function Document({ plans, lignes, achats, nom, trait }: { plans: PlanMateriau[]
             {b.morceaux.map((m, j) => <span key={j} style={{ left: `${(m.debut / p.materiau.longueur) * 100}%`, width: `${(m.longueur / p.materiau.longueur) * 100}%`, background: teinte(m.cle) }} title={`${m.cle} : ${mm(m.longueur)} mm`}>{m.longueur / p.materiau.longueur > 0.07 && <><b>{m.cle}</b> {mm(m.longueur)}</>}</span>)}
           </div><small>reste {mm(b.reste)}</small></div>)}</div>
         </section>)}
+      {formes.length > 0 && <section className="feuille gabarits-feuille">
+        <h2>Pièces recoupées selon la paroi</h2>
+        <p className="aide">Coupe d’abord le rectangle, puis reporte les points depuis le coin repéré en noir, le même que sur les plans, et relie-les.</p>
+        <div className="gabarits">{formes.map((l) => <Gabarit key={l.repere} l={l} />)}</div>
+      </section>}
       <section className="feuille liste-debit">
         <h2>Liste des pièces</h2>
         <table><thead><tr><th>Repère</th><th>Meuble</th><th>Pièce</th><th className="n">Qté</th><th>Matériau</th><th className="n">Longueur</th><th className="n">Largeur</th></tr></thead>
-          <tbody>{lignes.map((l) => <tr key={l.repere}><td><i style={{ background: teinte(l.repere) }}>{l.repere}</i></td><td>{l.meuble}</td><td>{l.nom}{l.decoupes.length > 0 && <small>{texteDecoupes(l)}</small>}</td><td className="n">{l.quantite}</td>
+          <tbody>{lignes.map((l) => <tr key={l.repere}><td><i style={{ background: teinte(l.repere) }}>{l.repere}</i></td><td>{l.meuble}</td><td>{l.nom}{l.decoupes.length > 0 && <small>{texteDecoupes(l)}</small>}{l.contour && <small>recoupée selon la paroi</small>}</td><td className="n">{l.quantite}</td>
             <td>{plans.find((p) => p.materiau.id === l.materiau)?.materiau.nom}</td><td className="n">{mm(l.l)}</td><td className="n">{l.h ? mm(l.h) : ''}</td></tr>)}</tbody></table>
       </section>
       {achats.length > 0 && <section className="feuille"><h2>Quincaillerie et équipements</h2>
         <table><tbody>{achats.map((a) => <tr key={a.nom}><td>{a.nom}</td><td className="n">{a.quantite}</td></tr>)}</tbody></table>
         <p className="aide">Quantités indicatives, à ajuster selon ton montage.</p></section>}
     </article>
+  )
+}
+
+const COINS = ['arrière et bas du meuble', 'gauche et arrière du meuble', 'gauche et bas du meuble, vu de face']
+
+/** Dessin coté d'une pièce qui n'est plus un rectangle. */
+function Gabarit({ l }: { l: Ligne }) {
+  const c = l.contour!
+  const t = Math.max(l.l, l.h) / 22
+  const cu = c.reduce((s, p) => s + p[0], 0) / c.length, cv = c.reduce((s, p) => s + p[1], 0) / c.length
+  return (
+    <figure className="gabarit">
+      <figcaption><b><i style={{ background: teinte(l.repere) }}>{l.repere}</i> {l.nom}</b><span>{mm(l.l)} × {mm(l.h)} mm{l.quantite > 1 && `, ${l.quantite} pièces`}</span></figcaption>
+      <svg viewBox={`${-t * 2} ${-t * 2} ${l.l + t * 4} ${l.h + t * 4}`} role="img" aria-label={`Forme de la pièce ${l.repere}`}>
+        <rect width={l.l} height={l.h} fill="none" stroke="#8b9a98" strokeWidth={t / 12} strokeDasharray={t / 2} />
+        <polygon points={c.map(([u, v]) => `${u},${l.h - v}`).join(' ')} fill={teinte(l.repere)} stroke="#c2410c" strokeWidth={t / 6} strokeLinejoin="round" />
+        {l.decoupes.map((d) => d.forme === 'rond' ? <circle key={d.id} cx={d.u} cy={l.h - d.v} r={d.l / 2} fill="#fff" stroke="#c2410c" strokeWidth={t / 9} />
+          : <rect key={d.id} x={d.u} y={l.h - d.v - d.h} width={d.l} height={d.h} fill="#fff" stroke="#c2410c" strokeWidth={t / 9} />)}
+        <circle cx={0} cy={l.h} r={t * 0.35} fill="#14201f" />
+        {c.map(([u, v], k) => {
+          const d = Math.hypot(u - cu, v - cv) || 1
+          return <text key={k} x={u + ((u - cu) / d) * t * 1.1} y={l.h - v - ((v - cv) / d) * t * 1.1} fontSize={t * 1.2} fontWeight="600" textAnchor="middle" dominantBaseline="central" fill="#14201f">{k + 1}</text>
+        })}
+      </svg>
+      <table><thead><tr><th>Point</th><th className="n">Vers la droite</th><th className="n">Vers le haut</th></tr></thead>
+        <tbody>{c.map(([u, v], k) => <tr key={k}><td>{k + 1}</td><td className="n">{mm(u)}</td><td className="n">{mm(v)}</td></tr>)}</tbody></table>
+      <small>Coin noir : {COINS[l.axe!]}.</small>
+    </figure>
   )
 }
 
@@ -137,7 +174,10 @@ function Feuille({ f, p, k, lignes }: { f: Panneau; p: PlanMateriau; k: number; 
           const couche = (l.fil === 'v') !== x.tournee
           return <g key={i}>
             <rect x={x.x} y={x.y} width={x.l} height={x.h} fill={teinte(x.cle)} stroke="#1c2b2c" strokeWidth={t / 14} />
-            {l.decoupes.map((d) => { const [a, b, w, h] = couche ? [d.v, d.u, d.h, d.l] : [d.u, d.v, d.l, d.h]
+            {/* Le dessin garde le même endroit que les gabarits : le coin d'origine est en bas à gauche, ou en haut à gauche pour une pièce couchée. */}
+            {l.contour && <polygon points={l.contour.map(([u, v]) => (couche ? `${x.x + v},${x.y + u}` : `${x.x + u},${x.y + x.h - v}`)).join(' ')} fill="none" stroke="#c2410c" strokeWidth={t / 7} strokeLinejoin="round" />}
+            {l.contour && <circle cx={x.x} cy={couche ? x.y : x.y + x.h} r={t / 3} fill="#14201f" />}
+            {l.decoupes.map((d) => { const [a, b, w, h] = couche ? [d.v, d.u, d.h, d.l] : [d.u, x.h - d.v - (d.forme === 'rond' ? 0 : d.h), d.l, d.h]
               return d.forme === 'rond' ? <circle key={d.id} cx={x.x + a} cy={x.y + b} r={d.l / 2} fill="none" stroke="#c2410c" strokeWidth={t / 9} strokeDasharray={t / 2} />
                 : <rect key={d.id} x={x.x + a} y={x.y + b} width={w} height={h} fill="none" stroke="#c2410c" strokeWidth={t / 9} strokeDasharray={t / 2} /> })}
             <g transform={`translate(${x.x + x.l / 2} ${x.y + x.h / 2})${debout ? ' rotate(-90)' : ''}`} textAnchor="middle" fill="#14201f">

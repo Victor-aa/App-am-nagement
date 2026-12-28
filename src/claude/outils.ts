@@ -1,5 +1,6 @@
 // Exécute dans l'application les demandes de Claude. La description des outils est dans electron/outils.cjs.
 import { changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
+import { instancesReelles } from '../modele/adaptation'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
@@ -73,7 +74,8 @@ const image = (m: Meuble, vue: VueImage = 'avant', ouvert = false) => photo([{ i
 const lireVue = (v: unknown): VueImage => (v === 'arriere' || v === 'dessus' ? v : 'avant')
 
 function alertes() {
-  const { instances, vehicule } = get().projet
+  const { vehicule } = get().projet
+  const instances = instancesReelles(get().projet)
   return [...controler(instances, vehicule), ...controlerOuvertures(instances, vehicule)].map((a) => ({ id: a.instance, probleme: `« ${instances.find((i) => i.id === a.instance)!.meuble.nom} » ${a.texte}` }))
 }
 
@@ -190,7 +192,8 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
   voir_image(a) {
     if (a.id !== undefined) { const m = trouver(chaine(a, 'id')).meuble; return { texte: m.nom, image: image(m, lireVue(a.vue), a.ouvert === true) } }
     exigerProjet()
-    const { instances, materiaux, vehicule: { chargement: c } } = get().projet
+    const { materiaux, vehicule: { chargement: c } } = get().projet
+    const instances = instancesReelles(get().projet)
     return { texte: 'Aménagement complet. Le cadre bleu est le volume de chargement ; la carrosserie n’est pas dessinée.', image: photo(a.ouvert === true ? instances.map((i) => ({ ...i, ouvert: toutOuvert(i.meuble) })) : instances, materiaux, lireVue(a.vue), [c.largeur, c.hauteur, c.longueur]) }
   },
 
