@@ -31,6 +31,9 @@ input[type=search] { width: 100%; }
 .app { height: 100%; display: grid; grid-template-rows: 50px minmax(0, 1fr); }
 .barre { display: flex; align-items: center; gap: 20px; padding: 0 12px 0 16px; background: var(--encre); color: #eef4f3; }
 .marque { font: 600 21px var(--etroit); letter-spacing: .01em; white-space: nowrap; }
+.maj-version { border: 0; background: none; padding: 4px; margin-left: -16px; color: #b9c8c8; font-size: 13px; }
+.maj-version:hover { color: #fff; }
+.maj-prete { background: #f08a4b; border-color: #f08a4b; color: var(--encre); font-weight: 500; white-space: nowrap; }
 .barre nav { display: flex; align-self: stretch; }
 .barre nav button { border: 0; border-radius: 0; background: none; padding: 0 15px; border-bottom: 3px solid transparent; border-top: 3px solid transparent; color: #b9c8c8; white-space: nowrap; }
 .barre nav button:hover { color: #fff; }
@@ -143,7 +146,7 @@ kbd { font: 600 12px var(--etroit); opacity: .6; margin-left: 6px; }
 .quinc .cote-nom, td .cote-nom { display: none; }
 .quinc .cote-saisie input { padding-right: 8px; }
 
-.fenetre { border: 0; border-radius: 9px; padding: 0; width: min(720px, 94vw); max-height: 92vh; color: inherit; background: var(--fond); box-shadow: 0 20px 60px #0008; }
+.fenetre { border: 0; border-radius: 9px; padding: 0; width: min(720px, 94vw); max-height: 92vh; color: var(--encre); background: var(--fond); box-shadow: 0 20px 60px #0008; }
 .fenetre[open] { display: flex; flex-direction: column; }
 .fenetre.large { width: min(1080px, 94vw); }
 .fenetre::backdrop { background: #1c2b2c99; }

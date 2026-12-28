@@ -3,6 +3,7 @@ const path = require('node:path')
 const fs = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
 const { brancherClaude } = require('./claude.cjs')
+const { brancherMaj } = require('./maj.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const FOND = '#dde4e4'
@@ -98,6 +99,7 @@ else {
     })
     session.defaultSession.setPermissionRequestHandler((_w, _p, ok) => ok(false))
     brancherClaude(gerer)
+    brancherMaj(gerer)
     ouvrir()
   })
   app.on('window-all-closed', () => app.quit())

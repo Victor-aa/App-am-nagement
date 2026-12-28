@@ -15,15 +15,11 @@
     "windows": "npm run build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.1",
-    "@fontsource/barlow-condensed": "^6.0.1",
-    "polygon-clipping": "^0.15.7",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.188.0",
-    "zustand": "^5.1.1"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -32,9 +28,14 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1",
+    "polygon-clipping": "^0.15.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.1"
   },
   "build": {
     "appId": "fr.ateliervan.app",
@@ -44,8 +45,7 @@
     },
     "files": [
       "dist/**",
-      "electron/**",
-      "!node_modules/**"
+      "electron/**"
     ],
     "electronLanguages": [
       "fr",
@@ -67,6 +67,11 @@
       ],
       "shortcutName": "Atelier Van",
       "artifactName": "Atelier-Van-${version}-installation.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Victor-aa",
+      "repo": "App-am-nagement"
     }
   }
 }
