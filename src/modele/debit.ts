@@ -23,9 +23,34 @@ export interface Achat { nom: string; quantite: number; equipement: boolean }
 
 const lettre = (i: number): string => (i >= 26 ? lettre(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26))
 
+/** Accorde un nom d'article à sa quantité. */
+export const accorder = (nom: string, quantite: number) => quantite < 2 ? nom.replace(/^(Loquet|Paire|Vérin|Équerre|Taquet|Charnière)s( invisible)?s? /, '$1$2 ').replace(/^Charnières invisibles$/, 'Charnière invisible')
+  : nom.replace(/^(Grille|Charnière|Loquet|Équerre|Vérin|Paire|Poignée) /, '$1s ')
+
 export function dimensionsPlan(p: Piece): [number, number] {
   const [u, v] = axesPlan(p.axe)
   return [p.taille[u], p.taille[v]]
+}
+
+/** Pièces à débiter d'un meuble, regroupées par forme, et le repère de chacune. `i` : rang du meuble dans le projet, qui donne sa lettre. */
+export function reperer(meuble: Meuble, i: number): { lignes: Ligne[]; reperes: Map<string, string> } {
+  const groupes = new Map<string, Ligne>()
+  const reperes = new Map<string, string>()
+  for (const p of meuble.pieces) {
+    if (p.genre === 'equipement') continue
+    const [l, h] = p.genre === 'barre' ? [p.taille[p.axe], 0] : dimensionsPlan(p)
+    const cle = JSON.stringify([p.materiau, l, h, p.fil, p.decoupes.map(({ id: _, ...d }) => d), p.contour && [p.axe, p.contour]])
+    let g = groupes.get(cle)
+    if (g) {
+      g.quantite++
+      if (!g.nom.split(', ').includes(p.nom) && g.nom.length < 60) g.nom += `, ${p.nom.charAt(0).toLowerCase()}${p.nom.slice(1)}`
+    } else {
+      g = { repere: `${lettre(i)}${groupes.size + 1}`, nom: p.nom, meuble: meuble.nom, quantite: 1, materiau: p.materiau, l, h, fil: p.fil, decoupes: p.decoupes, ...(p.contour && { contour: p.contour, axe: p.axe }) }
+      groupes.set(cle, g)
+    }
+    reperes.set(p.id, g.repere)
+  }
+  return { lignes: [...groupes.values()], reperes }
 }
 
 export function listeDebit(instances: Pick<Instance, 'meuble'>[]): { lignes: Ligne[]; achats: Achat[] } {
@@ -33,20 +58,8 @@ export function listeDebit(instances: Pick<Instance, 'meuble'>[]): { lignes: Lig
   const achats = new Map<string, Achat>()
   const ajouter = (nom: string, q: number, equipement: boolean) => achats.set(nom, { nom, quantite: (achats.get(nom)?.quantite ?? 0) + q, equipement })
   instances.forEach(({ meuble }, i) => {
-    const groupes = new Map<string, Ligne>()
-    for (const p of meuble.pieces) {
-      if (p.genre === 'equipement') { if (!p.compris) ajouter(p.nom, 1, true); continue }
-      const [l, h] = p.genre === 'barre' ? [p.taille[p.axe], 0] : dimensionsPlan(p)
-      const cle = JSON.stringify([p.materiau, l, h, p.fil, p.decoupes.map(({ id: _, ...d }) => d), p.contour && [p.axe, p.contour]])
-      const g = groupes.get(cle)
-      if (g) {
-        g.quantite++
-        if (!g.nom.split(', ').includes(p.nom) && g.nom.length < 60) g.nom += `, ${p.nom.charAt(0).toLowerCase()}${p.nom.slice(1)}`
-      } else {
-        groupes.set(cle, { repere: `${lettre(i)}${groupes.size + 1}`, nom: p.nom, meuble: meuble.nom, quantite: 1, materiau: p.materiau, l, h, fil: p.fil, decoupes: p.decoupes, ...(p.contour && { contour: p.contour, axe: p.axe }) })
-      }
-    }
-    lignes.push(...groupes.values())
+    for (const p of meuble.pieces) if (p.genre === 'equipement' && !p.compris) ajouter(p.nom, 1, true)
+    lignes.push(...reperer(meuble, i).lignes)
     for (const q of meuble.quincaillerie) ajouter(q.nom, q.quantite, false)
   })
   return { lignes, achats: [...achats.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')) }

@@ -1,6 +1,7 @@
 import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
 import { nouvelId } from './types'
 import { EQUIPEMENTS } from './equipements'
+import { seMonte, visDe } from './notice'
 
 export interface Parametre { cle: string; nom: string; min: number; max: number; pas: number; defaut: number; unite?: string; /** Noms des valeurs, à partir de `min`, quand l'option est un choix. */ choix?: string[] }
 
@@ -133,7 +134,6 @@ export class Contexte {
     this.panneau('Dessous', 'structure', 1, [x0 + e, y0, f], L - 2 * e, P - f)
     if (dessus) this.panneau('Dessus', 'structure', 1, [x0 + e, y0 + H - e, f], L - 2 * e, P - f)
     if (fond) this.panneau('Fond', 'fond', 2, [x0, y0, 0], L, H)
-    this.quinc('Vis 4 × 40 mm', dessus ? 16 : 10)
     return { x: x0 + e, y: y0 + e, z: f, l: L - 2 * e, h: H - (dessus ? 2 : 1) * e, p: P - f }
   }
   pasEtageres(h: number, n: number) { return (h - n * this.ep('structure')) / (n + 1) }
@@ -192,7 +192,6 @@ export class Contexte {
     }
     this.quinc(`Paires de glissières à billes ${pt} mm`, n)
     this.quinc('Loquets push-lock', n)
-    this.quinc('Vis 4 × 30 mm', n * 12)
   }
 }
 
@@ -214,7 +213,6 @@ function coffre(c: Contexte, x: number, L: number, P: number, H: number, tiroirs
   c.panneau(`Côté droit${suffixe}`, 'structure', 0, [x + L - e, 0, 0], H, pc)
   c.panneau(`Dessous${suffixe}`, 'structure', 1, [x + e, 0, 0], L - 2 * e, pc)
   c.panneau(`Arrière${suffixe}`, 'structure', 2, [x + e, e, 0], L - 2 * e, H - e)
-  c.quinc('Vis 4 × 40 mm', 20)
   if (!tiroirs) { c.panneau(`Face avant${suffixe}`, 'facade', 2, [x, 0, pc], L, H); return }
   // Une traverse ferme le haut et porte le sommier ; les tiroirs passent dessous.
   const ht = H - 60
@@ -271,7 +269,6 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
   c.panneau('Long côté, couloir', 'structure', 2, [xk, 0, pb - e], xf - xk, yl)
   c.panneau('Séparation', 'structure', 0, [xk, 0, zi], yl, pi)
   c.panneau('Dessous de la cuisine', 'structure', 1, [xk + e, 0, zi], xf - xk - e, pb - e - zi)
-  c.quinc('Vis 4 × 40 mm', 24)
   if (xk > x0) {
     c.panneau('Bout avant', 'structure', 0, [x0, 0, zi], yl, pi)
     c.panneau('Dessous du rangement', 'structure', 1, [x0 + e, 0, zi], xk - x0 - e, pi)
@@ -279,7 +276,6 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
       c.panneau('Traverse du rangement', 'facade', 2, [x0, yl - 60, pb - f], xk - x0, 60)
       c.tiroirs(n, x0, 0, xk - x0, yl - 60, { x: x0 + e, l: xk - x0 - e, z: zi, p: pi }, 'Tiroir', pb)
     } else c.panneau('Face du rangement', 'facade', 2, [x0, 0, pb - f], xk - x0, yl)
-    c.quinc('Vis 4 × 40 mm', 12)
   }
 
   // Le tiroir : réchaud au bout, évier ensuite, puis un bac ouvert pour les jerricans.
@@ -311,7 +307,6 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
   c.quinc('Poignée de tirage', 1)
   c.quinc('Évier à encastrer avec bonde', 1)
   c.quinc('Robinet rabattable et pompe 12 V', 1)
-  c.quinc('Vis 4 × 40 mm', 40)
 }
 
 /** Sommier dont une latte sur deux coulisse vers l'avant avec sa traverse et ses pieds. Renvoie les pièces mobiles. */
@@ -329,7 +324,6 @@ function sommierPeigne(c: Contexte, hs: number, faireCoffre: (pb: number, yl: nu
     c.barre('Pied mobile gauche', 'tasseau45', 1, [0, 0, c.P - s], yl - s)
     c.barre('Pied mobile droit', 'tasseau45', 1, [c.L - s, 0, c.P - s], yl - s)
   })
-  c.quinc('Vis 4 × 40 mm', n * 2)
   c.quinc('Équerres 60 mm', 2)
   return mobiles
 }
@@ -439,7 +433,6 @@ export const MODELES: ModeleMeuble[] = [
       const nb = Math.max(2, Math.floor((c.P + 55) / (latte.largeur + 55)))
       for (let i = 0; i < nb; i++) c.barre(`Latte ${i + 1}`, latte.id, 0, [0, ha, Math.round((i * (c.P - latte.largeur)) / (nb - 1))], c.L)
       if (m) c.equipement(`Matelas ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hs, 0], '#9fb4b3', Math.round((c.L * c.P * m * 35) / 1e9 * 10) / 10)
-      c.quinc('Vis 4 × 40 mm', nb * n)
       c.quinc('Équerres 60 mm', n * 2)
     },
   },
@@ -461,7 +454,6 @@ export const MODELES: ModeleMeuble[] = [
       const nb = Math.max(2, Math.floor((c.P + 55) / (latte.largeur + 55)))
       for (let i = 0; i < nb; i++) c.barre(`Latte ${i + 1}`, latte.id, 0, [0, ha, Math.round((i * (c.P - latte.largeur)) / (nb - 1))], c.L)
       if (m) c.equipement(`Matelas ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hs, 0], '#c9d4d2', poidsMousse(c.L, c.P, m))
-      c.quinc('Vis 4 × 40 mm', nb * (n + 1))
       c.quinc('Équerres 60 mm', (n + 1) * 2)
     },
   },
@@ -539,7 +531,6 @@ export const MODELES: ModeleMeuble[] = [
       ])
       c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
       c.quinc('Charnières de pied repliable', 2)
-      c.quinc('Vis 4 × 40 mm', 12)
     },
   },
   {
@@ -569,7 +560,6 @@ export const MODELES: ModeleMeuble[] = [
       c.quinc('Charnières de pied repliable', 2)
       c.quinc('Loquets de maintien en position relevée', 2)
       c.quinc('Vérins à gaz', 2)
-      c.quinc('Vis 4 × 40 mm', 24)
     },
   },
   {
@@ -617,7 +607,6 @@ export const MODELES: ModeleMeuble[] = [
         tourner(dd, 2, [c.L - m, hs + m, 0], 90, 0.45, 0.7), glisser(dd, 0, m - b, 0.65, 0.9), glisser(dd, 1, -m, 0.88, 1),
       ])
       c.quinc('Charnières de pied repliable', 4)
-      c.quinc('Vis 4 × 40 mm', 32)
     },
   },
   {
@@ -640,7 +629,6 @@ export const MODELES: ModeleMeuble[] = [
       })
       c.ouverture('Assise', 'couvercle', [tourner(assise, 0, [0, c.H, 0], -80)])
       c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
-      c.quinc('Vis 4 × 40 mm', 18)
     },
   },
   {
@@ -659,7 +647,6 @@ export const MODELES: ModeleMeuble[] = [
         c.barre(`Traverse ${cote}`, 'tasseau27', 2, [x, c.H - e - s, 20], c.P - 40)
       }
       c.panneau('Plateau', 'structure', 1, [0, c.H - e, 0], c.L, c.P)
-      c.quinc('Vis 4 × 50 mm', 12)
     },
   },
   {
@@ -689,7 +676,6 @@ export const MODELES: ModeleMeuble[] = [
       c.panneau('Côté droit', 'structure', 0, [c.L - e, 0, 0], c.H - e, c.P - ef)
       c.panneau('Face avant', 'facade', 2, [0, 0, c.P - ef], c.L, c.H - e)
       c.panneau('Dessus', 'structure', 1, [0, c.H - e, 0], c.L, c.P)
-      c.quinc('Vis 4 × 40 mm', 12)
     },
   },
   {
@@ -704,7 +690,6 @@ export const MODELES: ModeleMeuble[] = [
       c.barre('Montant gauche', 'tasseau27', 1, [0, 0, 0], c.H)
       c.barre('Montant droit', 'tasseau27', 1, [c.L - s, 0, 0], c.H)
       c.barre('Traverse haute', 'tasseau27', 0, [s, c.H - s, 0], c.L - 2 * s)
-      c.quinc('Vis 4 × 35 mm', 16)
     },
   },
   {
@@ -774,10 +759,12 @@ export function construireMeuble(
     if (l.min !== undefined) taille[l.axe] = Math.round(borner(Math.ceil(l.min), taille[l.axe], m.max[l.axe]))
   const c = contexte(m, materiaux, taille, params, choix)
   m.construire(c)
-  return {
+  const meuble: Meuble = {
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
     ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
     modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }),
   }
+  // Les vis se comptent sur les assemblages réels, comme dans la notice de montage.
+  return seMonte(meuble) ? { ...meuble, quincaillerie: [...meuble.quincaillerie, ...visDe(meuble)] } : meuble
 }

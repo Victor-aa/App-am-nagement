@@ -1,0 +1,56 @@
+.notice .pleine { grid-column: 1 / -1; }
+.repere { font: 600 12.5px var(--texte); font-style: normal; color: #24211c; border-radius: 6px; padding: 2px 7px; }
+.liste .repere { flex: none; }
+.notice .doc-titre h1 .repere { font-size: 26px; padding: 2px 13px; margin-right: 14px; border-radius: 10px; vertical-align: 3px; }
+.notice .document + .document { margin-top: 56px; }
+.notice .feuille h3 { margin-top: 6px; }
+.avant { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 34px; }
+.avant > div { display: grid; gap: 8px; align-content: start; }
+.pieces, .quincaillerie { display: grid; gap: 5px; }
+.pieces li { display: grid; grid-template-columns: 34px 44px minmax(0, 1fr); gap: 6px; align-items: baseline; }
+.pieces .repere { justify-self: start; }
+.pieces li > b { text-align: right; font-weight: 600; }
+.pieces small { color: var(--encre2); margin-left: 8px; }
+.quincaillerie { grid-template-columns: repeat(auto-fit, minmax(190px, max-content)); gap: 4px 18px; }
+.alerte-bloc .quincaillerie { list-style: none; padding: 0; }
+.quincaillerie b { font-weight: 650; }
+.puces-texte { display: grid; gap: 4px; list-style: disc; padding-left: 18px; }
+.puces-texte:empty { display: none; }
+.etapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; }
+.etape { align-content: start; }
+.etape h2 { flex-wrap: nowrap; align-items: center; }
+.etape h2 small { white-space: nowrap; margin-left: auto; color: var(--cote); font-weight: 600; }
+.numero { flex: none; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 99px; background: var(--sapin); color: var(--sur-sapin); display: grid; place-items: center; font-size: 16px; }
+.dessin { margin: 0; position: relative; }
+.dessin svg { display: block; }
+.dessin figcaption { position: absolute; left: 0; bottom: 0; font-size: 12.5px; color: var(--encre2); }
+.attente { display: grid; place-items: center; color: var(--encre2); background: #faf8f4; border-radius: 10px; }
+.etiquette rect { fill: #24211c; }
+.etiquette text { fill: #fff; font: 650 28px var(--texte); text-anchor: middle; }
+.etiquette path { stroke: #24211c; stroke-width: 2.5; fill: none; }
+.etiquette.deja rect { fill: #fff; stroke: #6d675c; stroke-width: 2.5; }
+.etiquette.deja text { fill: #4b463d; }
+.etiquette.deja path { stroke: #6d675c; }
+.fleche path { stroke: #c0562a; stroke-width: 6; fill: none; stroke-dasharray: 14 8; }
+.fleche polygon { fill: #c0562a; }
+.alerte-etape { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; background: var(--cote-clair); color: var(--cote); border-radius: 10px; padding: 9px 12px; font-size: 13px; }
+.feuille .alerte-etape svg { width: 18px; height: 18px; margin-top: 1px; }
+.percages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.percage { margin: 0; display: grid; gap: 6px; align-content: start; }
+.percage svg { max-height: 170px; }
+.percage figcaption { font-size: 13px; }
+
+@media print {
+  .notice .document { font-size: 11.5px; gap: 5mm; }
+  .notice .document + .document { margin-top: 0; break-before: page; }
+  .notice .feuille { break-before: auto; border-radius: 0; gap: 7px; }
+  .notice .feuille + .feuille:last-child { margin-top: 0; }
+  .notice .pieces { gap: 3px; }
+  .etapes { break-before: page; display: block; columns: 2; column-gap: 10mm; }
+  .etape { break-inside: avoid; padding: 0 0 7mm !important; }
+  .notice .feuille .dessin svg { max-height: 84mm; }
+  .notice .feuille .percage svg { max-height: 40mm; }
+  .percage figcaption, .alerte-etape { font-size: 11px; }
+  .controles { break-inside: avoid; }
+  .notice .feuille .alerte-etape svg { max-height: none; }
+}
