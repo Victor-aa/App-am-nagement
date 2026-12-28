@@ -3,9 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 
-export type NomVue = 'perspective' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
+export type NomVue = 'perspective' | 'interieur' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
 
-const DIRECTIONS: Record<Exclude<NomVue, 'perspective'>, THREE.Vector3> = {
+const DIRECTIONS: Record<Exclude<NomVue, 'perspective' | 'interieur'>, THREE.Vector3> = {
   dessus: new THREE.Vector3(0, 1, 0),
   gauche: new THREE.Vector3(1, 0, 0),
   droite: new THREE.Vector3(-1, 0, 0),
@@ -20,6 +20,8 @@ export class Vue3D {
   readonly etiquettes = new CSS2DRenderer()
   readonly perspective = new THREE.PerspectiveCamera(38, 1, 50, 60000)
   readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -40000, 60000)
+  /** Regard d'une personne à l'intérieur du véhicule. */
+  readonly interieure = new THREE.PerspectiveCamera(74, 1, 15, 60000)
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
   readonly orbite: OrbitControls
   readonly lanceur = new THREE.Raycaster()
@@ -77,8 +79,7 @@ export class Vue3D {
     if (!l || !h) return
     this.rendu.setSize(l, h)
     this.etiquettes.setSize(l, h)
-    this.perspective.aspect = l / h
-    this.perspective.updateProjectionMatrix()
+    for (const c of [this.perspective, this.interieure]) { c.aspect = l / h; c.updateProjectionMatrix() }
     const demi = (this.ortho.top - this.ortho.bottom) / 2
     this.ortho.left = (-demi * l) / h
     this.ortho.right = (demi * l) / h
@@ -92,6 +93,8 @@ export class Vue3D {
     const centre = this.cible.getCenter(new THREE.Vector3())
     const taille = this.cible.getSize(new THREE.Vector3())
     const aspect = this.conteneur.clientWidth / Math.max(1, this.conteneur.clientHeight)
+    this.libre()
+    if (vue === 'interieur') return
     if (vue === 'perspective') {
       this.camera = this.perspective
       const rayon = taille.length() / 2
@@ -117,6 +120,31 @@ export class Vue3D {
     this.demander()
   }
 
+  /** Place le regard à l'intérieur ; l'orbite autour d'un point tout proche revient à tourner la tête. */
+  entrer(oeil: THREE.Vector3, direction: THREE.Vector3) {
+    this.camera = this.interieure
+    this.interieure.position.copy(oeil)
+    Object.assign(this.orbite, { enableZoom: false, enablePan: false, rotateSpeed: -0.4, object: this.interieure })
+    this.orbite.target.copy(oeil).add(direction.clone().normalize())
+    this.orbite.update()
+    this.demander()
+  }
+
+  /** Avance et se décale à hauteur constante, sans sortir de `limites`. */
+  marcher(avant: number, droite: number, limites: THREE.Box3) {
+    const d = this.interieure.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+    const lateral = new THREE.Vector3(-d.z, 0, d.x)
+    const but = this.interieure.position.clone().addScaledVector(d, avant).addScaledVector(lateral, droite)
+    limites.clampPoint(but, but)
+    const pas = but.sub(this.interieure.position)
+    this.interieure.position.add(pas)
+    this.orbite.target.add(pas)
+    this.orbite.update()
+    this.demander()
+  }
+
+  private libre() { Object.assign(this.orbite, { enableZoom: true, enablePan: true, rotateSpeed: 1 }) }
+
   /** Rayon partant du pointeur. */
   rayon(e: PointerEvent | MouseEvent | DragEvent) {
     const r = this.rendu.domElement.getBoundingClientRect()
@@ -128,7 +156,8 @@ export class Vue3D {
   mmParPixel(p: THREE.Vector3) {
     const h = this.conteneur.clientHeight || 1
     if (this.camera === this.ortho) return (this.ortho.top - this.ortho.bottom) / this.ortho.zoom / h
-    return (2 * Math.tan((this.perspective.fov * Math.PI) / 360) * this.perspective.position.distanceTo(p)) / h
+    const c = this.camera as THREE.PerspectiveCamera
+    return (2 * Math.tan((c.fov * Math.PI) / 360) * c.position.distanceTo(p)) / h
   }
 
   detruire() {

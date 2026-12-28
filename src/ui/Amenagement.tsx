@@ -10,17 +10,20 @@ import { construireMeuble, MODELES, modele } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, Projet, V3 } from '../modele/types'
 import { vignette } from '../scene/pieces3d'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
-import type { ModeCarrosserie } from '../scene/vehicule3d'
+import type { Porte } from '../scene/portes3d'
+import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, dansUnChamp, nombre, Section, Texte } from './commun'
 import { Vehicules } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [
-  { v: 'perspective', t: '3D' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
+  { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
 ]
 const MODES: { v: ModeCarrosserie; t: string }[] = [
-  { v: 'coupe', t: 'Ouverte' }, { v: 'transparente', t: 'Transparente' }, { v: 'pleine', t: 'Pleine' }, { v: 'masquee', t: 'Masquée' },
+  { v: 'pleine', t: 'Pleine' }, { v: 'transparente', t: 'Transparente' }, { v: 'masquee', t: 'Aménagement seul' },
 ]
+const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
+const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
 
 const toutesAlertes = (p: Projet) => [...controler(p.instances, p.vehicule), ...controlerOuvertures(p.instances, p.vehicule)]
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
@@ -30,7 +33,14 @@ export function Amenagement() {
   const hote = useRef<HTMLDivElement>(null)
   const scene = useRef<SceneAmenagement | null>(null)
   const [vue, setVue] = useState<NomVue>('perspective')
-  const [mode, setMode] = useState<ModeCarrosserie>('coupe')
+  const [mode, setMode] = useState<ModeCarrosserie>('pleine')
+  /** null : les parois s'effacent toutes seules devant la caméra. */
+  const [choix, setChoix] = useState<ReadonlySet<Paroi> | null>(null)
+  const [autos, setAutos] = useState<ReadonlySet<Paroi>>(new Set())
+  const [presentes, setPresentes] = useState<Porte[]>([])
+  const [ouvertes, setOuvertes] = useState<Record<Porte, boolean>>({ laterale: false, arriere: false })
+  const enVue = useRef<NomVue>('perspective')
+  const avantEntree = useRef<ReadonlySet<Paroi> | null>(null)
   const [cotes, setCotes] = useState(true)
   const [choixVehicule, setChoixVehicule] = useState(false)
   const v = projet.vehicule
@@ -42,6 +52,9 @@ export function Amenagement() {
       redimensionner: tailler,
       appliquerTaille: (id, meuble, pos) => changerInstance(id, { meuble, pos }),
       ouvrir: (id) => { const i = useEtat.getState().projet.instances.find((x) => x.id === id); if (i) ouvrirAtelier(i.meuble, id) },
+      parois: setAutos,
+      portes: setPresentes,
+      basculerPorte: (p) => setOuvertes((o) => ({ ...o, [p]: !o[p] })),
       basculer: (id, o) => { const i = useEtat.getState().projet.instances.find((x) => x.id === id); if (i) ouvrir({ [id]: { [o]: (i.ouvert?.[o] ?? 0) > 0.5 ? 0 : 1 } }) },
     }))
     return () => { scene.current = null; s.detruire() }
@@ -59,17 +72,24 @@ export function Amenagement() {
       if (annule || scene.current !== s) return
       await s.definirVehicule(v, octets)
       if (annule || scene.current !== s) return
-      setVue('perspective')
-      s.vue.regarder('perspective')
+      regarder(enVue.current)
     })()
     return () => { annule = true }
   }, [v])
 
   useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(projet, selection) } }, [projet, selection, cotes])
 
+  useEffect(() => { scene.current?.definirParois(choix) }, [choix])
+  useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p.v, ouvertes[p.v]) }, [ouvertes])
+
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (dansUnChamp(e)) return
+      if (enVue.current === 'interieur' && !e.ctrlKey) {
+        // Position physique des touches : ZQSD sur un clavier français, WASD sur un clavier anglais.
+        const pas = { KeyW: [90, 0], KeyS: [-90, 0], KeyA: [0, -90], KeyD: [0, 90] }[e.code]
+        if (pas) { scene.current?.marcher(pas[0], pas[1]); return }
+      }
       const { selection: id, projet: p } = useEtat.getState()
       const i = p.instances.find((x) => x.id === id)
       if (!i) return
@@ -94,7 +114,24 @@ export function Amenagement() {
     return () => removeEventListener('keydown', f)
   }, [])
 
-  const regarder = (x: NomVue) => { setVue(x); scene.current?.vue.regarder(x) }
+  const regarder = (x: NomVue) => {
+    // On entre dans un véhicule entier ; en ressortant, on retrouve les parois choisies avant.
+    if (x === 'interieur' && enVue.current !== 'interieur') { avantEntree.current = choix; setChoix(null) }
+    else if (x !== 'interieur' && enVue.current === 'interieur') setChoix(avantEntree.current)
+    enVue.current = x
+    setVue(x)
+    scene.current?.regarder(x)
+  }
+  const basculerPorte = (p: Porte) => {
+    if (!ouvertes[p]) {
+      // Une porte retirée avec sa paroi s'ouvrirait sans qu'on la voie : on remet d'abord cette paroi.
+      const retirees = new Set(choix ?? autos)
+      if (retirees.delete(p === 'laterale' ? 'droite' : 'arriere')) setChoix(retirees)
+      if (mode === 'masquee') { setMode('pleine'); scene.current?.definirMode('pleine') }
+    }
+    setOuvertes({ ...ouvertes, [p]: !ouvertes[p] })
+  }
+  const basculerParoi = (p: Paroi) => { const s = new Set(choix ?? autos); if (!s.delete(p)) s.add(p); setChoix(s) }
   const instance = projet.instances.find((i) => i.id === selection)
   const ouvrables = projet.instances.some((i) => i.meuble.ouvertures?.length)
   const unOuvert = projet.instances.some((i) => i.meuble.ouvertures?.some((o) => estOuvert(i, o)))
@@ -112,10 +149,17 @@ export function Amenagement() {
           }} />
         <div className="outils haut">
           <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
+          <div className="groupe" role="group" aria-label="Parois masquées"><span>Masquer</span>
+            <button aria-pressed={!choix} disabled={mode === 'masquee'} title="Les parois s’effacent devant la caméra" onClick={() => setChoix(choix ? null : new Set(autos))}>Auto</button>
+            {PAROIS.map((p) => <button key={p} className={choix ? '' : 'auto'} disabled={mode === 'masquee'} aria-pressed={(choix ?? autos).has(p)} onClick={() => basculerParoi(p)}>{NOMS_PAROIS[p]}</button>)}</div>
           <div className="groupe" role="group" aria-label="Carrosserie">{MODES.map((x) => <button key={x.v} aria-pressed={mode === x.v} onClick={() => { setMode(x.v); scene.current?.definirMode(x.v) }}>{x.t}</button>)}</div>
           <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}>Cotes</button></div>
-          {ouvrables && <div className="groupe"><button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? 'Fermer les meubles' : 'Ouvrir les meubles'}</button></div>}
         </div>
+        {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
+        {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
+          {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
+          {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
+        </div>}
         <button className="plaque" onClick={() => setChoixVehicule(true)}>
           <b>{v.marque} {v.modele}</b><span>{v.variante}</span>
           <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
@@ -202,7 +246,7 @@ function Resume() {
         <Section titre="Raccourcis">
           <dl className="touches">
             <dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
-            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>ouvrir dans l’atelier</dd>
+            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
         </Section>
       </div>

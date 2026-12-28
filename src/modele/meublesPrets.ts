@@ -305,7 +305,7 @@ export const MODELES: ModeleMeuble[] = [
       for (let i = 0; i < n; i++) c.panneau(`Appui ${i + 1}`, 'structure', 0, [Math.round((i * (c.L - e)) / (n - 1)), 0, 0], ha, c.P)
       const nb = Math.max(2, Math.floor((c.P + 55) / (latte.largeur + 55)))
       for (let i = 0; i < nb; i++) c.barre(`Latte ${i + 1}`, latte.id, 0, [0, ha, Math.round((i * (c.P - latte.largeur)) / (nb - 1))], c.L)
-      if (m) c.equipement(`Matelas ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hs, 0], '#c9d4d2', Math.round((c.L * c.P * m * 35) / 1e9 * 10) / 10)
+      if (m) c.equipement(`Matelas ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hs, 0], '#9fb4b3', Math.round((c.L * c.P * m * 35) / 1e9 * 10) / 10)
       c.quinc('Vis 4 × 40 mm', nb * n)
       c.quinc('Équerres 60 mm', n * 2)
     },
