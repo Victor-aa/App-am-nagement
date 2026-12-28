@@ -1,5 +1,5 @@
 // Exécute dans l'application les demandes de Claude. La description des outils est dans electron/outils.cjs.
-import { changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
+import { atelierEnCours, changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
 import { instancesReelles } from '../modele/adaptation'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
@@ -131,7 +131,7 @@ function placement(a: Args): Partial<Instance> {
 function libererAtelier(t: Trouve) {
   const { atelier, onglet } = get()
   if (!atelier || (t.ou === 'vehicule' ? atelier.instance !== t.instance.id : atelier.instance !== null || atelier.meuble.id !== t.meuble.id)) return
-  if (atelier.passe.length) throw new Error('L’utilisateur est en train de modifier ce meuble dans l’atelier. Demande-lui de valider ou d’enregistrer d’abord.')
+  if (atelierEnCours(get())) throw new Error('L’utilisateur est en train de modifier ce meuble dans l’atelier. Demande-lui de valider ou d’enregistrer d’abord.')
   useEtat.setState({ atelier: null, onglet: onglet === 'atelier' ? 'amenagement' : onglet })
 }
 
@@ -180,11 +180,11 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
 
   async ouvrir_projet(a) {
     const id = chaine(a, 'id')
-    const { projets, projetId, atelier } = get()
+    const { projets, projetId } = get()
     const p = projets.find((x) => x.id === id)
     if (!p) throw new Error(`Aucun projet « ${id} » : appelle voir_amenagement pour la liste.`)
     if (id !== projetId) {
-      if (atelier?.passe.length) throw new Error('L’utilisateur a un meuble en cours dans l’atelier. Demande-lui de le valider ou de l’enregistrer avant de changer de projet.')
+      if (atelierEnCours(get())) throw new Error('L’utilisateur a un meuble en cours dans l’atelier. Demande-lui de le valider ou de l’enregistrer avant de changer de projet.')
       await ouvrirProjet(id)
       dire(`Claude a ouvert « ${p.projet.nom} ».`)
     }

@@ -50,6 +50,8 @@ export function Photos({ fermer }: { fermer: () => void }) {
   const [taille, setTaille] = useState('1920')
   const [titre, setTitre] = useState(false)
   const [pret, setPret] = useState(false)
+  /** Ce que montrent les petites images une fois toutes faites. */
+  const aJour = useRef<{ montre: Projet; ambiance: Ambiance } | null>(null)
   const [vignettes, setVignettes] = useState<Record<string, string>>({})
   const [travail, setTravail] = useState<{ texte: string; part: number } | null>(null)
   const [message, setMessage] = useState<{ texte: string; erreur?: boolean } | null>(null)
@@ -81,7 +83,7 @@ export function Photos({ fermer }: { fermer: () => void }) {
 
   // Petites images des points de vue, refaites quand les meubles ou l'ambiance changent.
   useEffect(() => {
-    if (!pret || travail) return
+    if (!pret || travail || (aJour.current?.montre === montre && aJour.current.ambiance === ambiance)) return
     let annule = false
     const t = setTimeout(async () => {
       try {
@@ -93,6 +95,7 @@ export function Photos({ fermer }: { fermer: () => void }) {
           await new Promise((ok) => setTimeout(ok, 30))
           if (annule) return
         }
+        aJour.current = { montre, ambiance }
       } catch (e) { if (!annule) console.error(e) }
     }, 350)
     return () => { annule = true; clearTimeout(t) }
