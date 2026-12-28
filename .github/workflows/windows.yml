@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
+  fabriquer:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -26,33 +26,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run windows
-      - name: Installer puis essayer l'application
-        run: |
-          $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
-          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
-          node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
-      - name: TEMPORAIRE reproduire le blocage avec l'installateur 0.3.0
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download 52384837455 -n installateur -D ancien030
-          node tests/essai-installation.mjs (Get-ChildItem ancien030/*.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
-      - name: Réinstaller pendant que Claude est relié
-        run: node tests/essai-installation.mjs (Get-ChildItem livraison/*-installation.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
-      - name: Essayer la mise à jour depuis une version plus ancienne
-        run: |
-          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=ancienne' '-c.compression=store'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $exe = Get-ChildItem ancienne/*-installation.exe | Select-Object -First 1
-          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\Ancienne"
-          node tests/essai-maj.mjs "$env:RUNNER_TEMP\Ancienne\Atelier Van.exe" livraison
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: essai
-          path: essai-*.png
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: installateur
@@ -65,9 +38,65 @@ jobs:
             livraison/latest.yml
             livraison/*.blockmap
 
+  essayer:
+    needs: fabriquer
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [application, reinstallation, mise-a-jour, TEMPORAIRE-030]
+    env:
+      ESSAI: ${{ matrix.essai }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: livraison
+          pattern: '{installateur,mise-a-jour}'
+          merge-multiple: true
+      - name: Installer
+        if: matrix.essai != 'mise-a-jour'
+        run: |
+          $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
+      - name: Essayer l'application
+        if: matrix.essai == 'application'
+        run: node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
+      - name: Réinstaller pendant que Claude est relié
+        if: matrix.essai == 'reinstallation'
+        run: node tests/essai-installation.mjs (Get-ChildItem livraison/*-installation.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
+      - name: Reproduire avec 0.3.0
+        if: matrix.essai == 'TEMPORAIRE-030'
+        continue-on-error: true
+        run: |
+          gh run download 52384837455 -n installateur -D ancien030
+          node tests/essai-installation.mjs (Get-ChildItem ancien030/*.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
+      - name: Mettre à jour depuis une version plus ancienne
+        if: matrix.essai == 'mise-a-jour'
+        run: |
+          npm run build
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=ancienne' '-c.compression=store'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem ancienne/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\Ancienne"
+          node tests/essai-maj.mjs "$env:RUNNER_TEMP\Ancienne\Atelier Van.exe" livraison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-${{ matrix.essai }}
+          path: essai-*.png
+          if-no-files-found: ignore
+
   # Un nouveau numéro de version sur main devient une version publiée, que les applications installées téléchargent.
   publier:
-    needs: windows
+    needs: essayer
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

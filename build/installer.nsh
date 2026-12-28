@@ -63,7 +63,7 @@
       StrCpy $R1 0
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY reessayer
       !ifndef BUILD_UNINSTALLER
-        Call remettreLeProgramme
+        !insertmacro remettreLeProgramme
       !endif
       SetErrorLevel 2
       Quit
@@ -75,19 +75,19 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
-  Function remettreLeProgramme
+  !macro remettreLeProgramme
     !insertmacro remettreEnPlace "$INSTDIR"
     ${if} $ancienDossier != ""
       !insertmacro remettreEnPlace "$ancienDossier"
     ${endIf}
-  FunctionEnd
+  !macroend
 
   ; Comme la vérification d'origine, mais le programme est remis en place si l'ancienne version n'a pas pu être retirée.
   !macro customUnInstallCheck
     ${if} ${Errors}
       DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
     ${elseIf} $R0 != 0
-      Call remettreLeProgramme
+      !insertmacro remettreLeProgramme
       MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
       SetErrorLevel 2
       Quit
