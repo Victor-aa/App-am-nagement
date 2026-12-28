@@ -17,6 +17,7 @@ import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
+import { ResumeElectricite } from './Electricite'
 import { RANGE, ResumePoids } from './Poids'
 import { nomVehicule, Vehicules } from './Vehicules'
 
@@ -288,6 +289,7 @@ function Resume() {
           </>}
         </Section>
         <ResumePoids />
+        <ResumeElectricite />
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
           const nom = projet.instances.find((i) => i.id === a.instance)!.meuble.nom
           return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>

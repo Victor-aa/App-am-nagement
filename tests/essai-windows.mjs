@@ -194,6 +194,14 @@ for (const [nom, kg] of [['ligne F.2', '2200'], ['ligne G.1', '2100']]) {
 await page.locator('dialog .alertes', { hasText: 'Trop lourd' }).waitFor()
 await page.screenshot({ path: 'essai-poids.png' })
 await page.locator('dialog button', { hasText: 'Terminé' }).click()
+await page.locator('[data-guide=electricite] button').click()
+await page.locator('dialog button', { hasText: 'Ajouter un appareil' }).click()
+await page.locator('dialog .conso .cote-champ', { hasText: 'Puissance, Autre appareil' }).locator('input').fill('400')
+await page.keyboard.press('Enter')
+await page.locator('dialog .total', { hasText: /40\d Wh/ }).waitFor()
+await page.screenshot({ path: 'essai-electricite.png' })
+await page.locator('dialog button', { hasText: 'Ajouter un panneau' }).click()
+await page.locator('.message', { hasText: 'Panneau solaire et régulateur' }).waitFor()
 await app.close()
 if (process.platform === 'win32') {
   // Application fermée : le relais l'ouvre par l'Explorateur, avec le vrai dossier personnel.
