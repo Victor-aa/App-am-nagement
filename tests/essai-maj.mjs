@@ -17,9 +17,10 @@ const ouverte = () => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${nomExe}`,
 const fermerTout = () => { try { execFileSync('taskkill', ['/F', '/IM', nomExe], { stdio: 'ignore' }) } catch { /* déjà fermée */ } }
 
 const servis = []
+let publiee = false
 const serveur = createServer((q, r) => {
   const f = path.join(livraison, path.basename(decodeURIComponent(new URL(q.url, 'http://x').pathname)))
-  if (!existsSync(f)) { r.writeHead(404).end(); return }
+  if (!publiee || !existsSync(f)) { r.writeHead(404).end(); return }
   servis.push(path.basename(f))
   r.writeHead(200, { 'content-length': statSync(f).size })
   createReadStream(f).pipe(r)
@@ -57,10 +58,14 @@ const relais = lancerRelais(exe, true)
 await attendre(1000)
 assert.ok(relais.tourne(), 'le relais doit tourner pendant la mise à jour')
 
+// La version sort pendant que l'application est ouverte : cliquer sur le numéro suffit à la chercher.
+assert.equal(await page.locator('.maj-point').count(), 0, 'pas de point sans mise à jour')
+publiee = true
+await page.locator('.maj-version').click()
 const bouton = page.locator('.maj-prete')
-await bouton.waitFor({ timeout: 180000 }).catch(async (e) => { await page.locator('.maj-version').click(); throw new Error(`${await page.locator('dialog').innerText()}\n${e.message}`) })
-await bouton.click()
+await bouton.waitFor({ timeout: 180000 }).catch(async (e) => { throw new Error(`${await page.locator('dialog').innerText()}\n${e.message}`) })
 await page.screenshot({ path: 'essai-maj.png' })
+assert.equal(await bouton.locator('.maj-point').count(), 1, 'un point signale la mise à jour')
 // Modification de dernière seconde : elle doit être gardée elle aussi.
 await page.keyboard.press('Escape')
 await page.locator('.carte', { hasText: 'Bloc cuisine' }).first().click()
