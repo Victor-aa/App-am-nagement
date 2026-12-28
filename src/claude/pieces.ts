@@ -1,5 +1,6 @@
 import { bornes } from '../modele/etirer'
-import type { Axe, Decoupe, Materiau, Piece, V3 } from '../modele/types'
+import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
+import type { Axe, Decoupe, Materiau, Meuble, Ouverture, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 
 export interface PieceDecrite {
@@ -92,4 +93,58 @@ export function anomalies(pieces: Piece[]): string[] {
   const principal = [...tailles].sort((a, b) => b[1] - a[1])[0]?.[0]
   pieces.forEach((p, i) => { if (racine(i) !== principal) res.push(`« ${p.nom} » ne touche pas le reste du meuble`) })
   return res.length > 30 ? [...res.slice(0, 30), `et ${res.length - 30} autres anomalies`] : res
+}
+
+const SENS: SensOuverture[] = ['gauche', 'droite', 'haut', 'bas', 'tiroir']
+
+/** Ouvertures décrites par Claude, qui désigne les pièces par leur nom. */
+export function lireOuvertures(entrees: unknown, pieces: Piece[]): Ouverture[] {
+  if (!Array.isArray(entrees)) throw new Error('« ouvertures » doit être une liste.')
+  const prises = new Set<string>()
+  return entrees.map((e: { nom: string; sens: SensOuverture; pieces: string[] }) => {
+    const refuser = (t: string) => new Error(`Rien n’a été enregistré. Ouverture « ${e?.nom ?? 'sans nom'} » : ${t}`)
+    if (typeof e?.nom !== 'string' || !e.nom.trim()) throw refuser('le nom manque')
+    if (!SENS.includes(e.sens)) throw refuser(`« sens » doit être ${SENS.join(', ')}`)
+    if (!Array.isArray(e.pieces) || !e.pieces.length) throw refuser('« pieces » doit donner au moins un nom de pièce')
+    const inconnue = e.pieces.find((n) => !pieces.some((p) => p.nom === n))
+    if (inconnue !== undefined) throw refuser(`aucune pièce ne s’appelle « ${inconnue} »`)
+    const choisies = pieces.filter((p) => e.pieces.includes(p.nom))
+    for (const p of choisies) {
+      if (prises.has(p.id)) throw refuser(`« ${p.nom} » appartient déjà à une autre ouverture`)
+      prises.add(p.id)
+    }
+    return ouvertureSimple(choisies, e.sens, e.nom.trim().slice(0, 80))
+  })
+}
+
+/** Sens d'une ouverture faite d'un seul mouvement ; null pour un mécanisme composé, comme un lit. */
+export function sensDe(o: Ouverture): SensOuverture | null {
+  const [e] = o.etapes
+  if (o.etapes.length !== 1 || o.genre === 'lit') return null
+  if (e.type === 'glisser') return e.axe === 2 && e.valeur > 0 ? 'tiroir' : null
+  if (e.axe === 1) return e.valeur < 0 ? 'gauche' : 'droite'
+  return e.axe === 0 ? (e.valeur < 0 ? 'haut' : 'bas') : null
+}
+
+const nomsDe = (ids: string[], pieces: Piece[]) => [...new Set(pieces.filter((p) => ids.includes(p.id)).map((p) => p.nom))]
+
+export const decrireOuvertures = (m: Meuble) => (m.ouvertures ?? []).map((o) => ({
+  nom: o.nom, sens: sensDe(o) ?? 'mécanisme composé, non modifiable ici', pieces: nomsDe(o.etapes.flatMap((e) => e.pieces), m.pieces),
+}))
+
+/** Rattache les ouvertures d'un meuble à ses nouvelles pièces, reconnues par leur nom. */
+export function suivreOuvertures(m: Meuble, pieces: Piece[]): { ouvertures: Ouverture[]; notes: string[] } {
+  const notes: string[] = []
+  const ouvertures = (m.ouvertures ?? []).flatMap((o): Ouverture[] => {
+    const memes = (ids: string[]) => { const noms = nomsDe(ids, m.pieces); return pieces.filter((p) => noms.includes(p.nom)) }
+    const toutes = o.etapes.flatMap((e) => e.pieces)
+    const restantes = memes(toutes)
+    if (nomsDe(toutes, m.pieces).length > new Set(restantes.map((p) => p.nom)).size) notes.push(`L’ouverture « ${o.nom} » a perdu des pièces : redonne « ouvertures » si besoin.`)
+    if (!restantes.length) return []
+    const sens = sensDe(o)
+    if (sens) return [{ ...ouvertureSimple(restantes, sens, o.nom), id: o.id }]
+    notes.push(`Le mécanisme « ${o.nom} » garde ses anciens points de rotation : vérifie-le avec voir_image et ouvert à vrai.`)
+    return [{ ...o, etapes: o.etapes.map((e) => ({ ...e, pieces: memes(e.pieces).map((p) => p.id) })).filter((e) => e.pieces.length) }]
+  })
+  return { ouvertures, notes }
 }
