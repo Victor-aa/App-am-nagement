@@ -168,6 +168,9 @@ export class RenduPhoto {
     }
   }
 
+  /** Attend que la carte graphique ait fini : sans cela, les passages s'empilent et elle peut décrocher. */
+  async attendre() { await this.rendu.readRenderTargetPixelsAsync(this.somme, 0, 0, 1, 1, new Uint16Array(4)) }
+
   /** Dessine le résultat sur la toile de la vue, ou dans `cible`. */
   montrer(cible: THREE.WebGLRenderTarget | null = null) {
     this.tirer.uniforms.somme.value = this.somme.texture

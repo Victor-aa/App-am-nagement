@@ -9,6 +9,8 @@ import { SceneAmenagement } from './SceneAmenagement'
 const MODES = { entier: 'pleine', ouvert: 'pleine', meubles: 'masquee' } as const
 /** Passages de l'aperçu, puis d'une image enregistrée. */
 const LISSES = 20, PASSAGES = 28
+/** Sur un ordinateur lent, l'image s'arrête à MINIMUM passages dès que PATIENCE est dépassée (ms). */
+const MINIMUM = 10, PATIENCE = 15000
 
 export type Reglage = Pick<Prise, 'van' | 'portes'>
 
@@ -110,12 +112,13 @@ export class StudioPhoto {
     const { vue } = this.scene, r = new RenduPhoto(vue.rendu, vue.scene, l, h)
     try {
       for (const f of vue.avantRendu) f()
-      while (r.faits < passages) {
+      const debut = performance.now()
+      while (r.faits < passages && (r.faits < MINIMUM || performance.now() - debut < PATIENCE)) {
         if (vue.rendu.getContext().isContextLost()) throw new Error('La carte graphique s’est interrompue')
         this.passer(r)
         suivi?.(r.faits / passages)
         // Rend la main entre deux passages : l'écran ne se fige pas.
-        await new Promise((ok) => setTimeout(ok))
+        await r.attendre()
         if (arret?.aborted || vue.detruit) throw new DOMException('Arrêté', 'AbortError')
       }
       return await r.copier()
