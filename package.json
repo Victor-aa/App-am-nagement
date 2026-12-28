@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "app": "npm run build && electron .",
-    "windows": "npm run build && electron-builder --win --x64"
+    "windows": "npm run build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "@fontsource/barlow": "^6.0.1",

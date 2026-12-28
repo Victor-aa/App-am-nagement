@@ -24,10 +24,11 @@ const AJOUTS: { v: Ajout; t: string }[] = [
 ]
 
 function nouvellePiece(genre: Ajout, m: Meuble, mat: Materiau[]): Piece {
-  const [L, H, P] = m.pieces.length ? m.taille : [600, 700, 400]
+  // Un meuble à peine commencé n'a pas encore de vraies dimensions : on prend alors des valeurs usuelles.
+  const [L, H, P] = [600, 700, 400].map((d, a) => (m.pieces.length && m.taille[a] >= 100 ? m.taille[a] : d))
   const panneau = mat.find((x) => x.genre === 'panneau')!, barre = mat.find((x) => x.genre === 'barre') ?? panneau
-  // La nouvelle pièce se place à droite de ce qui existe, sans rien chevaucher.
-  const x = m.pieces.length ? Math.max(...m.pieces.map((p) => p.pos[0] + p.taille[0])) + 40 : 0
+  // La nouvelle pièce se place à droite de ce qui existe (une tablette, contre le dernier côté), sans rien chevaucher.
+  const x = m.pieces.length ? Math.max(...m.pieces.map((p) => p.pos[0] + p.taille[0])) + (genre === 'tablette' ? 0 : 40) : 0
   const commun = { id: nouvelId('p'), rot: [0, 0, 0] as V3, fil: 'libre' as const, decoupes: [], pos: [x, 0, 0] as V3 }
   const e = panneau.epaisseur
   switch (genre) {
