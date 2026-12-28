@@ -1,11 +1,12 @@
 // Essai d'une vraie mise à jour sous Windows : une version ancienne, installée, trouve la nouvelle, l'installe et garde les données.
 // node tests/essai-maj.mjs <Atelier Van.exe ancien, installé> <dossier de livraison de la nouvelle version>
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { _electron } from 'playwright-core'
+import { lancerRelais } from './relais-claude.mjs'
 
 const [exe, livraison] = process.argv.slice(2)
 const nouvelle = JSON.parse(readFileSync('package.json', 'utf8')).version
@@ -46,10 +47,10 @@ await page.locator('button', { hasText: 'Enregistrer dans ma bibliothèque' }).c
 await page.locator('.message', { hasText: 'dans ta bibliothèque' }).waitFor()
 await page.locator('nav button', { hasText: 'Véhicule' }).click()
 
-// Le relais de Claude tourne avec le même programme : il ne doit pas bloquer l'installation.
-const relais = spawn(exe, [path.join(path.dirname(exe), 'resources', 'app.asar', 'electron', 'relais.cjs')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'ignore', 'inherit'] })
+// Claude garde son relais ouvert avec le même programme, et le relance s'il s'arrête : cela ne doit pas bloquer l'installation.
+const relais = lancerRelais(exe, true)
 await attendre(1000)
-assert.equal(relais.exitCode, null, 'le relais doit tourner pendant la mise à jour')
+assert.ok(relais.tourne(), 'le relais doit tourner pendant la mise à jour')
 
 const bouton = page.locator('.maj-prete')
 await bouton.waitFor({ timeout: 180000 }).catch(async (e) => { await page.locator('.maj-version').click(); throw new Error(`${await page.locator('dialog').innerText()}\n${e.message}`) })
@@ -68,6 +69,7 @@ assert.ok(version.startsWith(nouvelle), `version installée : ${version || 'aucu
 let rouverte = false
 for (let i = 0; i < 60 && !rouverte; i++) { await attendre(1000); rouverte = ouverte() }
 assert.ok(rouverte, 'l’application doit se rouvrir toute seule')
+relais.arreter()
 await attendre(5000)
 fermerTout()
 await attendre(1000)

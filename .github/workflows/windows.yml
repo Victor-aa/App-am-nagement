@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -30,6 +31,15 @@ jobs:
           $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
           Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
           node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
+      - name: TEMPORAIRE reproduire le blocage avec l'installateur 0.3.0
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52384837455 -n installateur -D ancien030
+          node tests/essai-installation.mjs (Get-ChildItem ancien030/*.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
+      - name: Réinstaller pendant que Claude est relié
+        run: node tests/essai-installation.mjs (Get-ChildItem livraison/*-installation.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
       - name: Essayer la mise à jour depuis une version plus ancienne
         run: |
           npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=ancienne' '-c.compression=store'
