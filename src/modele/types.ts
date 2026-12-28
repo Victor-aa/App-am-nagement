@@ -2,6 +2,8 @@
 // Repère d'un meuble : x = largeur, y = hauteur, z = profondeur (façade vers +z), origine au coin bas arrière gauche.
 // Repère de l'aménagement : origine au centre du plancher de chargement, y vers le haut, +z vers l'avant du véhicule.
 
+import type { CotesMaquette } from './maquette'
+
 export type V3 = [number, number, number]
 export type Axe = 0 | 1 | 2
 export type Point = [number, number]
@@ -125,6 +127,8 @@ export interface Chargement {
 
 export interface PassagesRoue { longueur: number; largeur: number; hauteur: number; z: number }
 
+export type Silhouette = 'fourgonnette' | 'van' | 'fourgon'
+
 export interface Vehicule {
   id: string
   marque: string
@@ -146,6 +150,8 @@ export interface Vehicule {
   approximatif?: boolean
   /** Véhicule ajouté par l'utilisateur : le GLB est dans ses données. */
   perso?: boolean
+  /** Van dessiné par l'application à partir des cotes saisies : il n'a pas de GLB. */
+  maquette?: CotesMaquette
   /** Ajustements appliqués au GLB importé. */
   ajustement?: { echelle: number; rotX: number; rotY: number; decalage: V3 }
 }

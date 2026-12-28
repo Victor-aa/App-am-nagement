@@ -14,6 +14,11 @@ const env = { ...process.env, ATELIER_TEST: '1', HOME: profil, USERPROFILE: prof
 const bureau = path.join(profil, 'appdata', 'Claude')
 mkdirSync(bureau, { recursive: true })
 const reglage = path.join(profil, '.claude.json')
+// Aménagement laissé par une version d'avant les projets : il doit devenir un projet.
+const donnees = path.join(profil, 'donnees')
+mkdirSync(donnees)
+const { vehicules } = JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8'))
+writeFileSync(path.join(donnees, 'reprise.json'), JSON.stringify({ version: 1, nom: 'Ancien Kangoo', vehicule: vehicules[0], instances: [], materiaux: [], reglages: { trait: 3, bord: 0 } }))
 async function ouvrir() {
   const app = await _electron.launch({
     executablePath: process.argv[2], env,
@@ -21,7 +26,7 @@ async function ouvrir() {
   })
   const page = await app.firstWindow()
   page.on('pageerror', (e) => erreurs.push(e.message))
-  await page.waitForSelector('.carte', { timeout: 60000 })
+  await page.waitForSelector('.accueil', { timeout: 60000 })
   return { app, page }
 }
 
@@ -51,6 +56,26 @@ async function claude(demandes, base = env) {
 }
 
 let { app, page } = await ouvrir()
+await page.locator('.projet', { hasText: 'Ancien Kangoo' }).waitFor()
+assert.ok(existsSync(path.join(donnees, 'reprise-ancienne.json')) && !existsSync(path.join(donnees, 'reprise.json')))
+await page.locator('button', { hasText: 'Nouveau projet' }).click()
+await page.locator('input[type=search]').fill('kangoo maxi')
+await page.locator('.vehicules li > button', { hasText: 'Maxi' }).click()
+await page.locator('.vehicules li img').first().waitFor()
+await page.screenshot({ path: 'essai-nouveau.png' })
+// Un van absent de la liste, créé avec ses cotes.
+await page.locator('button', { hasText: 'Entrer mes cotes' }).click()
+await page.locator('dialog .cote-champ', { hasText: 'Longueur' }).first().locator('input').fill('2300')
+await page.locator('dialog input').first().fill('Van à moi')
+await page.locator('dialog h4').first().click()
+await page.waitForTimeout(1500)
+await page.screenshot({ path: 'essai-cotes.png' })
+await page.locator('dialog button', { hasText: 'Créer ce van' }).click()
+await page.locator('.fiche b', { hasText: 'Van à moi' }).waitFor()
+await page.locator('.fiche .champ input').fill('Essai')
+await page.locator('button', { hasText: 'Créer le projet' }).click()
+await page.waitForSelector('.carte')
+assert.match(await page.locator('.plaque').innerText(), /2\s300/)
 
 writeFileSync(reglage, JSON.stringify({ autre: 1, mcpServers: { voisin: { command: 'x' } } }))
 await page.locator('header button', { hasText: 'Claude' }).click()
@@ -115,6 +140,11 @@ await page.waitForTimeout(1500)
 await app.close()
 
 ;({ app, page } = await ouvrir())
+await page.locator('.projet img').first().waitFor()
+await page.screenshot({ path: 'essai-accueil.png' })
+assert.equal(await page.locator('.projet').count(), 2)
+await page.locator('.projet', { hasText: 'Essai' }).click()
+await page.waitForSelector('.carte')
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')
 await app.close()
 if (process.platform === 'win32') {

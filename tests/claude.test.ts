@@ -22,7 +22,7 @@ const lire = async (outil: string, args = {}) => {
   return JSON.parse(r.texte!)
 }
 
-beforeEach(() => useEtat.setState({ projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], meublesPerso: [], atelier: null, onglet: 'amenagement', selection: null }))
+beforeEach(() => useEtat.setState({ projetId: 'p1', projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], meublesPerso: [], atelier: null, onglet: 'amenagement', selection: null }))
 
 describe('pièces décrites par Claude', () => {
   it('déduit l’axe et refuse une mauvaise épaisseur en nommant chaque pièce', () => {
@@ -108,5 +108,28 @@ describe('outils de Claude', () => {
       expect(avant.ouvertures.length).toBeGreaterThan(0)
       if (modele === 'placardhaut') pivots().forEach((v, i) => v.slice(1).forEach((x, a) => expect(Math.abs(x - p[i][a + 1])).toBeLessThan(3)))
     }
+  })
+})
+
+describe('projet dans lequel Claude travaille', () => {
+  const autre = { id: 'p2', modifie: 1, projet: { ...projetVide(VEHICULE_DE_SECOURS), nom: 'Fourgon' } }
+
+  it('sans projet ouvert, ne crée que dans la bibliothèque', async () => {
+    useEtat.setState({ projetId: null, projets: [autre] })
+    const vu = await lire('voir_amenagement')
+    expect(vu.projet_ouvert).toBeNull()
+    expect(vu.projets.map((p: { id: string }) => p.id)).toEqual(['p2'])
+    expect((await executer('creer_meuble', { nom: 'Boîte', pieces: boite, destination: 'les_deux' })).erreur).toMatch(/Aucun projet/)
+    expect(useEtat.getState().meublesPerso).toHaveLength(0)
+    await lire('creer_meuble', { nom: 'Boîte', pieces: boite })
+    expect(useEtat.getState().meublesPerso).toHaveLength(1)
+  })
+
+  it('enregistre le projet en cours avant d’en ouvrir un autre', async () => {
+    useEtat.setState({ projets: [autre], modifie: true })
+    await lire('creer_meuble', { nom: 'Boîte', pieces: boite, destination: 'vehicule' })
+    expect((await lire('ouvrir_projet', { id: 'p2' })).projet_ouvert.nom).toBe('Fourgon')
+    expect(useEtat.getState().projet.instances).toHaveLength(0)
+    expect((ecrits['projets/p1.json'] as typeof autre).projet.instances).toHaveLength(1)
   })
 })

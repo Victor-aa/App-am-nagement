@@ -1,6 +1,6 @@
 // Exécute dans l'application les demandes de Claude. La description des outils est dans electron/outils.cjs.
+import { changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
 import { instancesReelles } from '../modele/adaptation'
-import { changerInstance, changerMateriaux, detacher, dire, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
@@ -51,6 +51,10 @@ function lireOptions(v: unknown, mod: ModeleMeuble): Record<string, number> {
   for (const [k, x] of Object.entries(o))
     if (!mod.params.some((p) => p.cle === k) || !Number.isFinite(x)) throw new Error(`Option « ${k} » refusée ; choix : ${mod.params.map((p) => p.cle).join(', ') || 'aucune'}`)
   return o
+}
+
+const exigerProjet = () => {
+  if (!get().projetId) throw new Error('Aucun projet n’est ouvert : demande à l’utilisateur lequel ouvrir (voir_amenagement les liste), puis appelle ouvrir_projet. Sans projet, tu peux créer dans la bibliothèque.')
 }
 
 type Trouve = { ou: 'vehicule'; instance: Instance; meuble: Meuble } | { ou: 'bibliotheque'; meuble: Meuble }
@@ -113,6 +117,7 @@ function libererAtelier(t: Trouve) {
 async function ranger(m: Meuble, a: Args, controles: string[]): Promise<ReponseClaude> {
   const destination = a.destination ?? (a.position !== undefined || a.rotation !== undefined ? 'vehicule' : 'bibliotheque')
   if (!['bibliotheque', 'vehicule', 'les_deux'].includes(destination as string)) throw new Error('« destination » doit être bibliotheque, vehicule ou les_deux.')
+  if (destination !== 'bibliotheque') exigerProjet()
   placement(a)
   const r: Record<string, unknown> = { nom: m.nom, taille: m.taille, poids_kg: Math.round(poidsMeuble(m, materiauxDe(m)) * 10) / 10 }
   if (destination !== 'vehicule') {
@@ -130,12 +135,14 @@ async function ranger(m: Meuble, a: Args, controles: string[]): Promise<ReponseC
 
 const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaude>> = {
   voir_amenagement() {
-    const { projet, meublesPerso } = get()
+    const { projet, projetId, projets, meublesPerso } = get()
     const v = projet.vehicule, c = v.chargement
     return { texte: json({
-      projet: projet.nom,
-      vehicule: {
-        nom: `${v.marque} ${v.modele} ${v.variante}`, longueur_utile: c.longueur, largeur_utile: c.largeur, hauteur_utile: c.hauteur,
+      projet_ouvert: projetId && { id: projetId, nom: projet.nom },
+      ...(!projetId && { note: 'L’application est sur son écran d’accueil : aucun projet n’est ouvert.' }),
+      projets: projets.map((p) => ({ id: p.id, nom: p.id === projetId ? projet.nom : p.projet.nom, vehicule: `${p.projet.vehicule.marque} ${p.projet.vehicule.modele}`.trim(), meubles: p.projet.instances.length, modifie_le: new Date(p.modifie).toISOString() })),
+      vehicule: projetId && {
+        nom: `${v.marque} ${v.modele} ${v.variante}`.trim(), longueur_utile: c.longueur, largeur_utile: c.largeur, hauteur_utile: c.hauteur,
         limites: { x: [-c.largeur / 2, c.largeur / 2], y: [0, c.hauteur], z: [-c.longueur / 2, c.longueur / 2] },
         largeur_selon_hauteur: c.profil, passages_de_roue: v.passagesRoue && { ...v.passagesRoue, note: 'un de chaque côté, contre la paroi, centré sur z' },
         cotes_estimees: v.cotes_estimees,
@@ -145,6 +152,19 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),
       materiaux: projet.materiaux.map((m) => ({ id: m.id, nom: m.nom, genre: m.genre, epaisseur: m.epaisseur, ...(m.genre === 'barre' && { largeur: m.largeur }), format: m.genre === 'barre' ? [m.longueur] : [m.longueur, m.largeur] })),
     }) }
+  },
+
+  async ouvrir_projet(a) {
+    const id = chaine(a, 'id')
+    const { projets, projetId, atelier } = get()
+    const p = projets.find((x) => x.id === id)
+    if (!p) throw new Error(`Aucun projet « ${id} » : appelle voir_amenagement pour la liste.`)
+    if (id !== projetId) {
+      if (atelier?.passe.length) throw new Error('L’utilisateur a un meuble en cours dans l’atelier. Demande-lui de le valider ou de l’enregistrer avant de changer de projet.')
+      await ouvrirProjet(id)
+      dire(`Claude a ouvert « ${p.projet.nom} ».`)
+    }
+    return { texte: json({ projet_ouvert: { id, nom: get().projet.nom } }) }
   },
 
   lister_modeles: () => ({ texte: json(MODELES.map((m) => ({
@@ -171,6 +191,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
 
   voir_image(a) {
     if (a.id !== undefined) { const m = trouver(chaine(a, 'id')).meuble; return { texte: m.nom, image: image(m, lireVue(a.vue), a.ouvert === true) } }
+    exigerProjet()
     const { materiaux, vehicule: { chargement: c } } = get().projet
     const instances = instancesReelles(get().projet)
     return { texte: 'Aménagement complet. Le cadre bleu est le volume de chargement ; la carrosserie n’est pas dessinée.', image: photo(a.ouvert === true ? instances.map((i) => ({ ...i, ouvert: toutOuvert(i.meuble) })) : instances, materiaux, lireVue(a.vue), [c.largeur, c.hauteur, c.longueur]) }
@@ -231,6 +252,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
   },
 
   placer_meuble(a) {
+    exigerProjet()
     const t = trouver(chaine(a, 'id'))
     let id: string
     if (t.ou === 'vehicule') {

@@ -21,14 +21,21 @@ export interface Atelier {
   futur: Meuble[]
 }
 
+/** Projet rangé dans l'application, un fichier chacun : projets/<id>.json. */
+export interface ProjetRange { id: string; modifie: number; projet: Projet }
+
 export interface Message { id: number; texte: string; erreur: boolean }
 
 interface Etat {
   pret: boolean
   onglet: Onglet
+  /** Projet ouvert ; null sur l'écran d'accueil, où `projet` n'est qu'un support vide. */
+  projetId: string | null
+  projets: ProjetRange[]
   projet: Projet
   passe: Projet[]
   futur: Projet[]
+  /** Des changements attendent d'être écrits sur le disque. */
   modifie: boolean
   selection: string | null
   atelier: Atelier | null
@@ -50,7 +57,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 })
 
 export const useEtat = create<Etat>()(() => ({
-  pret: false, onglet: 'amenagement', projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
+  pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
   selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], message: null,
 }))
 
@@ -354,6 +361,7 @@ export function validerAtelier() {
 const cheminGLB = (id: string) => `vehicules/${id}.glb`
 
 export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
+  if (v.maquette) return null
   if (v.perso) return pont.lire(cheminGLB(v.id))
   if (!v.fichier) return null
   const r = await fetch(`./vehicules/${v.fichier}`)
@@ -365,7 +373,7 @@ export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({ ...p, v
 
 /** Cotes corrigées par l'utilisateur, gardées pour les prochains projets. */
 export async function corrigerVehicule(v: Vehicule) {
-  choisirVehicule(v)
+  if (get().projetId) choisirVehicule(v)
   if (v.perso) {
     const l = get().vehiculesPerso.map((x) => (x.id === v.id ? v : x))
     set({ vehiculesPerso: l })
@@ -378,8 +386,9 @@ export async function corrigerVehicule(v: Vehicule) {
   await ecrireJson('corrections.json', corrections)
 }
 
-export async function ajouterVehicule(v: Vehicule, glb: ArrayBuffer) {
-  await pont.ecrire(cheminGLB(v.id), glb)
+/** `glb` vaut null pour une maquette, dessinée à partir de ses cotes. */
+export async function ajouterVehicule(v: Vehicule, glb: ArrayBuffer | null) {
+  if (glb) await pont.ecrire(cheminGLB(v.id), glb)
   const l = [...get().vehiculesPerso.filter((x) => x.id !== v.id), v]
   await ecrireJson('vehicules.json', l)
   set({ vehiculesPerso: l })
@@ -389,7 +398,8 @@ export async function supprimerVehicule(id: string) {
   const l = get().vehiculesPerso.filter((x) => x.id !== id)
   set({ vehiculesPerso: l })
   await ecrireJson('vehicules.json', l)
-  await pont.supprimer(cheminGLB(id))
+  // Un projet qui utilise ce véhicule garde son modèle 3D.
+  if (!get().projets.some((p) => p.projet.vehicule.id === id) && get().projet.vehicule.id !== id) await pont.supprimer(cheminGLB(id))
 }
 
 /** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles. */
@@ -402,12 +412,86 @@ function mettreAJour(p: Projet): Projet {
   return { ...p, instances }
 }
 
-export function ouvrirProjet(p: Projet) {
-  set({ projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+/* Projets rangés dans l'application */
+
+const cheminProjet = (id: string) => `projets/${id}.json`
+const recents = (l: ProjetRange[]) => [...l].sort((a, b) => b.modifie - a.modifie)
+
+async function ranger(p: ProjetRange) {
+  await ecrireJson(cheminProjet(p.id), p)
+  set({ projets: recents([...get().projets.filter((x) => x.id !== p.id), p]) })
 }
 
-/** Écrit tout de suite l'aménagement en cours, sans attendre l'enregistrement automatique. */
-export const sauverReprise = () => ecrireJson('reprise.json', get().projet)
+/** Écrit tout de suite le projet ouvert, sans attendre l'enregistrement automatique. */
+export async function sauverProjet() {
+  const { projetId, projet, modifie } = get()
+  if (!projetId || !modifie) return
+  await ranger({ id: projetId, modifie: Date.now(), projet })
+  if (get().projet === projet) set({ modifie: false })
+}
+
+function afficher(id: string, p: Projet) {
+  set({ projetId: id, projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+}
+
+/** Range un projet nouveau, ou venu d'un fichier, puis l'ouvre. */
+export async function ajouterProjet(p: Projet) {
+  await sauverProjet()
+  const id = nouvelId('p')
+  await ranger({ id, modifie: Date.now(), projet: p })
+  afficher(id, p)
+}
+
+export const creerProjet = async (nom: string, vehicule: Vehicule) =>
+  ajouterProjet({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom })
+
+export async function ouvrirProjet(id: string) {
+  await sauverProjet()
+  const p = get().projets.find((x) => x.id === id)
+  if (!p) throw new Error('Projet introuvable')
+  afficher(id, p.projet)
+}
+
+export async function allerAccueil() {
+  await sauverProjet()
+  const materiaux = await lireJson('materiaux.json', MATERIAUX_DE_BASE)
+  set({ projetId: null, projet: projetVide(VEHICULE_DE_SECOURS, materiaux), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+}
+
+/** Copie un projet pour en essayer une variante. Renvoie l'identifiant de la copie. */
+export async function dupliquerProjet(id: string) {
+  const p = get().projets.find((x) => x.id === id)
+  if (!p) throw new Error('Projet introuvable')
+  const copie = nouvelId('p')
+  await ranger({ id: copie, modifie: Date.now(), projet: { ...structuredClone(p.projet), nom: `${p.projet.nom} (copie)` } })
+  return copie
+}
+
+/** Renomme depuis l'accueil, sans changer la date ni l'ordre des projets. */
+export async function renommerProjet(id: string, nom: string) {
+  const p = get().projets.find((x) => x.id === id)
+  if (p && nom.trim() && nom.trim() !== p.projet.nom) await ranger({ ...p, projet: { ...p.projet, nom: nom.trim() } })
+}
+
+export async function supprimerProjet(id: string) {
+  await pont.supprimer(cheminProjet(id))
+  set({ projets: get().projets.filter((x) => x.id !== id) })
+}
+
+async function lireProjets(): Promise<ProjetRange[]> {
+  const ids = await pont.listerProjets()
+  const lus = await Promise.all(ids.map((id) => lireJson<ProjetRange | null>(cheminProjet(id), null)))
+  return recents(lus.filter((p): p is ProjetRange => !!p?.projet?.vehicule && Array.isArray(p.projet.instances)))
+}
+
+/** Avant la 0.6.0, un seul aménagement était gardé, dans reprise.json : il devient un projet. */
+async function reprendreAncien() {
+  const p = await lireJson<Projet | null>('reprise.json', null)
+  if (!p?.vehicule) return
+  await ranger({ id: nouvelId('p'), modifie: Date.now(), projet: p })
+  await ecrireJson('reprise-ancienne.json', p)
+  await pont.supprimer('reprise.json')
+}
 
 export async function demarrer() {
   let catalogue: Vehicule[] = []
@@ -415,16 +499,19 @@ export async function demarrer() {
     const r = await fetch('./vehicules/catalogue.json')
     catalogue = ((await r.json()) as { vehicules: Vehicule[] }).vehicules
   } catch (e) { console.error('Catalogue des véhicules illisible', e) }
-  const [corrections, vehiculesPerso, meublesPerso, materiaux, reprise] = await Promise.all([
+  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
-    lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireJson<Projet | null>('reprise.json', null),
+    lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
   ])
+  set({ projets })
+  try { await reprendreAncien() } catch (e) { console.error('Ancien aménagement non repris', e); dire('Ton ancien aménagement n’a pas pu être repris. Il est intact : relance l’application pour réessayer.', true) }
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
-  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: reprise ? mettreAJour(reprise) : projetVide(catalogue[0], materiaux) })
+  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], materiaux) })
   let t: ReturnType<typeof setTimeout> | undefined
   useEtat.subscribe((e, avant) => {
-    if (e.projet === avant.projet) return
+    if (e.projet === avant.projet || !e.projetId || e.projetId !== avant.projetId) return
+    if (!e.modifie) set({ modifie: true })
     clearTimeout(t)
-    t = setTimeout(() => void sauverReprise(), 800)
+    t = setTimeout(() => void sauverProjet().catch((x) => { console.error(x); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }), 800)
   })
 }

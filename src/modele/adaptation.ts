@@ -213,4 +213,4 @@ export const instanceReelle = (i: Instance, v: Vehicule): Instance => {
 export const instancesReelles = (p: Pick<Projet, 'instances' | 'vehicule'>) => p.instances.map((i) => instanceReelle(i, p.vehicule))
 
 /** La forme des parois n'a pas été mesurée par l'utilisateur. */
-export const paroiEstimee = (v: Vehicule) => (v.chargement.profil?.length ?? 0) < 2 || (!!v.approximatif && (!v.cotes_estimees || v.cotes_estimees.includes('profil_parois')))
+export const paroiEstimee = (v: Vehicule) => !!v.maquette || (v.chargement.profil?.length ?? 0) < 2 || (!!v.approximatif && (!v.cotes_estimees || v.cotes_estimees.includes('profil_parois')))

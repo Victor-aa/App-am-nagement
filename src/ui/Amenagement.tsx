@@ -15,7 +15,7 @@ import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
-import { Vehicules } from './Vehicules'
+import { nomVehicule, Vehicules } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [
   { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
@@ -80,7 +80,7 @@ export function Amenagement() {
       let octets: ArrayBuffer | null = null
       try {
         octets = await octetsVehicule(v)
-        if (v.perso && !octets) dire('Le modèle 3D de ce véhicule manque sur cet ordinateur : une forme simplifiée le remplace.', true)
+        if (v.perso && !v.maquette && !octets) dire('Le modèle 3D de ce véhicule manque sur cet ordinateur : une forme simplifiée le remplace.', true)
       } catch { dire('Le modèle 3D du véhicule n’a pas pu être lu : une forme simplifiée le remplace.', true) }
       if (annule || scene.current !== s) return
       await s.definirVehicule(v, octets)
@@ -174,7 +174,7 @@ export function Amenagement() {
           {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
-          <b>{v.marque} {v.modele}</b><span>{v.variante}</span>
+          <b>{nomVehicule(v)}</b><span>{v.variante}</span>
           <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
           <u>Changer ou corriger les cotes</u>
         </button>

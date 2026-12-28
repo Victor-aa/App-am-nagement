@@ -3,6 +3,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Vehicule } from '../modele/types'
+import { dessinerMaquette } from './maquette3d'
 import { distanceVisible } from './portes3d'
 
 const draco = new DRACOLoader()
@@ -26,6 +27,10 @@ export function preparerModele(modele: THREE.Object3D, v: Vehicule): THREE.Group
   g.add(lacet)
   return g
 }
+
+/** Modèle 3D d'un véhicule, en mm. `octets` vaut null quand il n'a pas de GLB. */
+export const modeleVehicule = async (v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> =>
+  octets ? preparerModele(await lireGLB(octets), v) : v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
 
 /** Fourgon simplifié dessiné à partir des cotes, pour un véhicule sans GLB. */
 export function fourgonSimplifie(v: Vehicule): THREE.Group {
@@ -141,7 +146,7 @@ export class Carrosserie {
     const c = this.v.chargement
     const demi = Math.min(c.largeur, ...(c.profil ?? []).map((p) => p.largeur)) / 2 - 2
     // La zone d'un véhicule importé est réglée à l'œil : on coupe plus large pour toujours voir l'intérieur.
-    const cote = this.v.perso ? Math.min(demi, this.v.dimensions.largeur * 0.36) : demi
+    const cote = this.v.perso && !this.v.maquette ? Math.min(demi, this.v.dimensions.largeur * 0.36) : demi
     const reculs: Record<Paroi, number> = { toit: c.hauteur - 25, gauche: cote, droite: cote, arriere: c.longueur / 2 - 5 }
     PAROIS.forEach((p, i) => { this.plans[i].constant = parois.has(p) ? reculs[p] : LOIN })
   }
