@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+import { INTENSITE, studio } from './eclairage'
 
 export type NomVue = 'perspective' | 'interieur' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
 
@@ -39,20 +39,10 @@ export class Vue3D {
     this.rendu.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.rendu.localClippingEnabled = true
     this.rendu.toneMapping = THREE.NeutralToneMapping
-    this.rendu.shadowMap.enabled = true
     this.scene.background = new THREE.Color('#dde4e4')
     this.scene.fog = null
-    const pmrem = new THREE.PMREMGenerator(this.rendu)
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.environmentIntensity = 0.55
-    pmrem.dispose()
-    const soleil = new THREE.DirectionalLight('#fff6e8', 2)
-    soleil.position.set(2500, 6000, 3500)
-    soleil.castShadow = true
-    soleil.shadow.mapSize.set(2048, 2048)
-    Object.assign(soleil.shadow.camera, { left: -3500, right: 3500, top: 3500, bottom: -3500, near: 100, far: 14000 })
-    soleil.shadow.normalBias = 6
-    this.scene.add(soleil)
+    this.scene.environment = studio(this.rendu)
+    this.scene.environmentIntensity = INTENSITE
 
     this.etiquettes.domElement.className = 'etiquettes'
     conteneur.append(this.rendu.domElement, this.etiquettes.domElement)
