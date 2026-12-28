@@ -7,7 +7,7 @@ permissions:
 jobs:
   cas-de-victor:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -20,11 +20,6 @@ jobs:
           $d = "$env:LOCALAPPDATA\Programs\Atelier Van"
           Start-Process -Wait (Get-ChildItem a/*.exe).FullName -ArgumentList '/S'
           Get-ChildItem $d | Select-Object Name | Out-String
-          $env:ELECTRON_RUN_AS_NODE = '1'
-          $p = Start-Process -PassThru "$d\Atelier Van.exe" -ArgumentList "`"$d\resources\app.asar\electron\relais.cjs`"" -RedirectStandardInput (New-Item vide.txt).FullName
-          Start-Sleep 3
-          "relais arrete tout de suite : $($p.HasExited)"
-          Remove-Item env:ELECTRON_RUN_AS_NODE
       - shell: bash
         run: |
           cat > essai.mjs <<'X'
@@ -38,7 +33,7 @@ jobs:
           console.log('CAS depart', v(), 'relais', relais.tourne())
           for (const x of ['b', 'c']) {
             const f = x + '/' + readdirSync(x)[0], t = Date.now()
-            const code = await new Promise((ok) => spawn(f, ['/S']).on('exit', ok))
+            const code = await new Promise((ok) => { const p = spawn(f, ['/S']); p.on('exit', ok); setTimeout(() => { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(p.pid)]) } catch {} ; ok('BLOQUE') }, 45000).unref() })
             console.log('CAS', f, 'code', code, Math.round((Date.now() - t) / 1000), 's, version', v(), 'relais encore ouvert', relais.tourne())
           }
           relais.arreter()
