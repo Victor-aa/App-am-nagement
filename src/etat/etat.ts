@@ -22,6 +22,8 @@ export interface Atelier {
   selection: string[]
   passe: Meuble[]
   futur: Meuble[]
+  /** État du meuble à son dernier enregistrement dans la bibliothèque. */
+  enregistre?: Meuble
 }
 
 /** Projet rangé dans l'application, un fichier chacun : projets/<id>.json. */
@@ -309,6 +311,20 @@ export function changerMateriau(m: Materiau) {
 
 /* Atelier */
 
+type AvecAtelier = Pick<Etat, 'atelier' | 'projet'>
+const encorePose = ({ atelier, projet }: AvecAtelier) => projet.instances.some((i) => i.id === atelier?.instance)
+
+/** Le meuble ouvert dans l'atelier a été supprimé du véhicule : il n'y a plus rien à y modifier. */
+export const atelierOrphelin = (e: AvecAtelier) => !!e.atelier?.instance && !encorePose(e)
+
+/** Quitter maintenant ferait perdre des modifications faites dans l'atelier. */
+export function atelierEnCours(e: AvecAtelier): boolean {
+  const a = e.atelier
+  if (!a?.passe.length) return false
+  // Vider un meuble posé est aussi une modification : il reste dans le véhicule tant qu'elle n'est pas validée.
+  return a.instance ? encorePose(e) : a.meuble.pieces.length > 0 && a.meuble !== a.enregistre
+}
+
 export const meubleVierge = (): Meuble => ({ id: nouvelId('m'), nom: 'Nouveau meuble', categorie: 'Mes meubles', taille: [0, 0, 0], pieces: [], quincaillerie: [] })
 
 export function ouvrirAtelier(meuble: Meuble, instance: string | null = null) {
@@ -363,7 +379,8 @@ export async function enregistrerDansBibliotheque() {
   // Un meuble modifié depuis le véhicule ou depuis un modèle devient une nouvelle entrée.
   const m: Meuble = { ...meubleFini(a.meuble), categorie: 'Mes meubles', id: existe ? a.meuble.id : nouvelId('m') }
   const liste = existe ? meublesPerso.map((x) => (x.id === m.id ? m : x)) : [...meublesPerso, m]
-  set({ meublesPerso: liste, atelier: a.instance ? a : { ...a, meuble: { ...a.meuble, id: m.id } } })
+  const range = { ...a.meuble, id: m.id }
+  set({ meublesPerso: liste, atelier: a.instance ? a : { ...a, meuble: range, enregistre: range } })
   await ecrireJson('meubles.json', liste)
   dire(`« ${m.nom} » est dans ta bibliothèque.`)
 }
@@ -376,6 +393,12 @@ export async function supprimerDeBibliotheque(id: string) {
 
 export function validerAtelier() {
   const a = get().atelier
+  if (a?.instance && !a.meuble.pieces.length && encorePose(get())) {
+    supprimerInstance(a.instance)
+    set({ onglet: 'amenagement', atelier: null })
+    dire(`« ${a.meuble.nom} » est retiré du véhicule. Ctrl+Z pour le remettre.`)
+    return
+  }
   if (!a || !a.meuble.pieces.length) { dire('Ajoute au moins une pièce avant de placer le meuble.', true); return }
   if (a.instance && get().projet.instances.some((i) => i.id === a.instance)) {
     majInstance(a.instance, (i) => {

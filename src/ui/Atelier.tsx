@@ -110,6 +110,7 @@ export function Atelier() {
   }, [])
 
   const regarder = (x: NomVue) => { setVue(x); scene.current?.recadrer(x) }
+  const retirer = !meuble.pieces.length && projet.instances.some((i) => i.id === instance)
   const choisies = meuble.pieces.filter((p) => selection.includes(p.id))
 
   return (
@@ -156,7 +157,7 @@ export function Atelier() {
         </div>
         <div className="pied">
           {projet.instances.find((i) => i.id === instance)?.adapte && <p className="aide">Ce meuble est adapté à la paroi. Tu le vois entier ici ; il sera recoupé à nouveau dans le véhicule.</p>}
-          <button className="principal" onClick={validerAtelier}><Truck />{instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
+          <button className="principal" onClick={validerAtelier}>{retirer ? <Trash2 /> : <Truck />}{retirer ? 'Retirer du véhicule' : instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
           <button onClick={() => void enregistrerDansBibliotheque()}><Library />Enregistrer dans ma bibliothèque</button>
         </div>
       </aside>
