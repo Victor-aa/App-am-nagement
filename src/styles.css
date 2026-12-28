@@ -162,8 +162,8 @@ kbd { font: 600 12px var(--etroit); opacity: .6; margin-left: 6px; }
 .colonnes > div { display: grid; gap: 7px; align-content: start; }
 .profil { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
 .profil .cote-champ { grid-template-columns: 1fr; gap: 2px; }
-.recherche { display: flex; align-items: center; gap: 8px; }
-.recherche input { flex: 1; }
+.recherche { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.recherche input { flex: 1 1 260px; }
 .recherche span { color: var(--encre2); margin-left: 12px; white-space: nowrap; }
 .recherche button { white-space: nowrap; }
 .pied-texte { margin-right: auto; align-self: center; }
