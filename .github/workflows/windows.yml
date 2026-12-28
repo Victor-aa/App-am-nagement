@@ -30,6 +30,13 @@ jobs:
           $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
           Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
           node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
+      - name: Essayer la mise à jour depuis une version plus ancienne
+        run: |
+          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=ancienne -c.compression=store
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem ancienne/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\Ancienne"
+          node tests/essai-maj.mjs "$env:RUNNER_TEMP\Ancienne\Atelier Van.exe" livraison
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,3 +48,35 @@ jobs:
           name: installateur
           path: livraison/*-installation.exe
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mise-a-jour
+          path: |
+            livraison/latest.yml
+            livraison/*.blockmap
+
+  # Un nouveau numéro de version sur main devient une version publiée, que les applications installées téléchargent.
+  publier:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: livraison
+          pattern: '{installateur,mise-a-jour}'
+          merge-multiple: true
+      - name: Publier si ce numéro est nouveau
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          brouillon=$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || echo absente)
+          if [ "$brouillon" = false ]; then echo "$v est déjà publiée."; exit 0; fi
+          if [ "$brouillon" = true ]; then gh release delete "$v" --yes; fi
+          # Brouillon d'abord : la version n'est visible qu'avec tous ses fichiers.
+          gh release create "$v" --draft --target "$GITHUB_SHA" --title "Atelier Van ${v#v}" --generate-notes livraison/*
+          gh release edit "$v" --draft=false --latest

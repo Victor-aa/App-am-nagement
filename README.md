@@ -10,6 +10,14 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Bois et découpe** : quantités à acheter, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
+- **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
+
+## Publier une version
+
+Augmenter `version` dans `package.json` et l'envoyer sur `main` (`npm version 0.5.0 --no-git-tag-version`). GitHub fabrique l'installateur, l'essaie, essaie la mise à jour depuis une version plus ancienne, puis publie la version. Sans changement de numéro, rien n'est publié.
+
+L'application lit les versions publiées sans identifiant : le dépôt indiqué dans `build.publish` doit être public.
+
 ## Développer
 
 ```

@@ -9,6 +9,23 @@ export interface Pont {
   pdf(nom: string): Promise<string | null>
   /** Absent dans un navigateur. */
   claude?: PontClaude
+  /** Absent dans un navigateur. */
+  maj?: PontMaj
+}
+
+export interface EtatMaj {
+  version: string
+  phase: 'inconnue' | 'recherche' | 'a-jour' | 'telechargement' | 'prete' | 'erreur'
+  suivante?: string
+  pourcent?: number
+}
+export interface PontMaj {
+  etat(): Promise<EtatMaj>
+  chercher(): Promise<EtatMaj>
+  /** Ferme l'application, l'installe et la rouvre. */
+  installer(): Promise<void>
+  /** Renvoie la fonction qui arrête l'écoute. */
+  ecouter(f: (e: EtatMaj) => void): () => void
 }
 
 export interface EtatClaude {
