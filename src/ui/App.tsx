@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { annuler, meubleVierge, modifierProjet, ouvrirAtelier, ouvrirProjet, projetVide, retablir, useEtat, type Onglet } from '../etat/etat'
-import { enregistrerProjet, ouvrirFichierProjet } from '../etat/fichiers'
+import { allerAccueil, annuler, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, sauverProjet, useEtat, type Onglet } from '../etat/etat'
+import { exporterProjet, ouvrirFichierProjet } from '../etat/fichiers'
+import { Accueil } from './Accueil'
 import { Amenagement } from './Amenagement'
 import { Atelier } from './Atelier'
 import { Claude } from './Claude'
@@ -13,8 +14,12 @@ const ONGLETS: { id: Onglet; nom: string }[] = [
   { id: 'amenagement', nom: 'Véhicule' }, { id: 'atelier', nom: 'Atelier meuble' }, { id: 'decoupe', nom: 'Bois et découpe' },
 ]
 
+const ECHEC = 'Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.'
+/** Changer de projet ferme l'atelier : on prévient si un meuble y est en cours. */
+const quitterAtelier = () => !useEtat.getState().atelier?.passe.length || confirm('Un meuble est en cours dans l’atelier. Quitter quand même et perdre ses dernières modifications ?')
+
 export function App() {
-  const { pret, onglet, projet, passe, futur, atelier, modifie, message } = useEtat()
+  const { pret, onglet, projetId, projet, passe, futur, atelier, modifie, message } = useEtat()
   const [claude, setClaude] = useState(false)
   const peutAnnuler = onglet === 'atelier' ? !!atelier?.passe.length : onglet === 'amenagement' && passe.length > 0
   const peutRetablir = onglet === 'atelier' ? !!atelier?.futur.length : onglet === 'amenagement' && futur.length > 0
@@ -23,9 +28,9 @@ export function App() {
     const f = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
       const k = e.key.toLowerCase()
-      if (k === 's') { e.preventDefault(); void enregistrerProjet() }
-      else if (k === 'o') { e.preventDefault(); void ouvrirFichierProjet() }
-      else if (dansUnChamp(e)) return
+      if (k === 's') { e.preventDefault(); if (useEtat.getState().projetId) void sauverProjet().then(() => dire('Projet enregistré.'), () => dire(ECHEC, true)) }
+      else if (k === 'o') { e.preventDefault(); if (quitterAtelier()) void ouvrirFichierProjet() }
+      else if (dansUnChamp(e) || !useEtat.getState().projetId) return
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) retablir(); else annuler() }
       else if (k === 'y') { e.preventDefault(); retablir() }
     }
@@ -37,10 +42,7 @@ export function App() {
     if (o === 'atelier' && !atelier) ouvrirAtelier(meubleVierge())
     else useEtat.setState({ onglet: o })
   }
-  const nouveau = () => {
-    if (projet.instances.length && modifie && !confirm('Commencer un nouveau projet ? L’aménagement en cours n’est pas enregistré dans un fichier.')) return
-    ouvrirProjet(projetVide(projet.vehicule, projet.materiaux))
-  }
+  const accueil = () => { if (quitterAtelier()) allerAccueil().catch((e) => { console.error(e); dire(ECHEC, true) }) }
 
   if (!pret) return <div className="chargement">Ouverture de l’atelier…</div>
   return (
@@ -48,21 +50,26 @@ export function App() {
       <header className="barre">
         <strong className="marque">Atelier Van</strong>
         <MiseAJour />
-        <nav>{ONGLETS.map((o) => <button key={o.id} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}</nav>
+        {projetId && <nav>
+          <button onClick={accueil}>Projets</button>
+          {ONGLETS.map((o) => <button key={o.id} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}
+        </nav>}
         <div className="barre-projet">
-          <Texte cache nom="Nom du projet" valeur={projet.nom} surChange={(nom) => modifierProjet((p) => ({ ...p, nom }))} />
-          <button className="discret" disabled={!peutAnnuler} onClick={annuler} title="Ctrl+Z">Annuler</button>
-          <button className="discret" disabled={!peutRetablir} onClick={retablir} title="Ctrl+Y">Rétablir</button>
-          <span className="trait" />
+          {projetId && <>
+            <span className="sauve">{modifie ? 'Enregistrement…' : 'Enregistré'}</span>
+            <Texte cache nom="Nom du projet" valeur={projet.nom} surChange={(nom) => modifierProjet((p) => ({ ...p, nom }))} />
+            <button className="discret" disabled={!peutAnnuler} onClick={annuler} title="Ctrl+Z">Annuler</button>
+            <button className="discret" disabled={!peutRetablir} onClick={retablir} title="Ctrl+Y">Rétablir</button>
+            <span className="trait" />
+          </>}
           {pont.claude && <button className="discret" onClick={() => setClaude(true)}>Claude</button>}
-          <button className="discret" onClick={nouveau}>Nouveau</button>
-          <button className="discret" onClick={() => void ouvrirFichierProjet()} title="Ctrl+O">Ouvrir</button>
-          <button onClick={() => void enregistrerProjet()} title="Ctrl+S">Enregistrer</button>
+          {projetId && <button className="discret" onClick={() => void exporterProjet()} title="Enregistre une copie du projet dans un fichier .van, à garder ou à partager">Exporter</button>}
         </div>
       </header>
-      {onglet === 'amenagement' && <Amenagement />}
-      {onglet === 'atelier' && atelier && <Atelier />}
-      {onglet === 'decoupe' && <Decoupe />}
+      {!projetId && <Accueil />}
+      {projetId && onglet === 'amenagement' && <Amenagement key={projetId} />}
+      {projetId && onglet === 'atelier' && atelier && <Atelier />}
+      {projetId && onglet === 'decoupe' && <Decoupe />}
       {claude && <Claude fermer={() => setClaude(false)} />}
       {message && <div key={message.id} role="status" className={message.erreur ? 'message erreur' : 'message'}>{message.texte}</div>}
     </div>

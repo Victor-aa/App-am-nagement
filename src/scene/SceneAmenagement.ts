@@ -6,7 +6,7 @@ import type { Etat } from '../modele/ouvertures'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Poignees } from './Poignees'
 import { Portes, type Porte } from './portes3d'
-import { Carrosserie, fourgonSimplifie, lireGLB, paroisGenantes, preparerModele, type ModeCarrosserie, type Paroi } from './vehicule3d'
+import { Carrosserie, modeleVehicule, paroisGenantes, type ModeCarrosserie, type Paroi } from './vehicule3d'
 import { liberer, Vue3D, type NomVue } from './Vue3D'
 
 const AIMANT = 35
@@ -140,8 +140,8 @@ export class SceneAmenagement {
 
   /** Charge la carrosserie. `octets` vaut null pour un véhicule sans GLB. */
   async definirVehicule(v: Vehicule, octets: ArrayBuffer | null) {
-    const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue]))
-    const modele = octets ? preparerModele(await lireGLB(octets), v) : fourgonSimplifie(v)
+    const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue, v.maquette]))
+    const modele = await modeleVehicule(v, octets)
     if (this.cleVehicule !== cle || this.vue.detruit) return
     this.portes?.arreter()
     if (this.carrosserie) { this.vue.scene.remove(this.carrosserie.groupe); liberer(this.carrosserie.groupe) }

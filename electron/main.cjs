@@ -42,6 +42,14 @@ gerer('ecrire', async (_e, nom, octets) => {
   await fs.rename(tmp, c)
 })
 gerer('supprimer', (_e, nom) => fs.rm(chemin(nom), { force: true }))
+gerer('listerProjets', async () => {
+  try {
+    return (await fs.readdir(path.join(donnees(), 'projets'))).flatMap((f) => /^([\w-]+)\.json$/.exec(f)?.[1] ?? [])
+  } catch (err) {
+    if (err.code === 'ENOENT') return []
+    throw err
+  }
+})
 
 const FILTRES = { van: 'Projet Atelier Van', csv: 'Tableau CSV', pdf: 'Document PDF' }
 async function demander(e, nom, extension) {

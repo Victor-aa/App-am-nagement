@@ -6,15 +6,21 @@ import { nouvelId } from '../modele/types'
 import { choisirFichier } from '../plateforme'
 import { Carrosserie, lireGLB, preparerModele } from '../scene/vehicule3d'
 import { Vue3D } from '../scene/Vue3D'
+import { Apercu } from './Apercu'
 import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
+import { FormulaireMaquette } from './Maquette'
 
-export function Vehicules({ fermer }: { fermer: () => void }) {
-  const { projet, catalogue, vehiculesPerso } = useEtat()
+export const nomVehicule = (v: Vehicule) => `${v.marque} ${v.modele}`.trim()
+const simplifier = (t: string) => t.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '')
+
+/** Liste des véhicules, avec les deux issues quand le bon n'y est pas : importer un modèle 3D ou donner ses cotes. */
+export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: string | null; surChoix: (v: Vehicule) => void; surCorriger?: () => void }) {
+  const { catalogue, vehiculesPerso } = useEtat()
   const [cherche, setCherche] = useState('')
-  const [corrige, setCorrige] = useState(false)
   const [importe, setImporte] = useState<{ octets: ArrayBuffer; nom: string } | null>(null)
-  const tous = [...vehiculesPerso, ...catalogue]
-  const vus = tous.filter((v) => `${v.marque} ${v.modele} ${v.variante}`.toLocaleLowerCase('fr').includes(cherche.trim().toLocaleLowerCase('fr')))
+  const [maquette, setMaquette] = useState<{ vehicule?: Vehicule } | null>(null)
+  const mots = simplifier(cherche).split(/\s+/).filter(Boolean)
+  const vus = [...vehiculesPerso, ...catalogue].filter((v) => { const t = simplifier(`${v.marque} ${v.modele} ${v.variante}`); return mots.every((m) => t.includes(m)) })
   const importer = async () => {
     const f = await choisirFichier('.glb')
     if (!f) return
@@ -22,28 +28,48 @@ export function Vehicules({ fermer }: { fermer: () => void }) {
     if (octets.byteLength < 12 || new TextDecoder().decode(octets.slice(0, 4)) !== 'glTF') { dire(`« ${f.name} » n’est pas un fichier GLB.`, true); return }
     setImporte({ octets, nom: f.name.replace(/\.glb$/i, '') })
   }
-  if (importe) return <ImportVehicule {...importe} fermer={() => setImporte(null)} fini={fermer} />
-  if (corrige) return <CorrigerCotes vehicule={projet.vehicule} fermer={() => setCorrige(false)} fini={fermer} />
+  const fini = (v: Vehicule) => { setImporte(null); setMaquette(null); setCherche(''); surChoix(v) }
   return (
-    <Fenetre titre="Choisir le véhicule" fermer={fermer} large>
-      <div className="ligne">
+    <>
+      <div className="recherche">
         <input type="search" autoFocus placeholder="Chercher une marque ou un modèle" aria-label="Chercher un véhicule" value={cherche} onChange={(e) => setCherche(e.target.value)} />
-        <button onClick={() => void importer()}>Importer un fichier GLB</button>
+        <span>Ton van n’est pas dans la liste ?</span>
+        <button onClick={() => setMaquette({})}>Entrer mes cotes</button>
+        <button onClick={() => void importer()}>Importer un modèle 3D</button>
       </div>
       <ul className="vehicules">
         {vus.map((v) => (
-          <li key={v.id} aria-current={v.id === projet.vehicule.id || undefined}>
-            <button onClick={() => { choisirVehicule(v); fermer() }}>
-              <b>{v.marque} {v.modele}</b><span>{v.variante}{v.annees ? `, ${v.annees}` : ''}</span>
+          <li key={v.id} aria-current={v.id === choisi || undefined}>
+            <button onClick={() => surChoix(v)}>
+              <Apercu sujet={v} />
+              <b>{nomVehicule(v)}</b><span>{v.variante}{v.annees ? `, ${v.annees}` : ''}</span>
               <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm utiles</span>
-              <small>{v.perso ? 'Importé par toi' : v.approximatif ? 'Certaines cotes sont estimées' : ''}</small>
+              <small>{v.maquette ? '' : v.perso ? 'Importé par toi' : v.approximatif ? 'Certaines cotes sont estimées' : ''}</small>
             </button>
-            {v.id === projet.vehicule.id ? <button className="lien" onClick={() => setCorrige(true)}>Corriger les cotes</button>
-              : v.perso && <button className="lien" onClick={() => { if (confirm(`Retirer « ${v.modele} » de tes véhicules ?`)) void supprimerVehicule(v.id) }}>Retirer</button>}
+            <div className="carte-actions">
+              {v.id === choisi && surCorriger && <button className="lien" onClick={surCorriger}>Corriger les cotes</button>}
+              {!surCorriger && v.maquette && <button className="lien" onClick={() => setMaquette({ vehicule: v })}>Modifier les cotes</button>}
+              {v.perso && v.id !== choisi && <button className="lien" onClick={() => { if (confirm(`Retirer « ${v.modele} » de tes véhicules ? Tes projets qui l’utilisent ne changent pas.`)) void supprimerVehicule(v.id) }}>Retirer</button>}
+            </div>
           </li>
         ))}
-        {!vus.length && <li className="aide">Aucun véhicule ne correspond. Tu peux importer le tien au format GLB.</li>}
+        {!vus.length && <li className="aide">Aucun véhicule ne correspond. Entre les cotes du tien, ou importe son modèle 3D au format GLB.</li>}
       </ul>
+      {importe && <ImportVehicule {...importe} fermer={() => setImporte(null)} fini={fini} />}
+      {maquette && <FormulaireMaquette {...maquette} fermer={() => setMaquette(null)} fini={fini} />}
+    </>
+  )
+}
+
+/** Changer le véhicule du projet ouvert, ou corriger ses cotes. */
+export function Vehicules({ fermer }: { fermer: () => void }) {
+  const vehicule = useEtat((e) => e.projet.vehicule)
+  const [corrige, setCorrige] = useState(false)
+  if (corrige && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={() => setCorrige(false)} fini={fermer} />
+  if (corrige) return <CorrigerCotes vehicule={vehicule} fermer={() => setCorrige(false)} fini={fermer} />
+  return (
+    <Fenetre titre="Changer de véhicule" fermer={fermer} large>
+      <GrilleVehicules choisi={vehicule.id} surChoix={(v) => { choisirVehicule(v); fermer() }} surCorriger={() => setCorrige(true)} />
     </Fenetre>
   )
 }
@@ -83,7 +109,7 @@ function CorrigerCotes({ vehicule, fermer, fini }: { vehicule: Vehicule; fermer:
   const aMesurer = v.approximatif ? (v.cotes_estimees ?? []).map((x) => ESTIMEES[x]).filter(Boolean) : []
   const majProfil = (k: number, x: Partial<{ hauteur: number; largeur: number }>) => setV({ ...v, chargement: { ...c, profil: profil.map((p, i) => (i === k ? { ...p, ...x } : p)) } })
   return (
-    <Fenetre titre={`Cotes du ${v.marque} ${v.modele}`} fermer={fermer}>
+    <Fenetre titre={`Cotes du ${nomVehicule(v)}`} fermer={fermer}>
       <p className="aide">Mesure l’intérieur de ton véhicule, isolation et habillage posés, puis reporte tes cotes. L’application s’en sert pour coller les meubles aux parois et signaler ce qui ne rentre pas.</p>
       {aMesurer.length > 0 && <p className="aide"><b>À mesurer en priorité, car estimées :</b> {aMesurer.join(', ')}.</p>}
       {v.notes && <p className="aide">{[v.notes].flat().join(' ')}</p>}
@@ -109,7 +135,7 @@ function CorrigerCotes({ vehicule, fermer, fini }: { vehicule: Vehicule; fermer:
 
 type Reglage = { longueur: number; rotX: number; rotY: number; y: number; z: number }
 
-function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; nom: string; fermer: () => void; fini: () => void }) {
+function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; nom: string; fermer: () => void; fini: (v: Vehicule) => void }) {
   const [modele, setModele] = useState<THREE.Group | null>(null)
   const [erreur, setErreur] = useState(false)
   const [r, setR] = useState<Reglage | null>(null)
@@ -207,7 +233,7 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
       </div>
       <footer><button onClick={fermer}>Annuler</button>
         <button className="principal" disabled={!complet} onClick={() => void (async () => {
-          try { await ajouterVehicule(complet!, octets); choisirVehicule(complet!); dire(`« ${complet!.modele} » est ajouté à tes véhicules.`); fini() } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
+          try { await ajouterVehicule(complet!, octets); dire(`« ${complet!.modele} » est ajouté à tes véhicules.`); fini(complet!) } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
         })()}>Ajouter ce véhicule</button></footer>
     </Fenetre>
   )

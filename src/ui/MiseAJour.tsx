@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sauverReprise, useEtat } from '../etat/etat'
+import { sauverProjet, useEtat } from '../etat/etat'
 import { pont, type EtatMaj } from '../plateforme'
 import { Fenetre } from './commun'
 
@@ -32,7 +32,7 @@ export function MiseAJour() {
   const prete = etat.phase === 'prete'
   const installer = async () => {
     setDepart(true)
-    try { await sauverReprise(); await maj.installer() } catch (e) { console.error(e); setDepart(false) }
+    try { await sauverProjet(); await maj.installer() } catch (e) { console.error(e); setDepart(false) }
   }
   return (
     <>
@@ -42,7 +42,7 @@ export function MiseAJour() {
           <div className="claude">
             <p>Version installée : <b>{etat.version}</b></p>
             <p role="status">{phrase(etat)}</p>
-            {prete && <p className="aide">L’application se ferme, se met à jour et se rouvre toute seule. Ton aménagement, tes meubles et tes véhicules sont conservés. Si Claude est ouvert, relance-le ensuite pour qu’il retrouve Atelier Van.</p>}
+            {prete && <p className="aide">L’application se ferme, se met à jour et se rouvre toute seule. Tes projets, tes meubles et tes véhicules sont conservés. Si Claude est ouvert, relance-le ensuite pour qu’il retrouve Atelier Van.</p>}
             {prete && atelierEnCours && <p role="alert" className="claude-erreur">Un meuble est en cours dans l’atelier. Enregistre-le d’abord, sinon ses dernières modifications seront perdues.</p>}
             <div className="actions">
               {prete
