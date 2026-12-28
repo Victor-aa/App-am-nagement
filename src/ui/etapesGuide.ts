@@ -1,4 +1,5 @@
 import type { Onglet } from '../etat/etat'
+import { bilanElectrique } from '../modele/electricite'
 import { toutMesure } from '../modele/mesures'
 import { bilanPoids } from '../modele/poids'
 import type { Instance, Projet } from '../modele/types'
@@ -81,6 +82,8 @@ export const PARCOURS: EtapeProjet[] = [
     texte: 'À faire avant d’acheter ou de couper : les cotes de départ sont en partie estimées. Les meubles suivent tes mesures.' },
   { id: 'poids', titre: 'Contrôler le poids', onglet: 'amenagement', cible: '[data-guide=poids]', faite: (p) => { const b = bilanPoids(p); return !b.masses.ptacEstime && !b.masses.videEstime && !b.alertes.length },
     texte: 'Donne les chiffres de ta carte grise : une surcharge ou une charge mal répartie est signalée ici.' },
+  { id: 'electricite', titre: 'Prévoir l’électricité', onglet: 'amenagement', cible: '[data-guide=electricite]', faite: (p) => { const b = bilanElectrique(p); return b.batterie.ah > 0 && b.conso > 0 && !b.alertes.length },
+    texte: 'Place une batterie et tes appareils : tu vois ici combien de temps tu tiens, et quel panneau solaire prévoir.' },
   { id: 'decoupe', titre: 'Acheter et couper le bois', onglet: 'decoupe', cible: '[data-guide=onglet-decoupe]', faite: () => null,
     texte: 'Dans cet onglet : la liste de courses avec des prix indicatifs, et les plans de découpe à emporter en PDF.' },
   { id: 'montage', titre: 'Monter les meubles', onglet: 'notice', cible: '[data-guide=onglet-notice]', faite: () => null,

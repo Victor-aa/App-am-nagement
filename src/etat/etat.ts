@@ -5,7 +5,7 @@ import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../mode
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -279,6 +279,9 @@ export function changerPrix(nom: string, prix: number | null) {
 
 /** Réglage du voyage (passagers, eau, bagages) ; undefined revient à la valeur proposée. */
 export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p, poids: propre({ ...p.poids, ...c }) }))
+
+/** Réglage de l'électricité ; undefined revient à la valeur proposée. */
+export const changerElectricite = (c: ReglagesElectricite) => modifierProjet((p) => ({ ...p, electricite: propre({ ...p.electricite, ...c }) }))
 
 /** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
 export function changerMasses(c: Masses) {

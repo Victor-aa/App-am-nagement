@@ -5,6 +5,7 @@ import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
 import { toutMesure } from '../modele/mesures'
+import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
 import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
@@ -90,6 +91,15 @@ function poidsPourClaude() {
   }
 }
 
+function electricitePourClaude() {
+  const b = bilanElectrique(get().projet), jours = (n: number) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 'sans limite')
+  return {
+    consommation_wh_par_jour: Math.round(b.conso), detail_wh: Object.fromEntries(b.lignes.map((l) => [l.nom, Math.round(l.wh)])), batterie_ah: b.batterie.ah, panneaux_w: b.panneaux,
+    jours_sans_recharge: jours(b.sansRecharge), jours_avec_soleil_et_route: jours(b.avecRecharge), panneaux_conseilles_w: b.conseilPanneaux, batterie_conseillee_ah: b.conseilBatterie,
+    note: 'Consommations et soleil estimés, modifiables par l’utilisateur.', alertes: b.alertes.map((a) => a.texte),
+  }
+}
+
 async function ecrireBibliotheque(liste: Meuble[]) {
   await ecrireJson('meubles.json', liste)
   useEtat.setState({ meublesPerso: liste })
@@ -162,6 +172,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       meubles_poses: projet.instances.map((i) => ({ id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, position: i.pos, rotation: i.rotY, modele: i.meuble.modele })),
       problemes_de_placement: alertes(),
       poids_et_equilibre: projetId && poidsPourClaude(),
+      electricite: projetId && electricitePourClaude(),
       bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),
       materiaux: projet.materiaux.map((m) => ({ id: m.id, nom: m.nom, genre: m.genre, epaisseur: m.epaisseur, ...(m.genre === 'barre' && { largeur: m.largeur }), format: m.genre === 'barre' ? [m.longueur] : [m.longueur, m.largeur] })),
     }) }

@@ -1,0 +1,26 @@
+.conso { overflow-x: auto; }
+.conso td { vertical-align: middle; }
+.conso td:first-child { width: 40%; }
+.conso td small { color: var(--encre2); }
+.conso .cote-champ { display: grid; grid-template-columns: 1fr; }
+.conso .cote-nom { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.conso .cote-saisie { width: 82px; }
+.conso .cote-saisie input { width: 100%; }
+.conso .n { white-space: nowrap; }
+.conso .champ input { min-width: 110px; }
+.electricite h4:not(:first-child) { margin-top: 12px; }
+.section[data-guide=electricite] .total, .electricite .total { border: 0; padding: 0; }
+.conseil { display: grid; gap: 8px; justify-items: start; padding: 11px 13px; border-radius: 10px; background: var(--creux); font-size: 14px; }
+.annee { width: 100%; }
+.annee text { fill: var(--encre2); font: 11px var(--texte); text-anchor: middle; }
+.annee .choisi { fill: var(--encre); font-weight: 700; }
+.annee .mois { fill: var(--sapin); }
+.annee .manque { fill: var(--sapin-clair); stroke: var(--sapin); stroke-width: 1; }
+.annee .besoin { stroke: var(--cote); stroke-width: 2; }
+.annee .zone { fill: transparent; }
+.annee g:hover .zone { fill: var(--creux); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--encre2); }
+.legende span { display: flex; align-items: center; gap: 6px; }
+.legende i { width: 12px; height: 12px; border-radius: 3px; background: var(--sapin); }
+.legende .manque { background: var(--sapin-clair); border: 1px solid var(--sapin); }
+.legende .besoin { height: 2px; background: var(--cote); }
