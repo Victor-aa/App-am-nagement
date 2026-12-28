@@ -12,7 +12,7 @@ import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter, boiteInstance } from '../scene/SceneAmenagement'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
-export type Onglet = 'amenagement' | 'atelier' | 'decoupe'
+export type Onglet = 'amenagement' | 'atelier' | 'decoupe' | 'notice'
 
 export interface Atelier {
   meuble: Meuble
@@ -437,12 +437,16 @@ export async function supprimerVehicule(id: string) {
   if (!get().projets.some((p) => p.projet.vehicule.id === id) && get().projet.vehicule.id !== id) await pont.supprimer(cheminGLB(id))
 }
 
-/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, et les équipements leurs câbles et fusibles. */
+/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, leur quincaillerie, et les équipements leurs câbles et fusibles. */
 function mettreAJour(p: Projet): Projet {
   const instances = p.instances.map((i) => {
     const mod = modele(i.meuble.modele)
-    if (!mod || (i.meuble.ouvertures && !mod.id.startsWith('eq'))) return i
-    try { return { ...i, meuble: construireMeuble(mod, p.materiaux, i.meuble) } } catch { return i }
+    if (!mod) return i
+    try {
+      const neuf = construireMeuble(mod, p.materiaux, i.meuble)
+      // Les pièces restent celles du projet ; la quincaillerie suit la notice de montage.
+      return { ...i, meuble: i.meuble.ouvertures && !mod.id.startsWith('eq') ? { ...i.meuble, quincaillerie: neuf.quincaillerie } : neuf }
+    } catch { return i }
   })
   return { ...p, instances }
 }
