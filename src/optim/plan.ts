@@ -12,7 +12,6 @@ export interface PlanMateriau {
   besoin: number
   nombre: number
   poids: number
-  cout: number | null
 }
 
 export interface Demande { lignes: Ligne[]; materiaux: Materiau[]; reglages: Reglages; dureeMs: number }
@@ -29,7 +28,6 @@ export function calculerPlans({ lignes, materiaux, reglages, dureeMs }: Demande)
       return {
         materiau, lignes: siennes, barres, besoin, nombre: barres.barres.length,
         poids: (besoin * materiau.epaisseur * materiau.largeur * materiau.densite) / 1e6,
-        cout: materiau.prix === null ? null : barres.barres.length * materiau.prix,
       }
     }
     const pieces = siennes.flatMap((l) =>
@@ -42,7 +40,6 @@ export function calculerPlans({ lignes, materiaux, reglages, dureeMs }: Demande)
     return {
       materiau, lignes: siennes, panneaux, besoin, nombre: panneaux.panneaux.length,
       poids: (besoin * materiau.epaisseur * materiau.densite) / 1000,
-      cout: materiau.prix === null ? null : panneaux.panneaux.length * materiau.prix,
     }
   })
 }

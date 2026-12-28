@@ -22,7 +22,7 @@ export interface Materiau {
   largeur: number
   /** kg/m³ */
   densite: number
-  /** Prix du panneau entier ou de la barre entière ; null tant que l'utilisateur ne l'a pas saisi. */
+  /** Prix saisi par l'utilisateur pour le panneau entier ou la barre entière ; null : le prix indicatif sert, s'il y en a un. */
   prix: number | null
   couleur: string
   /** Le décor ou le veinage impose l'orientation des pièces. */
@@ -63,6 +63,8 @@ export interface Piece {
   couleur?: string
   /** kg, pour un équipement. */
   poids?: number
+  /** Détail d'un équipement, acheté avec lui : il n'est pas compté à part. */
+  compris?: boolean
 }
 
 export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit'
@@ -99,6 +101,8 @@ export interface Meuble {
   modele?: string
   params?: Record<string, number>
   materiaux?: ChoixMateriaux
+  /** Se pose sur le toit du véhicule, et non dedans. */
+  toit?: boolean
   /** Matériaux emportés avec le meuble quand il va dans la bibliothèque. */
   materiauxInclus?: Materiau[]
 }
@@ -170,6 +174,8 @@ export interface Projet {
   instances: Instance[]
   materiaux: Materiau[]
   reglages: Reglages
+  /** Prix saisis par l'utilisateur pour la quincaillerie et les équipements, par nom d'article. */
+  prix?: Record<string, number>
 }
 
 let compteur = 0

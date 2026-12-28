@@ -169,7 +169,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
 
   lister_modeles: () => ({ texte: json(MODELES.map((m) => ({
     id: m.id, nom: m.nom, description: m.description, taille: m.taille, min: m.min, max: m.max,
-    options: m.params.map((p) => ({ cle: p.cle, nom: p.nom, min: p.min, max: p.max, defaut: p.defaut, unite: p.unite })),
+    options: m.params.map((p) => ({ cle: p.cle, nom: p.nom, min: p.min, max: p.max, defaut: p.defaut, unite: p.unite, choix: p.choix?.map((t, k) => `${p.min + k} : ${t}`) })),
   }))) }),
 
   lire_meuble(a) {
