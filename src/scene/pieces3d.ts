@@ -2,7 +2,7 @@ import polygonClipping, { type Polygon } from 'polygon-clipping'
 import * as THREE from 'three'
 import { matriceInstance, matricePiece } from '../modele/controles'
 import { mouvements, type Etat } from '../modele/ouvertures'
-import type { Instance, Materiau, Meuble, Piece } from '../modele/types'
+import type { Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
 
 let texture: THREE.Texture | null = null
@@ -169,3 +169,46 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
   return url
 }
 const liberer1 = (g: THREE.Object3D) => g.traverse((o) => (o as THREE.Mesh).geometry?.dispose())
+
+export type VueImage = 'avant' | 'arriere' | 'dessus'
+const DIRECTIONS: Record<VueImage, V3> = { avant: [0.75, 0.55, 1.25], arriere: [-0.75, 0.55, -1.25], dessus: [0, 1, 0.001] }
+
+/** Image PNG (base64) d'un ou plusieurs meubles, avec le volume de chargement en option. */
+export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImage, volume?: V3): string {
+  const rendu = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  const scene = new THREE.Scene()
+  try {
+    rendu.setSize(900, 675)
+    rendu.toneMapping = THREE.NeutralToneMapping
+    scene.background = new THREE.Color('#dde4e4')
+    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 2.4))
+    const s = new THREE.DirectionalLight('#fff4e2', 2.2)
+    s.position.set(...DIRECTIONS[vue]).add(new THREE.Vector3(-1.5, 2, 0))
+    scene.add(s)
+    for (const i of instances) {
+      const g = groupeMeuble(i.meuble, materiaux)
+      ouvrirGroupe(g, i.meuble, i.ouvert)
+      placerGroupe(g, i)
+      scene.add(g)
+    }
+    if (volume) {
+      const b = new THREE.BoxGeometry(...volume)
+      const boite = new THREE.LineSegments(new THREE.EdgesGeometry(b), new THREE.LineBasicMaterial({ color: '#3a6fb5' }))
+      b.dispose()
+      boite.position.y = volume[1] / 2
+      scene.add(boite)
+    }
+    scene.updateMatrixWorld(true)
+    const b = new THREE.Box3().setFromObject(scene)
+    const centre = b.getCenter(new THREE.Vector3()), taille = b.getSize(new THREE.Vector3()).length()
+    const camera = new THREE.PerspectiveCamera(26, 900 / 675, 10, taille * 10 + 1000)
+    camera.position.set(...DIRECTIONS[vue]).normalize().multiplyScalar(taille * 2.15).add(centre)
+    camera.lookAt(centre)
+    rendu.render(scene, camera)
+    return rendu.domElement.toDataURL('image/png').split(',')[1]
+  } finally {
+    liberer1(scene)
+    rendu.dispose()
+    rendu.forceContextLoss()
+  }
+}
