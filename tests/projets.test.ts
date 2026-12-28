@@ -11,7 +11,7 @@ vi.mock('../src/plateforme', () => ({
   },
 }))
 
-import { ajouterVehicule, allerAccueil, creerProjet, demarrer, dupliquerProjet, modifierProjet, octetsVehicule, ouvrirProjet, projetVide, supprimerProjet, useEtat, VEHICULE_DE_SECOURS } from '../src/etat/etat'
+import { ajouterVehicule, allerAccueil, creerProjet, demarrer, dupliquerProjet, renommerProjet, modifierProjet, octetsVehicule, ouvrirProjet, projetVide, supprimerProjet, useEtat, VEHICULE_DE_SECOURS } from '../src/etat/etat'
 import { COTES_DE_DEPART, vehiculeDepuisCotes } from '../src/modele/maquette'
 
 const get = useEtat.getState
@@ -44,8 +44,11 @@ describe('projets', () => {
     expect(get().projetId).toBeNull()
     await demarrer()
     expect(noms()).toEqual(['A2', 'B'])
-    await dupliquerProjet(a)
+    const copie = await dupliquerProjet(a)
     expect(noms()).toContain('A2 (copie)')
+    await renommerProjet(copie, 'Lit en largeur')
+    await demarrer()
+    expect(noms()).toEqual(['Lit en largeur', 'A2', 'B'])
     await supprimerProjet(a)
     expect(disque.has(`projets/${a}.json`)).toBe(false)
   })

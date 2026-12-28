@@ -418,9 +418,19 @@ export async function allerAccueil() {
   set({ projetId: null, projet: projetVide(VEHICULE_DE_SECOURS, materiaux), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
+/** Copie un projet pour en essayer une variante. Renvoie l'identifiant de la copie. */
 export async function dupliquerProjet(id: string) {
   const p = get().projets.find((x) => x.id === id)
-  if (p) await ranger({ id: nouvelId('p'), modifie: Date.now(), projet: { ...structuredClone(p.projet), nom: `${p.projet.nom} (copie)` } })
+  if (!p) throw new Error('Projet introuvable')
+  const copie = nouvelId('p')
+  await ranger({ id: copie, modifie: Date.now(), projet: { ...structuredClone(p.projet), nom: `${p.projet.nom} (copie)` } })
+  return copie
+}
+
+/** Renomme depuis l'accueil, sans changer la date ni l'ordre des projets. */
+export async function renommerProjet(id: string, nom: string) {
+  const p = get().projets.find((x) => x.id === id)
+  if (p && nom.trim() && nom.trim() !== p.projet.nom) await ranger({ ...p, projet: { ...p.projet, nom: nom.trim() } })
 }
 
 export async function supprimerProjet(id: string) {

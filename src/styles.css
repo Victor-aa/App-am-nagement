@@ -183,6 +183,8 @@ h1 { font: 600 29px/1.15 var(--etroit); }
 .projet b { font: 600 19px/1.25 var(--etroit); }
 .projet small { color: var(--encre2); }
 .projets .carte-actions { padding: 4px 2px 0; }
+.renommer { display: block; padding-top: 5px; }
+.renommer input { width: 100%; }
 .premier { display: grid; gap: 18px; justify-items: start; margin-top: 14px; max-width: 56ch; font-size: 16px; }
 .premier button { padding: 11px 20px; }
 .nouveau { display: grid; grid-template-columns: minmax(0, 1fr) 310px; min-height: 0; }

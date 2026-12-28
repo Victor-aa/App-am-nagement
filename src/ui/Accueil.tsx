@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { creerProjet, dire, dupliquerProjet, ouvrirProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
+import { useRef, useState } from 'react'
+import { creerProjet, dire, dupliquerProjet, ouvrirProjet, renommerProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
 import { ouvrirFichierProjet } from '../etat/fichiers'
 import type { Vehicule } from '../modele/types'
 import { Apercu } from './Apercu'
@@ -23,17 +23,19 @@ const essayer = (f: () => Promise<unknown>, echec: string) => void f().catch((e)
 export function Accueil() {
   const projets = useEtat((e) => e.projets)
   const [nouveau, setNouveau] = useState(false)
+  const [renomme, setRenomme] = useState<string | null>(null)
   if (nouveau) return <NouveauProjet retour={() => setNouveau(false)} />
   return (
     <main className="accueil">
       <aside>
         <button className="principal" onClick={() => setNouveau(true)}>Nouveau projet</button>
-        <button onClick={() => void ouvrirFichierProjet()} title="Ctrl+O">Ouvrir un fichier</button>
-        <p className="aide">Tes projets s’enregistrent tout seuls sur cet ordinateur.</p>
+        <button onClick={() => void ouvrirFichierProjet()} title="Ctrl+O">Ouvrir un fichier .van</button>
+        <p className="aide">Tes projets s’enregistrent tout seuls ici, tu n’as rien à importer.</p>
+        <p className="aide">Un fichier .van est une copie, à garder ailleurs ou à partager. Une fois ouvert, il rejoint tes projets.</p>
       </aside>
       <section>
         <h1>{projets.length ? 'Tes projets' : 'Bienvenue dans Atelier Van'}</h1>
-        {projets.length ? <ul className="projets">{projets.map((p) => <Carte key={p.id} p={p} />)}</ul> : (
+        {projets.length ? <ul className="projets">{projets.map((p) => <Carte key={p.id} p={p} renomme={renomme === p.id} surRenommer={setRenomme} />)}</ul> : (
           <div className="premier">
             <p>Choisis ton van, place des meubles prêts ou crée les tiens, puis récupère les quantités de bois et les plans de découpe.</p>
             <button className="principal" onClick={() => setNouveau(true)}>Créer mon premier projet</button>
@@ -44,7 +46,7 @@ export function Accueil() {
   )
 }
 
-function Carte({ p }: { p: ProjetRange }) {
+function Carte({ p, renomme, surRenommer }: { p: ProjetRange; renomme: boolean; surRenommer: (id: string | null) => void }) {
   const { projet } = p, n = projet.instances.length
   return (
     <li>
@@ -54,11 +56,22 @@ function Carte({ p }: { p: ProjetRange }) {
         <span>{nomVehicule(projet.vehicule)}</span>
         <small>{n ? `${n} meuble${n > 1 ? 's' : ''}` : 'Aucun meuble'}, modifié {quand(p.modifie)}</small>
       </button>
-      <div className="carte-actions">
-        <button className="lien" onClick={() => essayer(() => dupliquerProjet(p.id), 'Le projet n’a pas pu être dupliqué.')}>Dupliquer</button>
+      {renomme ? <Renommer nom={projet.nom} fini={(nom) => { surRenommer(null); if (nom) essayer(() => renommerProjet(p.id, nom), 'Le projet n’a pas pu être renommé.') }} /> : <div className="carte-actions">
+        <button className="lien" onClick={() => surRenommer(p.id)}>Renommer</button>
+        <button className="lien" title="Crée une copie pour essayer une variante" onClick={() => essayer(async () => surRenommer(await dupliquerProjet(p.id)), 'Le projet n’a pas pu être dupliqué.')}>Dupliquer</button>
         <button className="lien danger" onClick={() => { if (confirm(`Supprimer définitivement le projet « ${projet.nom} » ?`)) essayer(() => supprimerProjet(p.id), 'Le projet n’a pas pu être supprimé.') }}>Supprimer</button>
-      </div>
+      </div>}
     </li>
+  )
+}
+
+function Renommer({ nom, fini }: { nom: string; fini: (nom: string | null) => void }) {
+  const annule = useRef(false)
+  return (
+    <label className="renommer"><span className="invisible">Nom du projet</span>
+      <input autoFocus defaultValue={nom} maxLength={80} onFocus={(e) => e.target.select()} onBlur={(e) => fini(annule.current ? null : e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') annule.current = true; if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }} />
+    </label>
   )
 }
 
