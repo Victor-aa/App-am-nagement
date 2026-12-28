@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
-import { adaptation, instancesReelles, JEU_PAROI } from '../modele/adaptation'
+import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
@@ -120,6 +120,13 @@ export function reconstruire(m: Meuble, o: { params?: Record<string, number>; ma
   })
 }
 
+/** Tourne vers les portes arrière le tiroir d'un meuble qui s'ouvre par un bout. */
+function versPortesArriere(m: Meuble, rotY: number): Meuble {
+  if (!modele(m.modele)?.sortieArriere || rotY % 180 === 0) return m
+  const sortie = rotY === 90 ? 1 : 0
+  return m.params?.sortie === sortie ? m : reconstruire(m, { params: { sortie } })
+}
+
 const majInstance = (id: string, f: (i: Instance) => Instance) =>
   modifierProjet((p) => ({ ...p, instances: p.instances.map((i) => (i.id === id ? f(i) : i)) }))
 
@@ -141,7 +148,7 @@ export function tournerInstance(id: string) {
   const i = projet.instances.find((x) => x.id === id)
   if (!i) return
   const n = { ...i, rotY: (i.rotY + 90) % 360 }
-  changerInstance(id, { rotY: n.rotY, pos: aimanter(n, i.pos, projet, false) })
+  changerInstance(id, { rotY: n.rotY, meuble: versPortesArriere(i.meuble, n.rotY), pos: aimanter(n, i.pos, projet, false) })
 }
 
 /** Distance à une paroi en dessous de laquelle le meuble y est poussé avant d'être recoupé. */
@@ -163,14 +170,17 @@ export function adapterInstance(id: string) {
   if (limite <= 0) pos[0] = 0
   // Un meuble qui occupe presque toute la largeur reste où il est, sauf s'il dépasse.
   else if (espace < 0 || (espace <= PRES && enFace > PRES)) pos[0] = Math.round(cote * limite * 10) / 10
-  const pose = { ...i, pos }
+  let pose = { ...i, pos }
+  // Un coussin ou un appareil ne se recoupe pas : s'il touche déjà la paroi, le meuble reste où il est.
+  const traverse = (x: Instance) => controler([instanceReelle(x, v)], v).some((a) => a.texte.startsWith('traverse la paroi'))
+  if (traverse(pose) && !traverse(i)) pose = i
   const r = adaptation(pose, v)!
   if (!r.changees.length && !r.notes.length) {
-    dire(espace > PRES ? 'Ce meuble est loin des parois : approche-le d’un côté du véhicule, puis recommence.'
+    dire(pose === i ? 'Ce meuble est déjà au plus près : ses coussins ou ses appareils touchent la paroi et ne se recoupent pas.' : espace > PRES ? 'Ce meuble est loin des parois : approche-le d’un côté du véhicule, puis recommence.'
       : 'Rien à recouper : la paroi est droite à cet endroit. Si elle ne l’est pas dans ton véhicule, corrige sa largeur selon la hauteur.')
     return
   }
-  changerInstance(id, { pos, adapte: pose.adapte })
+  changerInstance(id, { pos: pose.pos, adapte: pose.adapte })
 }
 
 /** Rend au meuble ses pièces entières et le replace là où il tient. */
@@ -189,7 +199,7 @@ function avecMateriaux(p: Projet, m: Meuble): Projet {
 }
 
 /** Première place libre pour un nouveau meuble : dos à une paroi, façade vers l'allée, en partant de l'avant. */
-function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, face: number): { pos: V3; rotY: number } {
+function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, face: number, parArriere = false): { pos: V3; rotY: number } {
   const v = projet.vehicule, c = v.chargement
   const [L, H, P] = m.taille
   const essai = (pos: V3, rotY: number) => {
@@ -204,8 +214,8 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, fac
     for (let z = -c.longueur / 2 + P / 2; z <= c.longueur / 2 - P / 2; z += 100) if (essai([0, y, z], face)) return { pos: [0, y, z], rotY: face }
   } else {
     for (const mur of [larg, Math.min(larg, retrait)]) for (const s of [1, -1])
-      for (let z = c.longueur / 2 - L / 2; z >= -c.longueur / 2 + L / 2; z -= 50) {
-        const pos: V3 = [s * (mur - P / 2), y, z]
+      for (let d = 0; d <= c.longueur - L; d += 50) {
+        const pos: V3 = [s * (mur - P / 2), y, (parArriere ? -1 : 1) * (c.longueur / 2 - L / 2 - d)]
         const rotY = s > 0 ? 270 : 90
         if (essai(pos, rotY)) return { pos, rotY }
       }
@@ -227,8 +237,8 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   const plafond = projet.vehicule.chargement.hauteur
   const y = Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
   const face = mod?.versArriere ? 180 : 0
-  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face)
-  modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: copie, ...place }] } })
+  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
+  modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
   return id
 }

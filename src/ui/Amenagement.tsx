@@ -377,7 +377,8 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
         {mod && mod.params.length > 0 && <Section titre="Options">
-          {mod.params.map((q) => <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
+          {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))}
+            surChange={(v) => changerInstance(i.id, { meuble: reconstruire(m, { params: { [q.cle]: Number(v) } }) })} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
             surChange={(v) => changerInstance(i.id, { meuble: reconstruire(m, { params: { [q.cle]: q.unite ? v : Math.round(v) } }) })} />)}
         </Section>}
         {mod && !equipement && <Section titre="Matériaux">

@@ -92,8 +92,11 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
     if (o.genre !== 'tiroir') return [o]
     const ids = new Set(o.etapes.flatMap((e) => e.pieces))
     const siennes = pieces.filter((p) => ids.has(p.id))
-    const avant = Math.max(...siennes.map((p) => p.pos[2] + p.taille[2]))
-    const corps = siennes.filter((p) => !(p.axe === 2 && p.pos[2] + p.taille[2] > avant - 1))
+    // La façade est au bout vers lequel le tiroir sort.
+    const g = o.etapes.find((e) => e.type === 'glisser') ?? { axe: 2 as Axe, valeur: 1 }
+    const bord = (p: Piece) => (g.valeur < 0 ? -p.pos[g.axe] : p.pos[g.axe] + p.taille[g.axe])
+    const avant = Math.max(...siennes.map(bord))
+    const corps = siennes.filter((p) => !(p.genre === 'panneau' && p.axe === g.axe && bord(p) > avant - 1))
     if (!corps.length || corps.some((p) => p.rot.some((r) => Math.abs(r) > 1e-6))) return [o]
     const min = [0, 1, 2].map((a) => Math.min(...corps.map((p) => p.pos[a]))) as V3
     const max = [0, 1, 2].map((a) => Math.max(...corps.map((p) => p.pos[a] + p.taille[a]))) as V3
@@ -102,7 +105,9 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
       return !touche(mi.clone().multiply(new Matrix4().makeTranslation(a[0] + t[0] / 2, a[1] + t[1] / 2, a[2] + t[2] / 2)), t, solides)
     }
     if (libre(min, max)) return [o]
-    const essais = ([[2, 0], [0, 0], [0, 1]] as [Axe, 0 | 1][]).flatMap(([axe, bout]) => {
+    // Un tiroir équipé (réchaud, évier) ne se rétrécit pas : c'est au coffre de s'écarter de la paroi.
+    const equipe = corps.some((p) => p.genre === 'equipement')
+    const essais = equipe ? [] : ([[2, 0], [0, 0], [0, 1]] as [Axe, 0 | 1][]).flatMap(([axe, bout]) => {
       const total = max[axe] - min[axe], pas = axe === 2 ? 50 : 1
       for (let t = Math.ceil(total / pas) * pas - pas; t >= TIROIR_MIN; t -= pas) {
         const a: V3 = [...min], b: V3 = [...max]
@@ -116,7 +121,7 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
     if (!e) {
       const perdues = new Set(corps.map((p) => p.id))
       pieces = pieces.filter((p) => !perdues.has(p.id))
-      notes.push(`« ${o.nom} » n’a plus la place de coulisser : sa façade devient fixe.`)
+      notes.push(`« ${o.nom} » n’a plus la place de coulisser : sa façade devient fixe.${equipe ? ' Augmente le retrait du coffre pour le garder.' : ''}`)
       return []
     }
     const { axe, bout, retrait } = e
