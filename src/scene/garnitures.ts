@@ -6,7 +6,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
 import type { Axe, Etape, Meuble, Ouverture, Piece, V3 } from '../modele/types'
-import { dessinerPrise } from './prises'
+import { dessinerAppareil } from './appareils'
 import { metal, tissu, TRAME_TISSU, unie } from './matieres'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -24,7 +24,7 @@ export const bloc = (t: V3, m: THREE.Material, pos?: V3, r = 0) => objet(r ? new
 export const rond = (r: number, h: number, m: THREE.Material, pos?: V3, rot?: V3, r2 = r) => objet(new THREE.CylinderGeometry(r2, r, h, 28), m, pos, rot)
 export const groupe = (...o: THREE.Object3D[]) => new THREE.Group().add(...o)
 /** Profil tourné autour de la verticale. */
-export const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 32), m)
+export const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 48), m)
 
 /* Coussins */
 
@@ -98,83 +98,10 @@ function coussin(p: Piece): THREE.Mesh {
   return corps
 }
 
-/* Appareils à acheter, dessinés dans leur encombrement */
-
-const APPAREILS: [RegExp, (t: V3, couleur: string) => THREE.Mesh][] = [
-  [/réfrigérateur|frigo/i, ([L, H, P], c) => {
-    const pf = Math.min(45, P * 0.12), corps = bloc([L, H, P - pf - 3], unie(c, 0.55), [0, 0, 0], 6)
-    const zf = P / 2 - pf / 2, dz = (pf + 3) / 2
-    corps.geometry.translate(0, 0, -dz)
-    const porte = bloc([L - 2, H * 0.86, pf], unie('#3c464a', 0.38), [0, H * 0.07 - 1, zf], 7)
-    corps.add(porte, bloc([L - 6, H * 0.14 - 5, pf * 0.6], unie('#22282b', 0.6), [0, -H * 0.43, zf - pf * 0.15], 3))
-    corps.add(bloc([14, Math.min(190, H * 0.4), 5], metal('alu'), [L / 2 - 28, H * 0.12, P / 2 - 1], 2.4))
-    for (let i = 0; i < 6; i++) corps.add(bloc([L * 0.6, 2.4, 1.5], unie('#0f1314', 0.7), [0, -H * 0.43 + (i - 2.5) * 6, zf + pf * 0.16]))
-    return corps
-  }],
-  [/réservoir|jerrican/i, ([L, H, P], c) => {
-    const r = Math.min(26, L / 6, H / 6, P / 6), hb = Math.min(16, H * 0.06)
-    const verre = new THREE.MeshStandardMaterial({ color: '#dfeaec', roughness: 0.35, transparent: true, opacity: 0.5 })
-    const corps = bloc([L, H - hb, P], verre, [0, 0, 0], r)
-    corps.geometry.translate(0, -hb / 2, 0)
-    corps.castShadow = false
-    corps.add(bloc([L - 12, H * 0.6, P - 12], unie(c, 0.25), [0, -H * 0.2 + 4, 0], r))
-    corps.add(rond(Math.min(38, P / 5), hb, unie('#2d6f9b', 0.45), [L * 0.28, H / 2 - hb / 2, 0]), rond(12, hb * 0.8, unie('#c9ced0', 0.5), [-L * 0.32, H / 2 - hb * 0.6, 0]))
-    return corps
-  }],
-  [/batterie/i, ([L, H, P], c) => {
-    const hb = Math.min(18, H * 0.1), ht = H - hb
-    const corps = bloc([L, ht * 0.84, P], unie(c, 0.55), [0, 0, 0], 5)
-    corps.geometry.translate(0, -hb / 2 - ht * 0.08, 0)
-    corps.add(bloc([L, ht * 0.15, P], unie('#1f2527', 0.5), [0, H / 2 - hb - ht * 0.075, 0], 5))
-    corps.add(bloc([L * 0.62, ht * 0.4, 0.8], unie('#dfe4e2', 0.5), [0, -H * 0.08, P / 2]), bloc([L * 0.62, ht * 0.1, 1.2], unie('#2e7d5b', 0.5), [0, H * 0.05, P / 2]))
-    for (const [x, k] of [[-1, '#b5312b'], [1, '#16191a']] as const) corps.add(rond(9, hb, metal('zingue'), [x * L * 0.38, H / 2 - hb / 2, P * 0.22]), rond(15, hb * 0.35, unie(k, 0.5), [x * L * 0.38, H / 2 - hb * 0.82, P * 0.22]))
-    return corps
-  }],
-  [/glacière/i, ([L, H, P], c) => {
-    const hc = H * 0.2, corps = bloc([L - 8, H - hc - 3, P - 8], unie(c, 0.6), [0, 0, 0], 16)
-    corps.geometry.translate(0, -hc / 2 - 1.5, 0)
-    corps.add(bloc([L, hc, P], unie('#3a4447', 0.5), [0, H / 2 - hc / 2, 0], 14))
-    corps.add(bloc([70, 26, 7], unie('#20272a', 0.5), [0, H / 2 - hc, P / 2 - 3.5], 3))
-    for (const s of [-1, 1]) corps.add(bloc([8, 18, P * 0.4], unie('#20272a', 0.5), [s * (L / 2 - 4), H * 0.12, 0], 3.5))
-    corps.add(bloc([90, 34, 2], unie('#11181a', 0.25), [-L * 0.24, H * 0.1, P / 2 - 4]))
-    return corps
-  }],
-  [/réchaud|plaque/i, ([L, H, P]) => {
-    const hs = Math.min(26, H * 0.3), corps = bloc([L, H - hs, P], metal('inox'), [0, 0, 0], 6)
-    corps.geometry.translate(0, -hs / 2, 0)
-    const n = L > P * 1.5 ? 2 : 1, y = H / 2 - hs, rb = Math.min(P * 0.3, L / n / 2.8)
-    for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n - 0.5) * L, z = -P * 0.06
-      corps.add(rond(rb * 0.5, 9, metal('noir'), [x, y + 4.5, z]), rond(rb * 0.36, 5, metal('laiton'), [x, y + 11, z]))
-      for (let k = 0; k < 4; k++) {
-        const t = (k * Math.PI) / 2 + Math.PI / 4
-        corps.add(objet(new THREE.BoxGeometry(rb * 0.72, 4, 5), metal('noir'), [x + Math.cos(t) * rb * 0.62, H / 2 - 2, z + Math.sin(t) * rb * 0.62], [0, -t, 0]))
-        corps.add(bloc([5, hs, 5], metal('noir'), [x + Math.cos(t) * rb * 0.96, y + hs / 2, z + Math.sin(t) * rb * 0.96]))
-      }
-      corps.add(rond(Math.min(13, (H - hs) * 0.28), 14, metal('noir'), [x, -hs / 2, P / 2 - 6], [Math.PI / 2, 0, 0]))
-    }
-    return corps
-  }],
-  [/chauffage/i, ([L, H, P], c) => {
-    const r = Math.min(H, P) * 0.36, corps = bloc([L * 0.8, H, P], unie(c, 0.55), [0, 0, 0], 14)
-    for (const s of [-1, 1]) {
-      const x = s * L * 0.45, rot: V3 = [0, 0, Math.PI / 2]
-      corps.add(rond(r, L * 0.1, metal('noir'), [x, 0, 0], rot))
-      for (let k = 0; k < 3; k++) corps.add(bloc([2, 4, r * 1.8], unie('#6a7578', 0.6), [s * (L / 2 - 1), (k - 1) * r * 0.5, 0]))
-    }
-    for (let k = 0; k < 5; k++) corps.add(bloc([L * 0.5, 1.5, 3], unie('#272d2f', 0.6), [0, H / 2 - 0.5, (k - 2) * P * 0.13]))
-    return corps
-  }],
-]
-
 /** Dessin d'un équipement, centré sur sa pièce. */
 export function meshEquipement(p: Piece): THREE.Mesh {
   if (estCoussin(p)) return coussin(p)
-  const prise = dessinerPrise(p)
-  if (prise) return prise
-  const a = APPAREILS.find(([r]) => r.test(p.nom))
-  if (a && Math.min(...p.taille) >= 60) return a[1](p.taille, p.couleur ?? '#6b7c80')
-  return bloc(p.taille, unie(p.couleur ?? '#6b7c80', 0.55), [0, 0, 0], Math.min(6, Math.min(...p.taille) * 0.1))
+  return dessinerAppareil(p) ?? bloc(p.taille, unie(p.couleur ?? '#6b7c80', 0.55), [0, 0, 0], Math.min(6, Math.min(...p.taille) * 0.1))
 }
 
 /* Quincaillerie */

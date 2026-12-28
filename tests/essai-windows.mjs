@@ -25,6 +25,8 @@ async function ouvrir() {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profil}`, ...process.argv.slice(3)],
   })
   const page = await app.firstWindow()
+  // Sans carte graphique, une seule capture peut dépasser 30 secondes.
+  page.setDefaultTimeout(90000)
   page.on('pageerror', (e) => erreurs.push(e.message))
   await page.waitForSelector('.accueil', { timeout: 60000 })
   return { app, page }

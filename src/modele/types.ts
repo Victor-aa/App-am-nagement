@@ -63,6 +63,8 @@ export interface Piece {
   couleur?: string
   /** kg, pour un équipement. */
   poids?: number
+  /** Dessin réaliste de l'équipement ; à défaut, il est déduit de son nom. */
+  dessin?: string
   /** Détail d'un équipement, acheté avec lui : il n'est pas compté à part. */
   compris?: boolean
 }

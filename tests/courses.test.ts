@@ -3,7 +3,7 @@ import { listeCourses } from '../src/modele/courses'
 import { listeDebit } from '../src/modele/debit'
 import { calibreFusible, EQUIPEMENTS, sectionCable } from '../src/modele/equipements'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
-import { construireMeuble, MODELES, type ModeleMeuble } from '../src/modele/meublesPrets'
+import { construireMeuble, modele, MODELES, suivreModele, varianteDe, type ModeleMeuble } from '../src/modele/meublesPrets'
 import { article, prixIndicatifMateriau } from '../src/modele/prix'
 import type { Meuble } from '../src/modele/types'
 import { calculerPlans } from '../src/optim/plan'
@@ -26,6 +26,35 @@ describe('équipements', () => {
   it.each(EQUIPEMENTS.map((m) => [m.nom, m] as const))('%s : dessin correct à toutes les tailles, un seul appareil acheté', (_n, m) => {
     for (const taille of [m.taille, m.min!, m.max!]) expect(defauts(construire(m, taille))).toEqual([])
     expect(construire(m).pieces.filter((p) => !p.compris).length).toBeGreaterThan(0)
+  })
+  it.each(EQUIPEMENTS.filter((m) => m.modeles).map((m) => [m.nom, m] as const))('%s : chaque modèle vendu a un prix, et celui de départ en est un', (_n, m) => {
+    expect(varianteDe(m, construire(m))).toBeDefined()
+    for (const v of m.modeles!) {
+      const meuble = construireMeuble(m, MATERIAUX_DE_BASE, v)
+      expect(meuble.taille, v.nom).toEqual(v.taille)
+      expect(varianteDe(m, meuble), v.nom).toBe(v)
+      expect(meuble.pieces[0].poids, v.nom).toBeGreaterThan(0)
+      expect(article(meuble.pieces[0].nom, true).prix, meuble.pieces[0].nom).toBeGreaterThan(0)
+    }
+  })
+  it('une batterie de plus grande capacité est plus grosse et plus lourde', () => {
+    const l = modele('eqbatterie')!.modeles!, volume = (v: (typeof l)[number]) => v.taille[0] * v.taille[1] * v.taille[2]
+    for (let k = 1; k < l.length; k++) { expect(volume(l[k])).toBeGreaterThan(volume(l[k - 1])); expect(l[k].params.poids).toBeGreaterThan(l[k - 1].params.poids) }
+  })
+  it('l’appareil suit l’option qui change, sauf s’il est aux cotes de l’utilisateur', () => {
+    const m = modele('eqbatterie')!, b = construireMeuble(m, MATERIAUX_DE_BASE, {})
+    expect(suivreModele(m, b, { capacite: 180 })).toMatchObject({ taille: [341, 235, 160], params: { capacite: 180, poids: 18.4 } })
+    expect(suivreModele(m, b, { cable: 3 })).toMatchObject({ taille: b.taille, params: { cable: 3, poids: 10.3 } })
+    expect(suivreModele(m, { ...b, taille: [400, 200, 200] }, { capacite: 200 })).toMatchObject({ taille: [400, 200, 200], params: { capacite: 200, poids: 10.3 } })
+    const j = modele('eqjerrican')!
+    expect(suivreModele(j, construireMeuble(j, MATERIAUX_DE_BASE), { forme: 2 })).toMatchObject({ taille: [380, 380, 180], params: { litres: 20 } })
+    expect(construireMeuble(m, MATERIAUX_DE_BASE, { params: { capacite: 120 } }).taille).toEqual([352, 189, 174])
+  })
+  it('un équipement posé avant l’arrivée des modèles garde sa taille et son contenu', () => {
+    const eau = construireMeuble(modele('eqeau')!, MATERIAUX_DE_BASE, { taille: [800, 300, 300], params: { poids: 4 } })
+    expect([eau.taille, eau.pieces[0].nom]).toEqual([[800, 300, 300], 'Réservoir d’eau 72 L'])
+    const g = construireMeuble(modele('eqglaciere')!, MATERIAUX_DE_BASE, { taille: [580, 450, 360], params: { cable: 3, poids: 12 } })
+    expect([g.pieces[0].nom, g.quincaillerie.length]).toEqual(['Glacière à compression 36 L', 2])
   })
   it('protège chaque câble par un fusible adapté', () => {
     for (let a = 1; a <= 100; a++) for (const m of [0.5, 3, 8]) {

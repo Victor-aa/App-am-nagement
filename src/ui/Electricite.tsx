@@ -3,7 +3,7 @@ import { Plus, Trash2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { changerElectricite, dire, poserMeuble, useEtat } from '../etat/etat'
 import { bilanElectrique, cleReglage, MOIS, moisCouverts, REGIONS, reglagesElectricite, type AlerteElectrique, type BilanElectrique, type LigneConso, type Region } from '../modele/electricite'
-import { construireMeuble, modele } from '../modele/meublesPrets'
+import { construireMeuble, modele, varianteQuiSuffit } from '../modele/meublesPrets'
 import type { Projet } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
@@ -60,15 +60,19 @@ function FenetreElectricite({ projet, b, fermer }: { projet: Projet; b: BilanEle
   const poser = (id: string, params: Record<string, number>) => poserMeuble(construireMeuble(modele(id)!, projet.materiaux, { params }))
   const manque = Math.max(0, b.conseilPanneaux - b.panneaux), aPoser = Math.max(100, manque)
   const regulateur = projet.instances.some((i) => i.meuble.pieces.some((p) => /^régulateur solaire/i.test(p.nom)))
+  /** Valeur du plus petit modèle vendu qui suffit. */
+  const vendu = (id: string, cle: string, n: number) => varianteQuiSuffit(modele(id)!, { [cle]: n })!.params[cle]
+  const capacite = vendu('eqbatterie', 'capacite', b.conseilBatterie)
   const ajouterPanneau = () => {
     fermer()
-    if (!regulateur) poser('eqmppt', { puissance: aPoser + b.panneaux })
-    poser('eqsolaire', { puissance: aPoser })
+    const puissance = vendu('eqsolaire', 'puissance', aPoser)
+    if (!regulateur) poser('eqmppt', { puissance: vendu('eqmppt', 'puissance', puissance + b.panneaux) })
+    poser('eqsolaire', { puissance })
     dire(`Panneau solaire${regulateur ? '' : ' et régulateur'} dans le van et dans la liste de courses. Vérifie leur place.`)
   }
   const ajouterBatterie = () => {
     fermer()
-    poser('eqbatterie', { capacite: Math.max(50, b.conseilBatterie) })
+    poser('eqbatterie', { capacite })
     dire('Batterie dans le van et dans la liste de courses. Vérifie sa place.')
   }
   const tropGrand = b.surface > b.surfaceToit
@@ -120,8 +124,8 @@ function FenetreElectricite({ projet, b, fermer }: { projet: Projet; b: BilanEle
             <h4>Batterie à prévoir</h4>
             <Cote nom="Jours à tenir sans recharge" valeur={r.jours} unite="" min={0.5} max={14} pas={0.5} surChange={(j) => changerElectricite({ jours: j })} />
             <div className="conseil">
-              <p>{b.batterie.ah >= b.conseilBatterie ? <>Tes <b>{b.batterie.ah} Ah</b> suffisent : il en faut {b.conseilBatterie} Ah.</> : <><b>{nombre(b.conseilBatterie)} Ah</b> en 12 V{b.batterie.ah ? `, pour ${b.batterie.ah} Ah aujourd’hui. Change la capacité dans les options de ta batterie, ou ajoutes-en une.` : '.'}</>}</p>
-              {!b.batterie.ah && b.conseilBatterie <= 300 && <button onClick={ajouterBatterie}><Plus />Ajouter une batterie de {Math.max(50, b.conseilBatterie)} Ah</button>}
+              <p>{b.batterie.ah >= b.conseilBatterie ? <>Tes <b>{b.batterie.ah} Ah</b> suffisent : il en faut {b.conseilBatterie} Ah.</> : <><b>{nombre(b.conseilBatterie)} Ah</b> en 12 V{b.batterie.ah ? `, pour ${b.batterie.ah} Ah aujourd’hui. Choisis un modèle plus grand dans les options de ta batterie, ou ajoutes-en une.` : '.'}</>}</p>
+              {!b.batterie.ah && b.conseilBatterie <= 300 && <button onClick={ajouterBatterie}><Plus />Ajouter une batterie de {capacite} Ah</button>}
             </div>
           </>}
           {(b.rechargeRoute !== null || b.rechargeBorne !== null) && <p className="aide">Pour remplir la batterie : {[b.rechargeRoute !== null && `environ ${duree(b.rechargeRoute)} de route`, b.rechargeBorne !== null && `environ ${duree(b.rechargeBorne)} sur une borne`].filter(Boolean).join(', ou ')}, sans rien utiliser pendant ce temps.</p>}

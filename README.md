@@ -13,7 +13,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Images** : huit points de vue tout prêts ou celui de son choix, quatre ambiances et quatre formats, à enregistrer en JPEG ou à copier. Le rendu est affiné en plusieurs passages, sans soleil ni ombre portée ; le projet n'est pas modifié.
-- **Équipements** : électricité, cuisine, eau, chauffage. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
+- **Équipements** : électricité, cuisine, eau, chauffage, avec plusieurs modèles à leurs vraies cotes (batteries de 20 à 300 Ah, cartouches et bouteilles de gaz, jerricans, réservoirs…). Le poids, le prix et l'autonomie suivent le modèle choisi. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
 - **Poids et équilibre** : charge comparée au maximum de la carte grise, partage entre l'avant et l'arrière, la gauche et la droite, avec l'eau, les passagers et les bagages. Alerte en cas de dépassement ou de déséquilibre.
 - **Autonomie électrique** : consommation par jour des appareils placés, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
@@ -52,7 +52,7 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `electron` | Fenêtre Windows, accès au disque, serveur MCP pour Claude (`relais.cjs`, `outils.cjs`) |
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
 
-Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
+Les modèles d'équipements (cotes, poids, contenance) sont dans `src/modele/equipements.ts`, leurs dessins dans `src/scene/appareils.ts`. Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
 
 Les masses publiées des véhicules et leurs sources sont dans `src/modele/masses.ts` ; un véhicule absent demande les chiffres de la carte grise.
 

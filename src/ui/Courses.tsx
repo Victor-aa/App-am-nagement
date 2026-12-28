@@ -66,7 +66,7 @@ export function Precautions({ achats }: { achats: Achat[] }) {
   return <div className="alerte-bloc">
     <b>À faire vérifier avant d’acheter et de brancher</b>
     <ul>
-      {elec && <li>Les câbles et fusibles sont estimés à partir de la puissance courante de chaque appareil et de la longueur indiquée dans ses options, en cuivre, avec 2,5 % de perte au plus. Le départ de la batterie est compté pour 100 A, tous appareils réunis. Remplace-les par ceux des notices de tes appareils, et fais contrôler le schéma par une personne compétente. Les cosses, gaines et raccords ne sont pas comptés.</li>}
+      {elec && <li>Les câbles et fusibles sont estimés à partir de la puissance courante de chaque appareil et de la longueur indiquée dans ses options, en cuivre, avec 2,5 % de perte au plus. Le départ de la batterie est compté pour 100 A au plus, tous appareils réunis. Remplace-les par ceux des notices de tes appareils, et fais contrôler le schéma par une personne compétente. Les cosses, gaines et raccords ne sont pas comptés.</li>}
       {secteur && <li>Le 230 V peut tuer : confie cette partie à un électricien.</li>}
       {gaz && <li>Le gaz demande une aération basse, un logement ventilé pour la bouteille et un contrôle d’étanchéité par un professionnel.</li>}
     </ul>
