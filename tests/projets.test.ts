@@ -20,6 +20,9 @@ beforeEach(() => {
   disque.clear()
   vi.stubGlobal('fetch', async () => ({ json: async () => ({ vehicules: [] }) }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  // Les projets sont triés par date : deux actions du test ne doivent pas tomber dans la même milliseconde.
+  let heure = 1e12
+  vi.spyOn(Date, 'now').mockImplementation(() => heure++)
   useEtat.setState({ projetId: null, projets: [], modifie: false })
 })
 
