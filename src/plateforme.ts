@@ -26,8 +26,8 @@ export interface EtatMaj {
 export interface PontMaj {
   etat(): Promise<EtatMaj>
   chercher(): Promise<EtatMaj>
-  /** Ferme l'application, l'installe et la rouvre. */
-  installer(): Promise<void>
+  /** Ferme l'application, l'installe et la rouvre. Faux si aucune version n'est prête. */
+  installer(): Promise<boolean>
   /** Renvoie la fonction qui arrête l'écoute. */
   ecouter(f: (e: EtatMaj) => void): () => void
 }
