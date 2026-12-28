@@ -1,0 +1,279 @@
+// Exécute dans l'application les demandes de Claude. La description des outils est dans electron/outils.cjs.
+import { changerInstance, changerMateriaux, detacher, dire, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
+import { controler } from '../modele/controles'
+import { poidsMeuble } from '../modele/debit'
+import { recadrer } from '../modele/etirer'
+import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
+import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } from '../modele/types'
+import { nouvelId } from '../modele/types'
+import { ecrireJson, type ReponseClaude } from '../plateforme'
+import { photo, type VueImage } from '../scene/pieces3d'
+import { anomalies, estV3, lirePieces } from './pieces'
+
+type Args = Record<string, unknown>
+const get = useEtat.getState
+const AXES = ['x', 'y', 'z']
+
+const chaine = (a: Args, cle: string) => {
+  const v = a[cle]
+  if (typeof v !== 'string' || !v.trim()) throw new Error(`« ${cle} » manque.`)
+  return v.trim().slice(0, 80)
+}
+const triplet = (a: Args, cle: string): V3 | undefined => {
+  if (a[cle] === undefined) return undefined
+  if (!estV3(a[cle])) throw new Error(`« ${cle} » doit contenir trois nombres en mm.`)
+  return a[cle]
+}
+const json = (v: unknown) => JSON.stringify(v, null, 1)
+
+function lireQuincaillerie(v: unknown): Quincaillerie[] {
+  if (!Array.isArray(v)) throw new Error('« quincaillerie » doit être une liste.')
+  return v.map((q: Quincaillerie) => {
+    if (typeof q?.nom !== 'string' || !Number.isFinite(q.quantite) || q.quantite <= 0) throw new Error('Chaque article de quincaillerie demande un nom et une quantité positive.')
+    return { nom: q.nom.slice(0, 80), quantite: Math.ceil(q.quantite) }
+  })
+}
+function lireChoix(v: unknown): Partial<ChoixMateriaux> {
+  const panneaux = get().projet.materiaux.filter((m) => m.genre === 'panneau').map((m) => m.id)
+  const res: Partial<ChoixMateriaux> = {}
+  for (const role of ['structure', 'facade', 'fond'] as const) {
+    const id = (v as Partial<ChoixMateriaux> | undefined)?.[role]
+    if (id === undefined) continue
+    if (!panneaux.includes(id)) throw new Error(`Panneau « ${id} » inconnu ; choix : ${panneaux.join(', ')}`)
+    res[role] = id
+  }
+  return res
+}
+function lireOptions(v: unknown, mod: ModeleMeuble): Record<string, number> {
+  const o = (v ?? {}) as Record<string, number>
+  for (const [k, x] of Object.entries(o))
+    if (!mod.params.some((p) => p.cle === k) || !Number.isFinite(x)) throw new Error(`Option « ${k} » refusée ; choix : ${mod.params.map((p) => p.cle).join(', ') || 'aucune'}`)
+  return o
+}
+
+type Trouve = { ou: 'vehicule'; instance: Instance; meuble: Meuble } | { ou: 'bibliotheque'; meuble: Meuble }
+function trouver(id: string): Trouve {
+  const instance = get().projet.instances.find((i) => i.id === id)
+  if (instance) return { ou: 'vehicule', instance, meuble: instance.meuble }
+  const meuble = get().meublesPerso.find((m) => m.id === id)
+  if (meuble) return { ou: 'bibliotheque', meuble }
+  throw new Error(`Aucun meuble « ${id} » : appelle voir_amenagement pour les identifiants à jour.`)
+}
+
+const materiauxDe = (m: Meuble) => {
+  const { materiaux } = get().projet
+  return [...materiaux, ...(m.materiauxInclus ?? []).filter((x) => !materiaux.some((y) => y.id === x.id))]
+}
+const image = (m: Meuble, vue: VueImage = 'avant') => photo([{ id: '?', meuble: m, pos: [0, 0, 0], rotY: 0 }], materiauxDe(m), vue)
+const lireVue = (v: unknown): VueImage => (v === 'arriere' || v === 'dessus' ? v : 'avant')
+
+function alertes() {
+  const { instances, vehicule } = get().projet
+  return controler(instances, vehicule).map((a) => ({ id: a.instance, probleme: `« ${instances.find((i) => i.id === a.instance)!.meuble.nom} » ${a.texte}` }))
+}
+
+async function ecrireBibliotheque(liste: Meuble[]) {
+  await ecrireJson('meubles.json', liste)
+  useEtat.setState({ meublesPerso: liste })
+}
+const pourBibliotheque = (m: Meuble): Meuble => {
+  const utilises = new Set(m.pieces.map((p) => p.materiau))
+  return { ...m, categorie: 'Mes meubles', materiauxInclus: materiauxDe(m).filter((x) => utilises.has(x.id)) }
+}
+
+/** Pose un meuble en une seule étape d'annulation. */
+function poser(m: Meuble, a: Args) {
+  const c = placement(a)
+  const id = poserMeuble(m)
+  if (Object.keys(c).length) {
+    changerInstance(id, c)
+    useEtat.setState((e) => ({ passe: e.passe.slice(0, -1) }))
+  }
+  return id
+}
+function placement(a: Args): Partial<Instance> {
+  const pos = triplet(a, 'position')
+  if (pos && pos[1] < 0) throw new Error('« position » : la hauteur y ne peut pas être sous le plancher.')
+  const r = a.rotation
+  if (r !== undefined && !Number.isFinite(r)) throw new Error('« rotation » doit être un nombre de degrés.')
+  return { ...(pos && { pos }), ...(r !== undefined && { rotY: (((r as number) % 360) + 360) % 360 }) }
+}
+
+/** Un meuble en cours de modification dans l'atelier écraserait le travail de Claude, ou l'inverse. */
+function libererAtelier(t: Trouve) {
+  const { atelier, onglet } = get()
+  if (!atelier || (t.ou === 'vehicule' ? atelier.instance !== t.instance.id : atelier.instance !== null || atelier.meuble.id !== t.meuble.id)) return
+  if (atelier.passe.length) throw new Error('L’utilisateur est en train de modifier ce meuble dans l’atelier. Demande-lui de valider ou d’enregistrer d’abord.')
+  useEtat.setState({ atelier: null, onglet: onglet === 'atelier' ? 'amenagement' : onglet })
+}
+
+async function ranger(m: Meuble, a: Args, controles: string[]): Promise<ReponseClaude> {
+  const destination = a.destination ?? (a.position !== undefined || a.rotation !== undefined ? 'vehicule' : 'bibliotheque')
+  if (!['bibliotheque', 'vehicule', 'les_deux'].includes(destination as string)) throw new Error('« destination » doit être bibliotheque, vehicule ou les_deux.')
+  placement(a)
+  const r: Record<string, unknown> = { nom: m.nom, taille: m.taille, poids_kg: Math.round(poidsMeuble(m, materiauxDe(m)) * 10) / 10 }
+  if (destination !== 'vehicule') {
+    await ecrireBibliotheque([...get().meublesPerso, pourBibliotheque(m)])
+    r.id_bibliotheque = m.id
+  }
+  if (destination !== 'bibliotheque') {
+    const id = poser(m, a)
+    const i = get().projet.instances.find((x) => x.id === id)!
+    Object.assign(r, { id_vehicule: id, position: i.pos, rotation: i.rotY, problemes_de_placement: alertes() })
+  }
+  dire(`Claude a créé « ${m.nom} »${destination === 'bibliotheque' ? ' dans ta bibliothèque' : destination === 'vehicule' ? ' dans ton véhicule' : ' dans ton véhicule et ta bibliothèque'}.`)
+  return { texte: json({ ...r, anomalies: controles }), image: image(m) }
+}
+
+const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaude>> = {
+  voir_amenagement() {
+    const { projet, meublesPerso } = get()
+    const v = projet.vehicule, c = v.chargement
+    return { texte: json({
+      projet: projet.nom,
+      vehicule: {
+        nom: `${v.marque} ${v.modele} ${v.variante}`, longueur_utile: c.longueur, largeur_utile: c.largeur, hauteur_utile: c.hauteur,
+        limites: { x: [-c.largeur / 2, c.largeur / 2], y: [0, c.hauteur], z: [-c.longueur / 2, c.longueur / 2] },
+        largeur_selon_hauteur: c.profil, passages_de_roue: v.passagesRoue && { ...v.passagesRoue, note: 'un de chaque côté, contre la paroi, centré sur z' },
+        cotes_estimees: v.cotes_estimees,
+      },
+      meubles_poses: projet.instances.map((i) => ({ id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, position: i.pos, rotation: i.rotY, modele: i.meuble.modele })),
+      problemes_de_placement: alertes(),
+      bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),
+      materiaux: projet.materiaux.map((m) => ({ id: m.id, nom: m.nom, genre: m.genre, epaisseur: m.epaisseur, ...(m.genre === 'barre' && { largeur: m.largeur }), format: m.genre === 'barre' ? [m.longueur] : [m.longueur, m.largeur] })),
+    }) }
+  },
+
+  lister_modeles: () => ({ texte: json(MODELES.map((m) => ({
+    id: m.id, nom: m.nom, description: m.description, taille: m.taille, min: m.min, max: m.max,
+    options: m.params.map((p) => ({ cle: p.cle, nom: p.nom, min: p.min, max: p.max, defaut: p.defaut, unite: p.unite })),
+  }))) }),
+
+  lire_meuble(a) {
+    const id = chaine(a, 'id')
+    const mod = modele(id)
+    const m = mod ? construireMeuble(mod, get().projet.materiaux) : trouver(id).meuble
+    return {
+      texte: json({
+        nom: m.nom, taille: m.taille, modele: m.modele, options: m.params, materiaux: m.materiaux, quincaillerie: m.quincaillerie,
+        pieces: m.pieces.map((p) => ({
+          nom: p.nom, genre: p.genre, ...(p.materiau && { materiau: p.materiau }), taille: p.taille, pos: p.pos,
+          ...(p.genre !== 'equipement' && { axe: AXES[p.axe] }), ...(p.rot.some(Boolean) && { rot: p.rot }), ...(p.fil !== 'libre' && { fil: p.fil }),
+          ...(p.decoupes.length && { decoupes: p.decoupes.map(({ id: _, ...d }) => d) }), ...(p.couleur && { couleur: p.couleur }), ...(p.poids && { poids: p.poids }),
+        })),
+      }),
+      image: image(m),
+    }
+  },
+
+  voir_image(a) {
+    if (a.id !== undefined) { const m = trouver(chaine(a, 'id')).meuble; return { texte: m.nom, image: image(m, lireVue(a.vue)) } }
+    const { instances, materiaux, vehicule: { chargement: c } } = get().projet
+    return { texte: 'Aménagement complet. Le cadre bleu est le volume de chargement ; la carrosserie n’est pas dessinée.', image: photo(instances, materiaux, lireVue(a.vue), [c.largeur, c.hauteur, c.longueur]) }
+  },
+
+  creer_meuble(a) {
+    const nom = chaine(a, 'nom')
+    const pieces = lirePieces(a.pieces, get().projet.materiaux)
+    const quincaillerie = a.quincaillerie === undefined ? [] : lireQuincaillerie(a.quincaillerie)
+    const { meuble } = recadrer({ id: nouvelId('m'), nom, categorie: 'Mes meubles', taille: [0, 0, 0], pieces, quincaillerie })
+    return ranger(meuble, a, anomalies(meuble.pieces))
+  },
+
+  creer_depuis_modele(a) {
+    const mod = modele(chaine(a, 'modele'))
+    if (!mod) throw new Error(`Modèle inconnu ; choix : ${MODELES.map((m) => m.id).join(', ')}`)
+    const taille = triplet(a, 'taille')
+    const base = construireMeuble(mod, get().projet.materiaux)
+    const m = construireMeuble(mod, get().projet.materiaux, {
+      nom: a.nom === undefined ? undefined : chaine(a, 'nom'), taille, params: lireOptions(a.options, mod), materiaux: { ...base.materiaux!, ...lireChoix(a.materiaux) },
+    })
+    return ranger(m, a, limites(taille, m))
+  },
+
+  async modifier_meuble(a) {
+    const t = trouver(chaine(a, 'id'))
+    libererAtelier(t)
+    let m = t.meuble
+    const mod = modele(m.modele)
+    const taille = triplet(a, 'taille')
+    if ((a.options !== undefined || a.materiaux !== undefined) && (!mod || a.pieces !== undefined))
+      throw new Error('« options » et « materiaux » ne servent qu’à un meuble qui suit un modèle prêt. Ici, donne « pieces ».')
+    if (a.pieces !== undefined) m = recadrer(detacher({ ...m, pieces: lirePieces(a.pieces, materiauxDe(m)) })).meuble
+    if (mod && (a.options !== undefined || a.materiaux !== undefined)) m = reconstruire(m, { params: lireOptions(a.options, mod), materiaux: { ...m.materiaux!, ...lireChoix(a.materiaux) } })
+    if (taille) {
+      if (taille.some((x) => x < 5)) throw new Error('« taille » est trop petite.')
+      m = tailler(m, taille)
+    }
+    if (a.quincaillerie !== undefined) m = { ...m, quincaillerie: lireQuincaillerie(a.quincaillerie) }
+    if (a.nom !== undefined) m = { ...m, nom: chaine(a, 'nom') }
+    if (m === t.meuble) throw new Error('Rien à modifier : donne au moins un changement.')
+    if (t.ou === 'vehicule') changerInstance(t.instance.id, { meuble: m })
+    else await ecrireBibliotheque(get().meublesPerso.map((x) => (x.id === m.id ? pourBibliotheque(m) : x)))
+    dire(`Claude a modifié « ${m.nom} »${t.ou === 'vehicule' ? ' dans ton véhicule' : ' dans ta bibliothèque'}.`)
+    return {
+      texte: json({
+        nom: m.nom, taille: m.taille, modifie_dans: t.ou, ...(t.ou === 'vehicule' && { problemes_de_placement: alertes() }),
+        anomalies: [...limites(taille, m), ...(m.modele ? [] : anomalies(m.pieces))],
+      }),
+      image: image(m),
+    }
+  },
+
+  placer_meuble(a) {
+    const t = trouver(chaine(a, 'id'))
+    let id: string
+    if (t.ou === 'vehicule') {
+      const c = placement(a)
+      if (!Object.keys(c).length) throw new Error('Donne une position ou une rotation pour déplacer un meuble déjà posé.')
+      libererAtelier(t)
+      id = t.instance.id
+      changerInstance(id, c)
+    } else id = poser(t.meuble, a)
+    const i = get().projet.instances.find((x) => x.id === id)!
+    dire(`Claude a placé « ${i.meuble.nom} ».`)
+    return { texte: json({ id_vehicule: id, position: i.pos, rotation: i.rotY, problemes_de_placement: alertes() }) }
+  },
+
+  retirer_du_vehicule(a) {
+    const t = trouver(chaine(a, 'id'))
+    if (t.ou !== 'vehicule') throw new Error('Ce meuble est dans la bibliothèque : seul l’utilisateur peut l’en retirer, depuis l’application.')
+    libererAtelier(t)
+    supprimerInstance(t.instance.id)
+    dire(`Claude a retiré « ${t.meuble.nom} » du véhicule. Ctrl+Z pour le remettre.`)
+    return { texte: 'Retiré du véhicule.' }
+  },
+
+  ajouter_materiau(a) {
+    const { materiaux } = get().projet
+    const nom = chaine(a, 'nom')
+    const cote = (cle: string) => { const v = a[cle]; if (!Number.isFinite(v) || (v as number) <= 0 || (v as number) > 20000) throw new Error(`« ${cle} » doit être un nombre positif.`); return v as number }
+    if (a.genre !== 'panneau' && a.genre !== 'barre') throw new Error('« genre » doit être panneau ou barre.')
+    if (a.couleur !== undefined && !/^#[0-9a-f]{6}$/i.test(String(a.couleur))) throw new Error('« couleur » doit être au format #rrggbb.')
+    if (materiaux.some((m) => m.nom.toLocaleLowerCase('fr') === nom.toLocaleLowerCase('fr'))) throw new Error('Un matériau porte déjà ce nom.')
+    const m: Materiau = {
+      id: nouvelId('mat'), nom, genre: a.genre, epaisseur: cote('epaisseur'), largeur: cote('largeur'), longueur: cote('longueur'), densite: cote('densite'),
+      prix: null, couleur: String(a.couleur ?? '#dcc08d'), fil: a.genre === 'panneau' && a.fil === true,
+    }
+    if (m.genre === 'barre' && m.epaisseur > m.largeur) [m.epaisseur, m.largeur] = [m.largeur, m.epaisseur]
+    changerMateriaux([...materiaux, m])
+    dire(`Claude a ajouté le matériau « ${nom} ».`)
+    return { texte: json({ id: m.id }) }
+  },
+}
+
+const limites = (voulue: V3 | undefined, m: Meuble) =>
+  voulue?.some((v, k) => Math.abs(v - m.taille[k]) > 0.5) ? [`La taille demandée ${voulue.join(' × ')} mm n’est pas possible pour ce meuble : elle est de ${m.taille.join(' × ')} mm.`] : []
+
+let file: Promise<unknown> = Promise.resolve()
+/** Les demandes passent une par une, pour que chacune parte de l'état laissé par la précédente. */
+export function executer(outil: string, args: Args): Promise<ReponseClaude> {
+  const r = file.then(async (): Promise<ReponseClaude> => {
+    try {
+      if (!Object.hasOwn(EXECUTER, outil)) throw new Error(`Outil inconnu : ${outil}`)
+      return await EXECUTER[outil](args ?? {})
+    } catch (e) { return { erreur: e instanceof Error ? e.message : String(e) } }
+  })
+  file = r
+  return r
+}

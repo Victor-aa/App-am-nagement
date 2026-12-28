@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = r
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
+const { brancherClaude } = require('./claude.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const FOND = '#dde4e4'
@@ -96,6 +97,7 @@ else {
       return net.fetch(pathToFileURL(c).toString())
     })
     session.defaultSession.setPermissionRequestHandler((_w, _p, ok) => ok(false))
+    brancherClaude(gerer)
     ouvrir()
   })
   app.on('window-all-closed', () => app.quit())

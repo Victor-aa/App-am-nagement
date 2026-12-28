@@ -1,15 +1,20 @@
 // Essai de bout en bout sur l'application installée : pose d'un meuble, atelier, découpe, reprise après redémarrage.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 import { _electron } from 'playwright-core'
 
 const profil = mkdtempSync(path.join(tmpdir(), 'atelier-'))
 const erreurs = []
+// Un dossier personnel à part : l'essai ne touche pas aux réglages de Claude de cet ordinateur.
+const env = { ...process.env, ATELIER_TEST: '1', HOME: profil, USERPROFILE: profil }
+const reglage = path.join(profil, '.claude.json')
 async function ouvrir() {
   const app = await _electron.launch({
-    executablePath: process.argv[2], env: { ...process.env, ATELIER_TEST: '1' },
+    executablePath: process.argv[2], env,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profil}`, ...process.argv.slice(3)],
   })
   const page = await app.firstWindow()
@@ -18,7 +23,59 @@ async function ouvrir() {
   return { app, page }
 }
 
+/** Parle au serveur MCP comme le fait Claude, à partir de ce que l'application a inscrit dans ses réglages. */
+async function claude(demandes) {
+  const { command, args, env: propre } = JSON.parse(readFileSync(reglage, 'utf8')).mcpServers['atelier-van']
+  const p = spawn(command, args, { env: { ...env, ...propre }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const lignes = createInterface({ input: p.stdout })[Symbol.asyncIterator]()
+  const appel = async (id, method, params) => {
+    p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+    const r = JSON.parse((await lignes.next()).value)
+    assert.equal(r.id, id)
+    return r.result
+  }
+  const init = await appel(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'essai', version: '1' } })
+  assert.equal(init.protocolVersion, '2025-06-18')
+  assert.ok((await appel(2, 'tools/list')).tools.length >= 10)
+  const res = []
+  for (const [k, [name, args]] of demandes.entries()) {
+    const r = await appel(k + 3, 'tools/call', { name, arguments: args })
+    assert.equal(r.isError, false, r.content[0].text)
+    res.push(r.content)
+  }
+  p.stdin.end()
+  await new Promise((ok) => p.on('exit', ok))
+  return res
+}
+
 let { app, page } = await ouvrir()
+
+writeFileSync(reglage, JSON.stringify({ autre: 1, mcpServers: { voisin: { command: 'x' } } }))
+await page.locator('header button', { hasText: 'Claude' }).click()
+await page.locator('button', { hasText: 'Relier Claude' }).click()
+await page.locator('text=Claude est relié').waitFor()
+await page.screenshot({ path: 'essai-claude.png' })
+await page.locator('dialog button', { hasText: 'Fermer' }).click()
+const inscrit = JSON.parse(readFileSync(reglage, 'utf8'))
+assert.equal(inscrit.autre, 1)
+assert.ok(inscrit.mcpServers.voisin && existsSync(`${reglage}.avant-atelier-van`))
+const [, cree] = await claude([['voir_amenagement', {}], ['creer_meuble', {
+  nom: 'Niche de Claude', destination: 'les_deux', quincaillerie: [{ nom: 'Vis 4 × 40 mm', quantite: 8 }],
+  pieces: [
+    { nom: 'Côté gauche', genre: 'panneau', materiau: 'bouleau15', taille: [15, 400, 300], pos: [0, 0, 0] },
+    { nom: 'Côté droit', genre: 'panneau', materiau: 'bouleau15', taille: [15, 400, 300], pos: [485, 0, 0] },
+    { nom: 'Dessous', genre: 'panneau', materiau: 'bouleau15', taille: [470, 15, 300], pos: [15, 0, 0] },
+    { nom: 'Dessus', genre: 'panneau', materiau: 'bouleau15', taille: [470, 15, 300], pos: [15, 385, 0] },
+  ],
+}], ['voir_image', {}]])
+assert.deepEqual(JSON.parse(cree[0].text).anomalies, [])
+writeFileSync('essai-claude-meuble.png', Buffer.from(cree[1].data, 'base64'))
+await page.locator('.carte', { hasText: 'Niche de Claude' }).waitFor()
+await page.waitForTimeout(2000)
+await page.screenshot({ path: 'essai-claude-vehicule.png' })
+await page.keyboard.press('Control+z')
+assert.equal(await page.locator('.liste button', { hasText: 'Niche de Claude' }).count(), 0, 'Ctrl+Z retire le meuble posé par Claude')
+
 await page.locator('.carte', { hasText: 'Bloc cuisine' }).click()
 await page.waitForTimeout(3000)
 await page.screenshot({ path: 'essai-vehicule.png' })

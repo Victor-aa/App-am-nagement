@@ -7,6 +7,21 @@ export interface Pont {
   /** Renvoie le nom du fichier choisi, ou null si l'utilisateur annule. */
   enregistrerSous(nom: string, extension: string, octets: ArrayBuffer): Promise<string | null>
   pdf(nom: string): Promise<string | null>
+  /** Absent dans un navigateur. */
+  claude?: PontClaude
+}
+
+export interface EtatClaude {
+  relie: boolean
+  /** Claude pour ordinateur est installé. */
+  ordinateur: boolean
+}
+export interface ReponseClaude { texte?: string; erreur?: string; /** PNG en base64 */ image?: string }
+export interface PontClaude {
+  etat(): Promise<EtatClaude>
+  relier(): Promise<EtatClaude>
+  delier(): Promise<EtatClaude>
+  ecouter(f: (outil: string, args: Record<string, unknown>) => Promise<ReponseClaude>): Promise<void>
 }
 
 declare global { interface Window { pont?: Pont } }
