@@ -72,8 +72,8 @@ export function App() {
             <button className="icone" disabled={!peutRetablir} onClick={retablir} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 /></button>
           </>}
           <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
-          {pont.claude && <button className="discret" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
-          {projetId && <button onClick={() => void exporterProjet()} title="Enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
+          {pont.claude && <button className="discret reduit" title="Claude" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
+          {projetId && <button className="reduit" onClick={() => void exporterProjet()} title="Exporter : enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
         </div>
       </header>
       {!projetId && <Accueil />}
