@@ -10,6 +10,7 @@ import { Vue3D } from '../scene/Vue3D'
 import { Apercu } from './Apercu'
 import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
 import { FormulaireMaquette } from './Maquette'
+import { AssistantMesure, resumer } from './Mesure'
 
 export const nomVehicule = (v: Vehicule) => `${v.marque} ${v.modele}`.trim()
 const simplifier = (t: string) => t.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '')
@@ -45,7 +46,7 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
               <Apercu sujet={v} />
               <b>{nomVehicule(v)}</b><span>{v.variante}{v.annees ? `, ${v.annees}` : ''}</span>
               <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm utiles</span>
-              <small>{v.maquette ? '' : v.perso ? 'Importé par toi' : v.approximatif ? 'Certaines cotes sont estimées' : ''}</small>
+              <small>{v.releve ? 'Mesuré par toi' : v.maquette ? '' : v.perso ? 'Importé par toi' : v.approximatif ? 'Certaines cotes sont estimées' : ''}</small>
             </button>
             <div className="carte-actions">
               {v.id === choisi && surCorriger && <button className="lien" onClick={surCorriger}>Corriger les cotes</button>}
@@ -63,15 +64,18 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
 }
 
 /** Changer le véhicule du projet ouvert, ou corriger ses cotes. */
-export function Vehicules({ fermer, corriger = false }: { fermer: () => void; corriger?: boolean }) {
-  const retour = () => (corriger ? fermer() : setCorrige(false))
+export function Vehicules({ fermer, ouvre = 'choisir' }: { fermer: () => void; ouvre?: 'choisir' | 'corriger' | 'mesurer' }) {
   const vehicule = useEtat((e) => e.projet.vehicule)
-  const [corrige, setCorrige] = useState(corriger)
-  if (corrige && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={retour} fini={fermer} />
-  if (corrige) return <CorrigerCotes vehicule={vehicule} fermer={retour} fini={fermer} />
+  const [ecran, setEcran] = useState(ouvre)
+  const retour = () => (ouvre === 'choisir' ? setEcran('choisir') : fermer())
+  const mesurer = () => setEcran('mesurer')
+  // Un van déjà mesuré se corrige mesure par mesure, pour ne pas perdre le relevé.
+  if (ecran === 'mesurer' || (ecran === 'corriger' && vehicule.releve && !vehicule.maquette)) return <AssistantMesure vehicule={vehicule} fermer={fermer} />
+  if (ecran === 'corriger' && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={retour} fini={fermer} />
+  if (ecran === 'corriger') return <CorrigerCotes vehicule={vehicule} fermer={retour} fini={fermer} mesurer={mesurer} />
   return (
     <Fenetre titre="Changer de véhicule" fermer={fermer} large>
-      <GrilleVehicules choisi={vehicule.id} surChoix={(v) => { choisirVehicule(v); fermer() }} surCorriger={() => setCorrige(true)} />
+      <GrilleVehicules choisi={vehicule.id} surChoix={(v) => { choisirVehicule(v); fermer() }} surCorriger={() => setEcran('corriger')} />
     </Fenetre>
   )
 }
@@ -104,7 +108,7 @@ const ESTIMEES: Record<string, string> = {
   hauteur_plancher: 'hauteur du plancher',
 }
 
-function CorrigerCotes({ vehicule, fermer, fini }: { vehicule: Vehicule; fermer: () => void; fini: () => void }) {
+function CorrigerCotes({ vehicule, fermer, fini, mesurer }: { vehicule: Vehicule; fermer: () => void; fini: () => void; mesurer: () => void }) {
   const [v, setV] = useState(vehicule)
   const c = v.chargement
   const profil = c.profil ?? []
@@ -112,7 +116,7 @@ function CorrigerCotes({ vehicule, fermer, fini }: { vehicule: Vehicule; fermer:
   const majProfil = (k: number, x: Partial<{ hauteur: number; largeur: number }>) => setV({ ...v, chargement: { ...c, profil: profil.map((p, i) => (i === k ? { ...p, ...x } : p)) } })
   return (
     <Fenetre titre={`Cotes du ${nomVehicule(v)}`} fermer={fermer}>
-      <p className="aide">Mesure l’intérieur de ton véhicule, isolation et habillage posés, puis reporte tes cotes. L’application s’en sert pour coller les meubles aux parois et signaler ce qui ne rentre pas.</p>
+      <p className="aide">Mesure l’intérieur de ton véhicule, isolation et habillage posés, puis reporte tes cotes. L’application s’en sert pour coller les meubles aux parois et signaler ce qui ne rentre pas. <button className="lien" onClick={mesurer}>Me guider mesure par mesure</button></p>
       {aMesurer.length > 0 && <p className="aide"><b>À mesurer en priorité, car estimées :</b> {aMesurer.join(', ')}.</p>}
       {v.notes && <p className="aide">{[v.notes].flat().join(' ')}</p>}
       <div className="colonnes">
@@ -130,7 +134,7 @@ function CorrigerCotes({ vehicule, fermer, fini }: { vehicule: Vehicule; fermer:
           <button onClick={() => setV({ ...v, chargement: { ...c, profil: profil.length ? [...profil, { hauteur: c.hauteur, largeur: profil.at(-1)!.largeur }] : [{ hauteur: 0, largeur: c.largeur }, { hauteur: c.hauteur, largeur: c.largeur }] } })}>Ajouter une hauteur</button>
         </div>
       </div>
-      <footer><button onClick={fermer}>Annuler</button><button className="principal" onClick={() => { void corrigerVehicule({ ...v, approximatif: false }); fini() }}>Appliquer mes cotes</button></footer>
+      <footer><button onClick={fermer}>Annuler</button><button className="principal" onClick={() => { void corrigerVehicule({ ...v, approximatif: false }).then((b) => dire(`Tes cotes sont appliquées.${resumer(b)}`)); fini() }}>Appliquer mes cotes</button></footer>
     </Fenetre>
   )
 }
