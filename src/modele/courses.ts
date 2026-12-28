@@ -34,11 +34,11 @@ export function listeCourses(plans: PlanMateriau[], achats: Achat[], materiaux: 
       prix: unitaire, saisi: m.prix !== null, total: unitaire === null ? null : unitaire * p.nombre,
     }
   })
-  const articles = achats.filter((a) => a.quantite > 0).map((a) => {
+  const articles = achats.filter((a) => a.quantite > 0).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true })).map((a) => {
     const x = article(a.nom, a.equipement), lots = Math.ceil(a.quantite / x.lot)
     const saisi = Object.hasOwn(prix, a.nom), unitaire = saisi ? prix[a.nom] : x.prix
     const ligne: LigneCourse = {
-      cle: a.nom, nom: a.nom, quantite: x.metre ? `${a.quantite} m` : String(a.quantite),
+      cle: a.nom, nom: a.quantite === 1 ? a.nom.replace(/^(Loquet|Paire|Vérin|Équerre|Taquet)s /, '$1 ') : a.nom, quantite: x.metre ? `${a.quantite} m` : String(a.quantite),
       note: [x.lot > 1 && `${pluriel(lots, 'lot')} de ${x.lot}`, x.note].filter(Boolean).join(', '),
       prix: unitaire, saisi, total: unitaire === null ? null : unitaire * lots,
     }

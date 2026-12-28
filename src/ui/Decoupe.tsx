@@ -21,7 +21,7 @@ export function Decoupe() {
   const { projet } = useEtat()
   const { lignes, achats } = useMemo(() => listeDebit(instancesReelles(projet)), [projet.instances, projet.vehicule])
   const [plans, setPlans] = useState<PlanMateriau[] | null>(null)
-  const [materiaux, setMateriaux] = useState(false)
+  const [materiaux, setMateriaux] = useState<'prix' | 'formats' | null>(null)
 
   // Changer un prix ne change pas les plans : inutile de relancer le calcul.
   const sansPrix = JSON.stringify(projet.materiaux.map((m) => ({ ...m, prix: null })))
@@ -53,12 +53,12 @@ export function Decoupe() {
     <main className="debit">
       <aside className="panneau">
         <div className="defile">
-          {courses && !vide && <Section titre="À acheter"><ListeCourses courses={courses} modifier={() => setMateriaux(true)} /></Section>}
+          {courses && !vide && <Section titre="À acheter"><ListeCourses courses={courses} modifier={() => setMateriaux('prix')} /></Section>}
           <Section titre="Réglages de coupe">
             <Cote nom="Trait de scie" valeur={projet.reglages.trait} min={0} max={10} pas={0.5} surChange={(v) => reglage('trait', v)} />
             <Cote nom="Bord à retirer" valeur={projet.reglages.bord} min={0} max={50} pas={5} surChange={(v) => reglage('bord', v)} />
             <p className="aide">Le trait de scie est l’épaisseur de ta lame. Retire les bords si tes panneaux sont abîmés.</p>
-            <button onClick={() => setMateriaux(true)}><Layers />Matériaux, formats et prix</button>
+            <button onClick={() => setMateriaux('formats')}><Layers />Matériaux, formats et prix</button>
           </Section>
           <div className="actions">
             <button className="principal" disabled={!courses || vide} onClick={() => void pont.pdf(`${nomFichier(projet.nom)} - découpe`).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />Exporter en PDF</button>
@@ -71,7 +71,7 @@ export function Decoupe() {
           : !plans || !courses ? <div className="vide"><h2>Recherche du meilleur découpage…</h2><p>{lignes.reduce((s, l) => s + l.quantite, 0)} pièces à placer.</p></div>
             : <Document plans={plans} lignes={lignes} achats={achats} courses={courses} nom={projet.nom} trait={projet.reglages.trait} vehicule={projet.vehicule} />}
       </div>
-      {materiaux && <Materiaux achats={achats} fermer={() => setMateriaux(false)} />}
+      {materiaux && <Materiaux achats={achats} articlesDabord={materiaux === 'prix'} fermer={() => setMateriaux(null)} />}
     </main>
   )
 }
@@ -196,7 +196,7 @@ function Feuille({ f, p, k, lignes }: { f: Panneau; p: PlanMateriau; k: number; 
   )
 }
 
-function Materiaux({ achats, fermer }: { achats: Achat[]; fermer: () => void }) {
+function Materiaux({ achats, articlesDabord, fermer }: { achats: Achat[]; articlesDabord: boolean; fermer: () => void }) {
   const { projet } = useEtat()
   const utilises = new Set(projet.instances.flatMap((i) => i.meuble.pieces.map((p) => p.materiau)))
   const ajouter = (genre: Materiau['genre']) => changerMateriaux([...projet.materiaux, genre === 'panneau'
@@ -206,6 +206,7 @@ function Materiaux({ achats, fermer }: { achats: Achat[]; fermer: () => void }) 
     <Fenetre titre="Matériaux, formats et prix" fermer={fermer} large>
       <p className="aide">Reporte les formats et les prix de ton magasin, ou 0 € pour ce que tu as déjà. Changer une épaisseur recalcule les meubles qui utilisent ce matériau.</p>
       <div className="tableau-mat">
+        {articlesDabord && <PrixArticles achats={achats} />}
         <table><thead><tr><th>Matériau</th><th>Épaisseur</th><th>Longueur</th><th>Largeur</th><th>Densité</th><th>Prix unitaire</th><th>Veiné</th><th /></tr></thead>
           <tbody>{projet.materiaux.map((m) => <tr key={m.id}>
             <td><div className="mat-nom"><input type="color" aria-label="Couleur" value={m.couleur} onChange={(e) => changerMateriau({ ...m, couleur: e.target.value })} /><Texte cache nom="Nom" valeur={m.nom} surChange={(nom) => changerMateriau({ ...m, nom })} /></div></td>
@@ -217,7 +218,7 @@ function Materiaux({ achats, fermer }: { achats: Achat[]; fermer: () => void }) 
             <td>{m.genre === 'panneau' && <input type="checkbox" aria-label="Veiné" checked={m.fil} onChange={(e) => changerMateriau({ ...m, fil: e.target.checked })} />}</td>
             <td>{m.id.startsWith('mat') && !utilises.has(m.id) && <button className="lien" onClick={() => changerMateriaux(projet.materiaux.filter((x) => x.id !== m.id))}>Retirer</button>}</td>
           </tr>)}</tbody></table>
-        <PrixArticles achats={achats} />
+        {!articlesDabord && <PrixArticles achats={achats} />}
       </div>
       <footer><button onClick={() => ajouter('panneau')}>Ajouter un panneau</button><button onClick={() => ajouter('barre')}>Ajouter une barre</button><button className="principal" onClick={fermer}>Terminé</button></footer>
     </Fenetre>

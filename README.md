@@ -9,7 +9,8 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
-- **Bois et découpe** : quantités à acheter, plans de découpe avec l'ordre des coupes, export PDF et CSV.
+- **Équipements** : électricité, cuisine, eau, chauffage. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
+- **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
@@ -43,6 +44,8 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `src/claude` | Exécution des demandes de Claude |
 | `electron` | Fenêtre Windows, accès au disque, serveur MCP pour Claude (`relais.cjs`, `outils.cjs`) |
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
+
+Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
 
 Toutes les longueurs sont en millimètres. Le format du catalogue est décrit par le type `Vehicule` dans `src/modele/types.ts`.
 Les modèles de véhicules sont des volumes simplifiés, non officiels ; certaines cotes sont estimées (`cotes_estimees`).
