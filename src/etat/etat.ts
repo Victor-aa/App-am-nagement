@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { vehiculeExemple } from '../modele/exemple'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
@@ -497,8 +498,11 @@ export async function ajouterProjet(p: Projet) {
   afficher(id, p)
 }
 
-export const creerProjet = async (nom: string, vehicule: Vehicule) =>
-  ajouterProjet({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
+/** Projet vide, avec les matériaux et les prix habituels de l'utilisateur. */
+export const nouveauProjet = async (nom: string, vehicule: Vehicule): Promise<Projet> =>
+  ({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
+
+export const creerProjet = async (nom: string, vehicule: Vehicule) => ajouterProjet(await nouveauProjet(nom, vehicule))
 
 export async function ouvrirProjet(id: string) {
   await sauverProjet()
@@ -555,6 +559,8 @@ export async function demarrer() {
     catalogue = ((await r.json()) as { vehicules: Vehicule[] }).vehicules
   } catch (e) { console.error('Catalogue des véhicules illisible', e) }
   for (const v of catalogue) originaux.set(v.id, v)
+  const exemple = vehiculeExemple(catalogue)
+  if (exemple) originaux.set(exemple.id, exemple)
   const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
