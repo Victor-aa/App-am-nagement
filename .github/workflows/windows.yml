@@ -1,42 +1,111 @@
 name: Installateur Windows
+
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+
 permissions:
   contents: read
-  actions: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  cas-de-victor:
+  fabriquer:
     runs-on: windows-latest
-    timeout-minutes: 6
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installateur
+          path: livraison/*-installation.exe
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mise-a-jour
+          path: |
+            livraison/latest.yml
+            livraison/*.blockmap
+
+  essayer:
+    needs: fabriquer
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [application, reinstallation, mise-a-jour]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: livraison
+          pattern: '{installateur,mise-a-jour}'
+          merge-multiple: true
+      - name: Installer
+        if: matrix.essai != 'mise-a-jour'
         run: |
-          gh run download 52383123334 -n installateur -D a
-          gh run download 52384837455 -n installateur -D b
-          gh run download 52388458410 -n installateur -D c
-          $d = "$env:LOCALAPPDATA\Programs\Atelier Van"
-          Start-Process -Wait (Get-ChildItem a/*.exe).FullName -ArgumentList '/S'
-          Get-ChildItem $d | Select-Object Name | Out-String
-      - shell: bash
+          $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
+      - name: Essayer l'application
+        if: matrix.essai == 'application'
+        run: node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
+      - name: Réinstaller pendant que Claude est relié
+        if: matrix.essai == 'reinstallation'
+        run: node tests/essai-installation.mjs (Get-ChildItem livraison/*-installation.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
+      - name: Mettre à jour depuis une version plus ancienne
+        if: matrix.essai == 'mise-a-jour'
         run: |
-          cat > essai.mjs <<'X'
-          import { spawn, execFileSync } from 'node:child_process'
-          import { readdirSync } from 'node:fs'
-          import { lancerRelais } from './tests/relais-claude.mjs'
-          const d = process.env.LOCALAPPDATA + '\\Programs\\Atelier Van'
-          const v = () => { try { return execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${d}\\Atelier Van.exe').VersionInfo.ProductVersion`], { encoding: 'utf8' }).trim() } catch { return 'absente' } }
-          const relais = lancerRelais(d + '\\Atelier Van.exe', false)
-          await new Promise((ok) => setTimeout(ok, 3000))
-          console.log('CAS depart', v(), 'relais', relais.tourne())
-          for (const x of ['b', 'c']) {
-            const f = x + '/' + readdirSync(x)[0], t = Date.now()
-            const code = await new Promise((ok) => { const p = spawn(f, ['/S']); p.on('exit', ok); setTimeout(() => { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(p.pid)]) } catch {} ; ok('BLOQUE') }, 45000).unref() })
-            console.log('CAS', f, 'code', code, Math.round((Date.now() - t) / 1000), 's, version', v(), 'relais encore ouvert', relais.tourne())
-          }
-          relais.arreter()
-          process.exit(0)
-          X
-          node essai.mjs
+          npm run build
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=ancienne' '-c.compression=store'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem ancienne/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\Ancienne"
+          node tests/essai-maj.mjs "$env:RUNNER_TEMP\Ancienne\Atelier Van.exe" livraison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-${{ matrix.essai }}
+          path: essai-*.png
+          if-no-files-found: ignore
+
+  # Un nouveau numéro de version sur main devient une version publiée, que les applications installées téléchargent.
+  publier:
+    needs: essayer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: livraison
+          pattern: '{installateur,mise-a-jour}'
+          merge-multiple: true
+      - name: Publier si ce numéro est nouveau
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          brouillon=$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || echo absente)
+          if [ "$brouillon" = false ]; then echo "$v est déjà publiée."; exit 0; fi
+          if [ "$brouillon" = true ]; then gh release delete "$v" --yes; fi
+          # Brouillon d'abord : la version n'est visible qu'avec tous ses fichiers.
+          gh release create "$v" --draft --target "$GITHUB_SHA" --title "Atelier Van ${v#v}" --generate-notes livraison/*
+          gh release edit "$v" --draft=false --latest
