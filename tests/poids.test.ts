@@ -67,7 +67,7 @@ describe('poids et équilibre', () => {
     const l = MODELES.flatMap((m) => construireMeuble(m, MATERIAUX_DE_BASE).pieces).filter((p) => /eau/i.test(p.nom) && p.genre === 'equipement')
     const vus = Object.fromEntries(l.flatMap((p) => { const r = reservoir(p); return r ? [[p.nom, [Math.round(r.litres), r.vide, r.usee]]] : [] }))
     expect(vus).toEqual({
-      'Réservoir d’eau': [45, 4, false], 'Réservoir d’eaux usées': [45, 4, true], 'Chauffe-eau 12 V 10 litres': [10, 6, false],
+      'Réservoir d’eau 45 L': [45, 4, false], 'Réservoir d’eaux usées 45 L': [45, 4, true], 'Jerrican à poignée 10 L eau propre': [10, 0.6, false], 'Chauffe-eau 12 V 10 litres': [10, 6, false],
       'Jerrican 10 L eau propre': [10, 1, false], 'Jerrican 10 L eau usée': [10, 1, true],
     })
     expect(reservoir({ ...l[0], nom: 'Pompe à eau 12 V' } as Piece)).toBeNull()

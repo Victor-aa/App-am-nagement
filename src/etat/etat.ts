@@ -3,7 +3,7 @@ import { vehiculeExemple } from '../modele/exemple'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
-import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
@@ -114,14 +114,37 @@ export function tailler(m: Meuble, taille: V3, materiaux = get().projet.materiau
   // Seules les cotes demandées bougent : une limite ne doit pas en changer une autre.
   const b = bornesTaille(mod, m, materiaux)
   const permise = taille.map((t, a) => (t === m.taille[a] ? t : Math.min(b.max[a], Math.max(b.min[a], t)))) as V3
-  return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params: m.params, materiaux: m.materiaux })
+  // La contenance d'un réservoir ou d'un frigo suit son volume.
+  const rapport = permise.reduce((s, t, a) => (s * t) / m.taille[a], 1)
+  const params = { ...m.params }
+  if (rapport !== 1) for (const q of mod.params) if (q.volume && params[q.cle]) params[q.cle] = Math.max(q.min, Math.round(params[q.cle] * rapport))
+  return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params, materiaux: m.materiaux })
+}
+
+/** Donne à un équipement la taille, le poids et les options d'un modèle vendu. */
+export function choisirModele(m: Meuble, v: Variante): Meuble {
+  const mod = modele(m.modele)
+  return mod ? construireMeuble(mod, get().projet.materiaux, { id: m.id, nom: m.nom, taille: v.taille, params: { ...m.params, ...v.params }, materiaux: m.materiaux }) : m
+}
+
+/** Change le modèle ou une option d'un équipement posé : son dos reste contre la paroi, et il ne sort pas du véhicule. */
+export function remplacerEquipement(i: Instance, meuble: Meuble) {
+  const pos: V3 = [...i.pos], { largeur, longueur, hauteur } = get().projet.vehicule.chargement
+  if (!meuble.toit && meuble.taille.some((t, a) => t !== i.meuble.taille[a])) {
+    const a = (i.rotY * Math.PI) / 180, dz = (meuble.taille[2] - i.meuble.taille[2]) / 2, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a))
+    const dans = (v: number, place: number, t: number) => (t > place ? v : Math.max(-(place - t) / 2, Math.min((place - t) / 2, v)))
+    pos[0] = dans(pos[0] + Math.sin(a) * dz, largeur, meuble.taille[0] * c + meuble.taille[2] * s)
+    pos[2] = dans(pos[2] + Math.cos(a) * dz, longueur, meuble.taille[0] * s + meuble.taille[2] * c)
+    pos[1] = Math.max(0, Math.min(pos[1], hauteur - meuble.taille[1]))
+  }
+  changerInstance(i.id, { meuble, pos })
 }
 
 export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux'] }): Meuble {
   const mod = modele(m.modele)
   if (!mod) return m
   return construireMeuble(mod, get().projet.materiaux, {
-    id: m.id, nom: m.nom, taille: m.taille, params: { ...m.params, ...o.params }, materiaux: o.materiaux ?? m.materiaux,
+    id: m.id, nom: m.nom, ...suivreModele(mod, m, o.params ?? {}), materiaux: o.materiaux ?? m.materiaux,
   })
 }
 
@@ -245,7 +268,17 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
+  const manque = besoin(m, projet)
+  if (manque) dire(manque)
   return id
+}
+
+/** Ce qu'il manque dans le van pour que l'équipement qu'on y pose fonctionne. */
+function besoin(m: Meuble, p: Projet): string | null {
+  const a = (id: string) => p.instances.some((i) => i.meuble.modele === id)
+  if (m.modele === 'eqprise230' && !a('eqconvertisseur')) return 'Une prise 230 V a besoin d’un convertisseur 230 V : ajoute-le aussi depuis la bibliothèque.'
+  if (m.modele === 'eqglaciere' && m.params?.branchement === 1 && !a('eqallumecigare')) return 'La glacière se branche sur une prise allume-cigare 12 V : ajoute-la aussi, ou choisis « Câble direct » dans ses options.'
+  return null
 }
 
 export function supprimerInstance(id: string) {
