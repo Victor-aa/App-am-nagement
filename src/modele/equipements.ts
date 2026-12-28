@@ -130,7 +130,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'equsb', nom: 'Prise USB 12 V', categorie: ELEC, description: 'Recharge de téléphone, USB-A et USB-C', poseHauteur: 700,
     taille: [60, 60, 45], params: [cable(3), poids(0)],
     construire(c) {
-      objet(c, 'Prise USB-A et USB-C 12 V', ['', [0, 0, 0], [1, 1, 0.8], '#2f3a3c'], ['port A', [0.2, 0.55, 0.8], [0.8, 0.75, 1], '#dfe5e4'], ['port C', [0.3, 0.25, 0.8], [0.7, 0.4, 1], '#dfe5e4'])
+      objet(c, 'Prise USB-A et USB-C 12 V', ['', [0, 0, 0], [1, 1, 1], '#2f3a3c'])
       circuit(c, 4)
     },
   }),

@@ -1,5 +1,13 @@
-// Matières des meubles : bois, chants, stratifiés, tissus et métaux. Les textures sont dessinées une fois, à la demande.
+// Matières des meubles : bois, chants, stratifiés, tissus et métaux. Bois et tissus viennent de photos ; le reste est dessiné une fois, à la demande.
 import * as THREE from 'three'
+import bouleau from '../assets/matieres/bouleau.jpg'
+import chants from '../assets/matieres/chants.jpg'
+import chene from '../assets/matieres/chene.jpg'
+import okoume from '../assets/matieres/okoume.jpg'
+import peuplier from '../assets/matieres/peuplier.jpg'
+import sapin from '../assets/matieres/sapin.jpg'
+import toileRelief from '../assets/matieres/toile-relief.jpg'
+import toileImage from '../assets/matieres/toile.jpg'
 import type { Materiau } from '../modele/types'
 
 const suite = (graine: number) => () => ((graine = (graine * 16807) % 2147483647) / 2147483647)
@@ -41,45 +49,50 @@ const memo = <T>(f: (cle: string) => T) => {
   return (cle: string) => { let v = m.get(cle); if (v === undefined) m.set(cle, (v = f(cle))); return v }
 }
 
-/** Longueur et largeur de bois couvertes par une image, en mm. */
-export const TRAME_BOIS: [number, number] = [1500, 750]
+/** Longueur et largeur de bois, en mm, couvertes par une unité des coordonnées de texture. */
+export const TRAME_BOIS: [number, number] = [1000, 1000]
+/** Longueur de chant couverte par une unité, en mm. */
+export const TRAME_CHANT = 400
 
 type Essence = 'peuplier' | 'bouleau' | 'okoume' | 'chene' | 'sapin'
-interface Dessin { cernes: number; ondule: number; force: number; fibre: number; pores: number; teinte: [number, number, number]; graine: number }
-// `teinte` : ce que le veinage retire au rouge, au vert et au bleu de la couleur du matériau.
-const ESSENCES: Record<Essence, Dessin> = {
-  peuplier: { cernes: 9, ondule: 2.2, force: 0.1, fibre: 0.09, pores: 0, teinte: [0.55, 0.8, 1.15], graine: 11 },
-  bouleau: { cernes: 8, ondule: 2.6, force: 0.09, fibre: 0.08, pores: 0.05, teinte: [0.6, 0.9, 1.2], graine: 23 },
-  okoume: { cernes: 12, ondule: 1.2, force: 0.1, fibre: 0.2, pores: 0.24, teinte: [0.8, 1, 1.05], graine: 37 },
-  chene: { cernes: 16, ondule: 2, force: 0.17, fibre: 0.2, pores: 0.3, teinte: [0.75, 0.95, 1.1], graine: 41 },
-  sapin: { cernes: 34, ondule: 1.7, force: 0.24, fibre: 0.1, pores: 0, teinte: [0.4, 0.8, 1.35], graine: 53 },
+/** Photos de vrais bois et tissus : fichier, et longueur réelle photographiée en mm. Voir src/assets/matieres/LICENCES.md. */
+const PHOTOS: Record<Essence, [string, number]> = {
+  peuplier: [peuplier, 1000], bouleau: [bouleau, 1000], okoume: [okoume, 1000], chene: [chene, 1830], sapin: [sapin, 700],
+}
+
+const attentes: Promise<unknown>[] = []
+function photo(url: string, couleur = true) {
+  const t = new THREE.Texture()
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  if (couleur) t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  attentes.push(new THREE.ImageLoader().loadAsync(url).then((i) => { t.image = i; t.needsUpdate = true }).catch(() => {}))
+  return t
+}
+/** Une photo répétée autrement : l'image n'est envoyée qu'une fois à la carte graphique. */
+function repeter(t: THREE.Texture, u: number, v: number) {
+  const c = t.clone()
+  c.repeat.set(u, v)
+  if (t.image) c.needsUpdate = true
+  return c
+}
+const photos = memo((cle) => photo(cle))
+const reliefs = memo((cle) => photo(cle, false))
+
+/** À attendre avant le premier dessin. Une photo illisible laisse la couleur unie du matériau. */
+export async function matieresPretes() {
+  for (const [f] of Object.values(PHOTOS)) photos(f)
+  photos(chants); photos(toileImage); reliefs(toileRelief)
+  await Promise.all(attentes)
 }
 
 const bois = memo((cle) => {
-  const d = ESSENCES[cle as Essence]
-  const large = bruit(2, 6, d.graine), moyen = bruit(9, 17, d.graine + 1), fibre = bruit(14, 300, d.graine + 2), fin = bruit(60, 512, d.graine + 3), nuage = bruit(4, 4, d.graine + 4)
-  return image(1024, 512, (x, y) => {
-    const r = y * d.cernes + large(x, y) * d.ondule + moyen(x, y) * d.ondule * 0.16
-    const t = r - Math.floor(r)
-    // Le bois d'été fonce peu à peu, puis la cerne s'arrête net.
-    const cerne = t < 0.93 ? (t / 0.93) ** 3 : (1 - t) / 0.07
-    const k = d.force * cerne + d.fibre * fibre(x, y) + 0.05 * nuage(x, y) + (fin(x, y) > 0.8 ? d.pores * (fin(x, y) - 0.8) * 5 * (0.4 + 0.6 * cerne) : 0)
-    return d.teinte.map((q) => Math.max(0, 1.02 - k * q)) as [number, number, number]
-  })
+  const [f, mm] = PHOTOS[cle as Essence]
+  return repeter(photos(f), TRAME_BOIS[0] / mm, TRAME_BOIS[1] / mm)
 })
 
-/** Tranche de contreplaqué : plis alternés, joints de colle, et quelques petits manques. */
-const plis = memo((cle) => {
-  const n = Number(cle), long = bruit(90, n, 5), court = bruit(256, 1, 9), manque = bruit(40, n, 17)
-  return image(1024, 64, (x, y) => {
-    const p = y * n, i = Math.min(n - 1, Math.floor(p)), bord = Math.min(p - i, i + 1 - p)
-    const debout = i % 2 === 1
-    let k = debout ? 0.26 + 0.16 * court(x, 0) : 0.05 + 0.1 * long(x, (i + 0.5) / n)
-    if (bord < 0.09 && i > 0 && i < n - 1) k += 0.22
-    if (debout && manque(x, (i + 0.5) / n) > 0.94) k += 0.3
-    return [1 - k * 0.75, 1 - k, 1 - k * 1.2]
-  })
-})
+/** Tranche de contreplaqué : la photo montre 128 plis, on n'en garde que le nombre de l'épaisseur. */
+const plis = memo((cle) => repeter(photos(chants), TRAME_CHANT / 260, Number(cle) / 128))
 
 /** Bout d'un tasseau : les cernes vues en coupe. */
 const bout = memo(() => {
@@ -97,17 +110,7 @@ const grain = memo((cle) => {
 })
 
 /** Côté d'un carré de tissu, en mm. */
-export const TRAME_TISSU = 96
-const toile = memo((cle) => {
-  const n = 32, chine = bruit(64, 128, 83), chine2 = bruit(128, 64, 89), couleur = cle === 'couleur'
-  return image(512, 512, (x, y) => {
-    const u = x * n, v = y * n, dessus = (Math.floor(u) + Math.floor(v)) % 2 === 0
-    const fil = dessus ? Math.sin((v % 1) * Math.PI) * (0.6 + 0.4 * Math.sin((u % 1) * Math.PI)) : Math.sin((u % 1) * Math.PI) * (0.6 + 0.4 * Math.sin((v % 1) * Math.PI))
-    if (!couleur) return [fil, fil, fil]
-    const k = 0.74 + 0.16 * fil + 0.14 * (dessus ? chine(x, y) : chine2(x, y))
-    return [k, k, k]
-  }, couleur)
-})
+export const TRAME_TISSU = 271
 
 export type Metal = 'inox' | 'chrome' | 'zingue' | 'noir' | 'alu' | 'laiton'
 const METAUX: Record<Metal, THREE.MeshStandardMaterialParameters> = {
@@ -124,11 +127,11 @@ const memoMatiere = memo((cle) => {
   const [genre, couleur, detail] = cle.split('|')
   const base = { color: couleur }
   switch (genre) {
-    case 'bois': return new THREE.MeshStandardMaterial({ ...base, map: bois(detail), bumpMap: bois(detail), bumpScale: 0.5, roughness: detail === 'chene' ? 0.5 : 0.62 })
+    case 'bois': return new THREE.MeshStandardMaterial({ ...base, map: bois(detail), bumpMap: bois(detail), bumpScale: 0.6, roughness: 0.52 })
     case 'plis': return new THREE.MeshStandardMaterial({ ...base, map: plis(detail), roughness: 0.85 })
     case 'bout': return new THREE.MeshStandardMaterial({ ...base, map: bout(''), roughness: 0.9 })
     case 'grain': return new THREE.MeshStandardMaterial({ ...base, map: grain(detail), roughness: 0.8 })
-    case 'tissu': return new THREE.MeshStandardMaterial({ ...base, map: toile('couleur'), bumpMap: toile('relief'), bumpScale: 0.9, roughness: 0.95 })
+    case 'tissu': return new THREE.MeshStandardMaterial({ ...base, map: photos(toileImage), normalMap: reliefs(toileRelief), normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.95 })
     default: return new THREE.MeshStandardMaterial({ ...base, roughness: Number(detail) })
   }
 })
