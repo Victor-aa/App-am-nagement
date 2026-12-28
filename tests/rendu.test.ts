@@ -1,10 +1,12 @@
 import { Box3, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { matricePiece } from '../src/modele/controles'
+import type { Piece } from '../src/modele/types'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
 import { toutOuvert } from '../src/modele/ouvertures'
 import { listeDebit } from '../src/modele/debit'
+import { dessinerPrise } from '../src/scene/prises'
 import { geometriePiece, groupeMeuble, ouvrirGroupe } from '../src/scene/pieces3d'
 
 // Les textures se dessinent sur un canevas, absent hors du navigateur.
@@ -53,5 +55,14 @@ describe('rendu des meubles', () => {
     ouvrirGroupe(g, m, toutOuvert(m))
     g.updateMatrixWorld(true)
     expect(haut()).toBeGreaterThan(lattes)
+  })
+
+  it('chaque prise a son propre dessin, dans son encombrement', () => {
+    for (const [nom, t] of [['Prise USB-A et USB-C 12 V', 60], ['Prise allume-cigare 12 V', 60], ['Prise 230 V', 80]] as const) {
+      const o = dessinerPrise({ nom, taille: [t, t, 45] } as unknown as Piece)!
+      const b = new Box3().setFromObject(o)
+      b.getSize(new Vector3()).toArray().forEach((x, a) => expect(x, `${nom}, axe ${a}`).toBeCloseTo([t, t, 45][a], 0))
+    }
+    expect(dessinerPrise({ nom: 'Kit prise extérieure', taille: [80, 80, 45] } as unknown as Piece)).toBeNull()
   })
 })

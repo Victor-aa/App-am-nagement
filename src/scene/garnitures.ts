@@ -6,24 +6,25 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
 import type { Axe, Etape, Meuble, Ouverture, Piece, V3 } from '../modele/types'
+import { dessinerPrise } from './prises'
 import { metal, tissu, TRAME_TISSU, unie } from './matieres'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const droite = (p: Piece) => p.rot.every((r) => Math.abs(r) < 1e-6)
 const borner = (v: number, a: number, b: number) => Math.min(Math.max(a, b), Math.max(a, v))
 
-function objet(g: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
+export function objet(g: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
   const o = new THREE.Mesh(g, m)
   o.position.set(...pos)
   o.rotation.set(...rot)
   o.castShadow = o.receiveShadow = true
   return o
 }
-const bloc = (t: V3, m: THREE.Material, pos?: V3, r = 0) => objet(r ? new RoundedBoxGeometry(...t, 2, Math.min(r, ...t.map((x) => x / 2 - 0.01))) : new THREE.BoxGeometry(...t), m, pos)
-const rond = (r: number, h: number, m: THREE.Material, pos?: V3, rot?: V3, r2 = r) => objet(new THREE.CylinderGeometry(r2, r, h, 28), m, pos, rot)
-const groupe = (...o: THREE.Object3D[]) => new THREE.Group().add(...o)
+export const bloc = (t: V3, m: THREE.Material, pos?: V3, r = 0) => objet(r ? new RoundedBoxGeometry(...t, 2, Math.min(r, ...t.map((x) => x / 2 - 0.01))) : new THREE.BoxGeometry(...t), m, pos)
+export const rond = (r: number, h: number, m: THREE.Material, pos?: V3, rot?: V3, r2 = r) => objet(new THREE.CylinderGeometry(r2, r, h, 28), m, pos, rot)
+export const groupe = (...o: THREE.Object3D[]) => new THREE.Group().add(...o)
 /** Profil tourné autour de la verticale. */
-const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 32), m)
+export const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 32), m)
 
 /* Coussins */
 
@@ -169,6 +170,8 @@ const APPAREILS: [RegExp, (t: V3, couleur: string) => THREE.Mesh][] = [
 /** Dessin d'un équipement, centré sur sa pièce. */
 export function meshEquipement(p: Piece): THREE.Mesh {
   if (estCoussin(p)) return coussin(p)
+  const prise = dessinerPrise(p)
+  if (prise) return prise
   const a = APPAREILS.find(([r]) => r.test(p.nom))
   if (a && Math.min(...p.taille) >= 60) return a[1](p.taille, p.couleur ?? '#6b7c80')
   return bloc(p.taille, unie(p.couleur ?? '#6b7c80', 0.55), [0, 0, 0], Math.min(6, Math.min(...p.taille) * 0.1))

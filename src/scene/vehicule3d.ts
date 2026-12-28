@@ -6,6 +6,7 @@ import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
 import { ajusterInterieur } from './interieur3d'
 import { dessinerMaquette } from './maquette3d'
+import { grainer } from './grain'
 import { distanceVisible } from './portes3d'
 
 const draco = new DRACOLoader()
@@ -131,6 +132,7 @@ export class Carrosserie {
       mesh.visible = mode !== 'masquee'
       const mats = origine.map((o) => {
         const m = o.clone() as THREE.MeshStandardMaterial
+        if (!this.v.perso) grainer(m)
         if (!libre) m.clippingPlanes = this.plans
         if (mode === 'transparente' && habillage) {
           m.transparent = true
