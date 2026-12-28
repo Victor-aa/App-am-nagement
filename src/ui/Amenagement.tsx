@@ -6,14 +6,14 @@ import {
 } from '../etat/etat'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
-import { construireMeuble, MODELES, modele } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, Projet, V3 } from '../modele/types'
 import { vignette } from '../scene/pieces3d'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
-import { Choix, Cote, dansUnChamp, nombre, Section, Texte } from './commun'
+import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { Vehicules } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [
@@ -46,11 +46,23 @@ export function Amenagement() {
   const v = projet.vehicule
 
   useEffect(() => {
+    // Limite atteinte en tirant sur une poignée, annoncée au relâchement.
+    let butee: string | null = null
     const s = (scene.current = new SceneAmenagement(hote.current!, {
       selection: (id) => useEtat.setState({ selection: id }),
       deplacer: (id, pos) => changerInstance(id, { pos }),
-      redimensionner: tailler,
-      appliquerTaille: (id, meuble, pos) => changerInstance(id, { meuble, pos }),
+      redimensionner: (m, taille) => {
+        const n = tailler(m, taille)
+        const a = taille.findIndex((t, k) => t !== m.taille[k] && t !== n.taille[k])
+        const mod = modele(m.modele)
+        if (a < 0 || !mod) butee = null
+        else {
+          const b = cotesPermises(bornesTaille(mod, m, useEtat.getState().projet.materiaux), a)
+          butee = taille[a] < n.taille[a] ? `Minimum ${nombre(b.min)} mm : ${b.raisonMin}.` : `Maximum ${nombre(b.max)} mm : ${b.raisonMax}.`
+        }
+        return n
+      },
+      appliquerTaille: (id, meuble, pos) => { changerInstance(id, { meuble, pos }); if (butee) dire(butee) },
       ouvrir: (id) => { const i = useEtat.getState().projet.instances.find((x) => x.id === id); if (i) ouvrirAtelier(i.meuble, id) },
       parois: setAutos,
       portes: setPresentes,
@@ -275,16 +287,23 @@ function Ouvertures({ i }: { i: Instance }) {
 
 const ROLES: { cle: keyof ChoixMateriaux; nom: string }[] = [{ cle: 'structure', nom: 'Structure' }, { cle: 'facade', nom: 'Façades' }, { cle: 'fond', nom: 'Fonds' }]
 
+const noteOption = (q: Parametre, l: OptionLimitee[]) => {
+  const x = l.find((o) => o.cle === q.cle)
+  return x && `Ramené à ${nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
+}
+
 function InspecteurMeuble({ i }: { i: Instance }) {
   const { projet } = useEtat()
   const m = i.meuble
   const mod = modele(m.modele)
   const alertes = useMemo(() => toutesAlertes(projet).filter((a) => a.instance === i.id), [projet, i.id])
+  const limites = mod && bornesTaille(mod, m, projet.materiaux)
+  const limitees = useMemo(() => optionsLimitees(m, projet.materiaux), [m, projet.materiaux])
   const taille = (a: number, v: number) => {
     const t: V3 = [...m.taille]
     t[a] = v
     const n = tailler(m, t)
-    if (n.taille[a] !== v) dire(`Cette dimension est limitée à ${nombre(n.taille[a])} mm pour ce meuble.`)
+    if (n.taille[a] === m.taille[a]) return REFUS_ETIRER
     changerInstance(i.id, { meuble: n })
   }
   const position = (a: number, v: number) => { const pos: V3 = [...i.pos]; pos[a] = v; changerInstance(i.id, { pos }) }
@@ -299,10 +318,10 @@ function InspecteurMeuble({ i }: { i: Instance }) {
         </Section>
         {!!m.ouvertures?.length && <Ouvertures i={i} />}
         <Section titre="Dimensions">
-          {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} min={mod?.min[a] ?? 5} max={mod?.max[a] ?? 5000} surChange={(v) => taille(a, v)} />)}
+          {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
         {mod && mod.params.length > 0 && <Section titre="Options">
-          {mod.params.map((q) => <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''}
+          {mod.params.map((q) => <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
             surChange={(v) => changerInstance(i.id, { meuble: reconstruire(m, { params: { [q.cle]: q.unite ? v : Math.round(v) } }) })} />)}
         </Section>}
         {mod && !equipement && <Section titre="Matériaux">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
-import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
+import { bornesTaille, construireMeuble, MODELES, optionsLimitees } from '../src/modele/meublesPrets'
 import { bornes, etirer } from '../src/modele/etirer'
 import { listeDebit, surfacePiece } from '../src/modele/debit'
 import { controler } from '../src/modele/controles'
@@ -12,9 +12,12 @@ import type { Meuble, V3, Vehicule } from '../src/modele/types'
 
 const mats = MATERIAUX_DE_BASE
 
+/** Les huit combinaisons de tailles extrêmes : un meuble doit rester faisable partout entre ses limites. */
+const coinsTaille = (m: (typeof MODELES)[number]) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [0, 1, 2].map((a) => ((k >> a) & 1 ? m.max[a] : m.min[a])) as V3)
+
 describe('meubles prêts', () => {
   for (const m of MODELES)
-    for (const [cas, taille] of [['défaut', m.taille], ['minimum', m.min], ['maximum', m.max]] as [string, V3][])
+    for (const [cas, taille] of [['défaut', m.taille], ...coinsTaille(m).map((t) => [t.join(' × '), t])] as [string, V3][])
       it(`${m.nom}, taille ${cas} : tient dans son encombrement et respecte les épaisseurs`, () => {
         const b = construireMeuble(m, mats, { taille })
         const e = bornes(b.pieces)
@@ -35,6 +38,24 @@ describe('meubles prêts', () => {
       })
 })
 
+describe('limites de taille', () => {
+  it('chaque minimum est expliqué', () => {
+    for (const m of MODELES.filter((x) => x.categorie !== 'Équipements')) expect(m.raisons?.every((r) => r.length > 10), m.nom).toBe(true)
+  })
+  it('le bloc cuisine descend sous 350 mm de profondeur', () => {
+    const b = construireMeuble(MODELES.find((x) => x.id === 'cuisine')!, mats, { taille: [1000, 880, 300] })
+    expect(b.taille[2]).toBe(300)
+    expect(optionsLimitees(b, mats).map((o) => [o.cle, o.valeur])).toEqual([['evierP', 200]])
+  })
+  it('un lit pliant étroit ne peut pas être trop haut : ses pieds dépasseraient', () => {
+    const m = MODELES.find((x) => x.id === 'litportefeuille')!
+    const b = construireMeuble(m, mats, { taille: [600, 500, 950] })
+    const { max, raisonMax } = bornesTaille(m, b, mats)
+    expect(max[1]).toBeLessThan(m.max[1])
+    expect(raisonMax[1]).toContain('pieds')
+  })
+})
+
 describe('ouvertures', () => {
   const obb = (m: Meuble, d: ReturnType<typeof mouvements>) => m.pieces.map((p) => {
     const mat = (d.get(p.id) ?? new Matrix4()).clone().multiply(matricePiece(p))
@@ -42,7 +63,7 @@ describe('ouvertures', () => {
   })
   const cas = MODELES.flatMap((m) => {
     const extremes = m.params.length ? [Object.fromEntries(m.params.map((q) => [q.cle, q.min])), Object.fromEntries(m.params.map((q) => [q.cle, q.max]))] : []
-    return [m.taille, m.min, m.max].flatMap((taille) => [undefined, ...extremes].map((params) => construireMeuble(m, mats, { taille, params }))).filter((b) => b.ouvertures!.length)
+    return [m.taille, ...coinsTaille(m)].flatMap((taille) => [undefined, ...extremes].map((params) => construireMeuble(m, mats, { taille, params }))).filter((b) => b.ouvertures!.length)
   })
   for (const b of cas)
     it(`${b.nom} ${b.taille.join(' × ')} ${JSON.stringify(b.params)} : rien ne se traverse, fermé, ouvert ou séparément`, () => {

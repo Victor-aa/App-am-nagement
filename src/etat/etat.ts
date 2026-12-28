@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { controler, largeurEntre } from '../modele/controles'
-import { construireMeuble, modele } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
@@ -97,7 +97,11 @@ export function retablir() {
 /** Redimensionne un meuble : le modèle est recalculé s'il y en a un, sinon les pièces sont étirées. */
 export function tailler(m: Meuble, taille: V3): Meuble {
   const mod = modele(m.modele)
-  return mod ? construireMeuble(mod, get().projet.materiaux, { id: m.id, nom: m.nom, taille, params: m.params, materiaux: m.materiaux }) : etirer(m, taille)
+  if (!mod) return etirer(m, taille)
+  // Seules les cotes demandées bougent : une limite ne doit pas en changer une autre.
+  const b = bornesTaille(mod, m, get().projet.materiaux)
+  const permise = taille.map((t, a) => (t === m.taille[a] ? t : Math.min(b.max[a], Math.max(b.min[a], t)))) as V3
+  return construireMeuble(mod, get().projet.materiaux, { id: m.id, nom: m.nom, taille: permise, params: m.params, materiaux: m.materiaux })
 }
 
 export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux'] }): Meuble {
