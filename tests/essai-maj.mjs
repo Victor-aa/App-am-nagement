@@ -44,6 +44,8 @@ assert.equal(await app.evaluate(({ app: a }) => a.getVersion()), '0.0.1')
 await page.locator('button', { hasText: 'Créer mon premier projet' }).click()
 await page.locator('.vehicules li > button').first().click()
 await page.locator('button', { hasText: 'Créer le projet' }).click()
+// Le guide s'ouvre tout seul sur le premier projet.
+await page.locator('dialog', { hasText: 'Visite guidée' }).locator('button[aria-label="Fermer"]').click()
 await page.locator('.carte', { hasText: 'Bloc cuisine' }).click()
 await page.locator('button', { hasText: 'Modifier les pièces' }).click()
 await page.locator('button', { hasText: 'Enregistrer dans ma bibliothèque' }).click()
