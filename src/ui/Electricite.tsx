@@ -11,7 +11,7 @@ import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
 const COURTS = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 const wh = (n: number) => `${nombre(Math.round(n) || 0)} Wh`
 const duree = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${nombre(h, h < 10 && Math.round(h * 10) % 10 ? 1 : 0)} h`)
-function jours(n: number) {
+export function jours(n: number) {
   if (n === Infinity) return 'rechargée chaque jour'
   if (n < 1) return `${Math.floor(n * 24)} h`
   if (n > 30) return 'plus d’un mois'
