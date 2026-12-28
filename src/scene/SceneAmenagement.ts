@@ -83,7 +83,7 @@ export class SceneAmenagement {
   private carrosserie: Carrosserie | null = null
   private volume = new THREE.Group()
   private lignes = new THREE.Group()
-  private contour = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c2410c'))
+  private contour = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c0562a'))
   private poignees: Poignees
   private poigneeHaut: THREE.Mesh
   private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; pos: V3; vertical: boolean; bouge: boolean } | null = null
@@ -105,14 +105,14 @@ export class SceneAmenagement {
     this.vue.scene.add(this.volume, this.lignes, this.contour)
     ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
     this.contour.visible = false
-    const sol = new THREE.Mesh(new THREE.CircleGeometry(9000, 48), new THREE.MeshStandardMaterial({ color: '#c8d1d1', roughness: 1 }))
+    const sol = new THREE.Mesh(new THREE.CircleGeometry(9000, 48), new THREE.ShadowMaterial({ color: '#2a2013', opacity: 0.2 }))
     sol.rotation.x = -Math.PI / 2
     sol.name = 'sol'
     sol.receiveShadow = true
     this.vue.scene.add(sol)
     this.sol = sol
 
-    this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#0f6a78', depthTest: false, transparent: true }))
+    this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#2c5f4c', depthTest: false, transparent: true }))
     this.poigneeHaut.renderOrder = 21
     this.poigneeHaut.visible = false
     this.vue.scene.add(this.poigneeHaut)
@@ -189,7 +189,7 @@ export class SceneAmenagement {
     }
     const haut = profil[profil.length - 1]
     for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, -lz), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
-    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#0f6a78', transparent: true, opacity: 0.5 })))
+    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#2c5f4c', transparent: true, opacity: 0.5 })))
     this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
   }
 

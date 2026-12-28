@@ -117,6 +117,6 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   for (let a = 0; a < instances.length; a++)
     for (let b = a + 1; b < instances.length; b++)
       if (obbs.get(instances[a].id)!.some((x) => obbs.get(instances[b].id)!.some((y) => x.intersectsOBB(y))))
-        alertes.push({ instance: instances[a].id, texte: `et « ${instances[b].meuble.nom} » se chevauchent` })
+        alertes.push({ instance: instances[a].id, texte: `et « ${instances[b].meuble.nom} » se chevauchent` })
   return alertes
 }

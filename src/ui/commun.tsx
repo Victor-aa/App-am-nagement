@@ -1,10 +1,11 @@
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Bornes } from '../modele/meublesPrets'
 
 export const nombre = (v: number, decimales = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
 export const mm = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR')
 
-/** Calcule « 600-2*15 ». Renvoie null si ce n'est pas un calcul lisible. */
+/** Calcule « 600-2*15 ». Renvoie null si ce n'est pas un calcul lisible. */
 export function calculer(texte: string): number | null {
   const t = texte.replace(/\s|\u202f/g, '').replace(/,/g, '.').replace(/x|×/gi, '*').replace(/mm$/i, '')
   let i = 0
@@ -116,7 +117,7 @@ export function Fenetre({ titre, children, fermer, large }: { titre: string; chi
   useEffect(() => { ref.current?.showModal() }, [])
   return (
     <dialog ref={ref} className={large ? 'fenetre large' : 'fenetre'} onCancel={(e) => { e.preventDefault(); fermer() }}>
-      <header><h2>{titre}</h2><button className="discret" onClick={fermer}>Fermer</button></header>
+      <header><h2>{titre}</h2><button className="icone" aria-label="Fermer" title="Fermer" onClick={fermer}><X /><span className="invisible">Fermer</span></button></header>
       {children}
     </dialog>
   )
