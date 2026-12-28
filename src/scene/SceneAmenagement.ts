@@ -4,6 +4,7 @@ import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../model
 import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
 import type { Etat } from '../modele/ouvertures'
+import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Poignees } from './Poignees'
 import { Portes, type Porte } from './portes3d'
@@ -105,12 +106,6 @@ export class SceneAmenagement {
     this.vue.scene.add(this.volume, this.lignes, this.contour)
     ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
     this.contour.visible = false
-    const sol = new THREE.Mesh(new THREE.CircleGeometry(9000, 48), new THREE.ShadowMaterial({ color: '#2a2013', opacity: 0.2 }))
-    sol.rotation.x = -Math.PI / 2
-    sol.name = 'sol'
-    sol.receiveShadow = true
-    this.vue.scene.add(sol)
-    this.sol = sol
 
     this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#2c5f4c', depthTest: false, transparent: true }))
     this.poigneeHaut.renderOrder = 21
@@ -137,7 +132,13 @@ export class SceneAmenagement {
     })
     el.addEventListener('wheel', (e) => { if (this.interieur) { e.preventDefault(); this.marcher(-Math.sign(e.deltaY) * 90, 0) } }, { passive: false })
   }
-  private sol: THREE.Mesh
+  /** Ombre douce sous le véhicule. */
+  private ombre: THREE.Mesh | null = null
+  private modeleComplet = false
+  /** Plancher et boîtes de repérage, inutiles quand le modèle les montre. */
+  private reperes: THREE.Mesh[] = []
+  /** Bords du plancher : l'ombre d'un meuble ne déborde pas hors du véhicule. */
+  private bords = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Plane(new THREE.Vector3(x, 0, z), 1e6))
 
   /** Charge la carrosserie. `octets` vaut null pour un véhicule sans GLB. */
   async definirVehicule(v: Vehicule, octets: ArrayBuffer | null) {
@@ -157,7 +158,15 @@ export class SceneAmenagement {
     this.retirees = '?'
     for (const p of this.portes.presentes) this.portes.regler(p, this.ouvertes[p], true)
     this.rappels.portes(this.portes.presentes)
-    this.sol.position.y = -y - 2
+    if (this.ombre) { this.vue.scene.remove(this.ombre); liberer(this.ombre) }
+    const d = v.dimensions
+    this.ombre = ombreContact(d.largeur - 120, d.longueur - 160, 330, 0.62)
+    this.ombre.position.set(-x, -y, -z)
+    this.ombre.renderOrder = -1
+    this.ombre.visible = this.mode !== 'masquee'
+    this.vue.scene.add(this.ombre)
+    // Le plancher et les passages de roue du modèle remplacent les formes de repérage.
+    this.modeleComplet = !!modele.getObjectByName('passages_de_roue') && !!modele.getObjectByName('plancher')
     this.dessinerVolume(v)
     this.vue.demander()
   }
@@ -168,16 +177,28 @@ export class SceneAmenagement {
     const c = v.chargement
     const plancher = new THREE.Mesh(new THREE.BoxGeometry(largeurA(v, 0), 4, c.longueur), new THREE.MeshStandardMaterial({ color: '#b7bfbd', roughness: 0.9 }))
     plancher.position.y = -2.5
-    plancher.receiveShadow = true
     this.volume.add(plancher)
     const pts: THREE.Vector3[] = []
     const lz = c.longueur / 2, lx = largeurA(v, 0) / 2
-    for (let x = 0; x < lx; x += 100) for (const s of x ? [1, -1] : [1]) pts.push(new THREE.Vector3(s * x, 0.5, -lz), new THREE.Vector3(s * x, 0.5, lz))
-    for (let z = 0; z <= c.longueur; z += 100) pts.push(new THREE.Vector3(-lx, 0.5, z - lz), new THREE.Vector3(lx, 0.5, z - lz))
+    // Le quadrillage s'arrête aux passages de roue.
+    const p = v.passagesRoue, bord = p ? c.largeur / 2 - p.largeur : lx
+    for (let x = 0; x < lx; x += 100) for (const s of x ? [1, -1] : [1]) {
+      const bouts = p && x > bord ? [-lz, p.z - p.longueur / 2, p.z + p.longueur / 2, lz] : [-lz, lz]
+      for (const z of bouts) pts.push(new THREE.Vector3(s * x, 0.5, z))
+    }
+    for (let z = 0; z <= c.longueur; z += 100) {
+      const l = p && Math.abs(z - lz - p.z) < p.longueur / 2 ? Math.min(lx, bord) : lx
+      pts.push(new THREE.Vector3(-l, 0.5, z - lz), new THREE.Vector3(l, 0.5, z - lz))
+    }
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#8b9a98', transparent: true, opacity: 0.45 })))
+    this.bords.forEach((b, k) => { b.constant = k < 2 ? largeurA(v, 0) / 2 : c.longueur / 2 })
+    plancher.visible = !this.modeleComplet || this.mode === 'masquee'
+    this.reperes = [plancher]
     for (const b of boitesPassages(v)) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...b.taille), new THREE.MeshStandardMaterial({ color: '#7d8d90', roughness: 0.8, transparent: true, opacity: 0.35 }))
       m.position.set(...b.centre)
+      m.visible = !this.modeleComplet || this.mode === 'masquee'
+      this.reperes.push(m)
       this.volume.add(m)
     }
     // Gabarit intérieur, utile quand la carrosserie est masquée.
@@ -226,7 +247,13 @@ export class SceneAmenagement {
 
   private habillerSelection() { this.habiller(this.projet?.instances.find((i) => i.id === this.selection) ?? null) }
 
-  definirMode(m: ModeCarrosserie) { this.mode = m; this.carrosserie?.appliquer(m); this.vue.demander() }
+  definirMode(m: ModeCarrosserie) {
+    this.mode = m
+    this.carrosserie?.appliquer(m)
+    if (this.ombre) this.ombre.visible = m !== 'masquee'
+    for (const b of this.reperes) b.visible = !this.modeleComplet || m === 'masquee'
+    this.vue.demander()
+  }
 
   synchroniser(projet: Projet, selection: string | null) {
     this.projet = projet
@@ -255,6 +282,17 @@ export class SceneAmenagement {
       this.vue.scene.add(g.groupe)
     }
     placerGroupe(g.groupe, i)
+    this.poserOmbre(g.groupe, meuble, i.pos[1])
+  }
+
+  /** Ombre de contact au pied du meuble ; elle s'efface dès qu'il est accroché en hauteur. */
+  private poserOmbre(groupe: THREE.Group, meuble: Meuble, hauteur: number) {
+    const [L, , P] = meuble.taille
+    let o = groupe.getObjectByName('ombre') as THREE.Mesh | undefined
+    if (!o) { o = ombreContact(L, P, 130, 0.75, this.bords); o.renderOrder = 1; groupe.add(o) }
+    o.position.set(L / 2, 1.5 - hauteur, P / 2)
+    o.visible = hauteur < 250
+    ;(o.material as THREE.ShaderMaterial).uniforms.force.value = 0.75 * Math.exp(-hauteur / 80)
   }
 
   /** Amène en douceur les portes, tiroirs et lits à l'état demandé par le projet. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { INTENSITE, studio } from './eclairage'
 import { matriceInstance, matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
 import { mouvements, type Etat } from '../modele/ouvertures'
@@ -163,14 +163,10 @@ export function placerGroupe(g: THREE.Object3D, i: Instance) {
   g.matrixWorldNeedsUpdate = true
 }
 
-/** Ambiance neutre d'atelier : sans elle, les métaux n'auraient rien à refléter. */
-function ambiance(rendu: THREE.WebGLRenderer, scene: THREE.Scene) {
-  const pmrem = new THREE.PMREMGenerator(rendu)
-  const piece = new RoomEnvironment()
-  scene.environment = pmrem.fromScene(piece, 0.04).texture
-  scene.environmentIntensity = 0.6
-  piece.dispose()
-  pmrem.dispose()
+/** Même lumière douce que dans le van, pour que les images des meubles leur ressemblent. */
+function eclairer(rendu: THREE.WebGLRenderer, scene: THREE.Scene) {
+  scene.environment = studio(rendu)
+  scene.environmentIntensity = INTENSITE
 }
 
 let vignettes: { rendu: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null
@@ -184,11 +180,7 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
     rendu.setSize(200, 150)
     rendu.toneMapping = THREE.NeutralToneMapping
     const scene = new THREE.Scene()
-    ambiance(rendu, scene)
-    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 1))
-    const s = new THREE.DirectionalLight('#fff4e2', 2.2)
-    s.position.set(-2, 4, 5)
-    scene.add(s)
+    eclairer(rendu, scene)
     vignettes = { rendu, scene, camera: new THREE.PerspectiveCamera(26, 200 / 150, 10, 60000) }
   }
   const { rendu, scene, camera } = vignettes
@@ -221,11 +213,7 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     rendu.setSize(900, 675)
     rendu.toneMapping = THREE.NeutralToneMapping
     scene.background = new THREE.Color('#dde4e4')
-    ambiance(rendu, scene)
-    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 1))
-    const s = new THREE.DirectionalLight('#fff4e2', 2.2)
-    s.position.set(...DIRECTIONS[vue]).add(new THREE.Vector3(-1.5, 2, 0))
-    scene.add(s)
+    eclairer(rendu, scene)
     for (const i of instances) {
       const g = groupeMeuble(i.meuble, materiaux)
       ouvrirGroupe(g, i.meuble, i.ouvert)

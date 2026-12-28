@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { instancesReelles } from '../modele/adaptation'
 import type { Projet, Vehicule } from '../modele/types'
+import { INTENSITE, studio } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Carrosserie, modeleVehicule, type Paroi } from './vehicule3d'
 import { liberer } from './Vue3D'
@@ -15,10 +16,8 @@ function preparer() {
   rendu.localClippingEnabled = true
   rendu.toneMapping = THREE.NeutralToneMapping
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight('#ffffff', '#93a5a3', 2.3))
-  const s = new THREE.DirectionalLight('#fff4e2', 1.9)
-  s.position.set(-3, 5, 2)
-  scene.add(s)
+  scene.environment = studio(rendu)
+  scene.environmentIntensity = INTENSITE
   return (atelier = { rendu, scene, camera: new THREE.PerspectiveCamera(24, L / H, 50, 90000) })
 }
 
