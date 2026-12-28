@@ -210,6 +210,25 @@ export interface ReglagesPoids {
   habillage?: number
 }
 
+/** Usage électrique. Les valeurs absentes sont celles proposées par l'application. */
+export interface ReglagesElectricite {
+  /** Mois du voyage, de 1 à 12. */
+  mois?: number
+  region?: 'nord' | 'centre' | 'sud' | 'espagne'
+  /** Part de la puissance du panneau vraiment récupérée, en %. */
+  rendement?: number
+  /** Part de la batterie que l'on accepte de vider, en %. */
+  utile?: number
+  /** Heures de route par jour. */
+  route?: number
+  /** Jours à tenir sans recharge. */
+  jours?: number
+  /** Réglages par appareil, voir cleReglage dans electricite.ts. */
+  appareils?: Record<string, { watts?: number; heures?: number }>
+  /** Appareils ajoutés à la main. */
+  autres?: { id: string; nom: string; watts: number; heures: number }[]
+}
+
 export interface Projet {
   version: 1
   nom: string
@@ -220,6 +239,7 @@ export interface Projet {
   /** Prix saisis par l'utilisateur pour la quincaillerie et les équipements, par nom d'article. */
   prix?: Record<string, number>
   poids?: ReglagesPoids
+  electricite?: ReglagesElectricite
   /** Masses saisies, par identifiant de véhicule. */
   masses?: Record<string, Masses>
 }
