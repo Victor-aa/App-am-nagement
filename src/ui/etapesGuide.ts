@@ -1,5 +1,6 @@
 import type { Onglet } from '../etat/etat'
 import { toutMesure } from '../modele/mesures'
+import { bilanPoids } from '../modele/poids'
 import type { Instance, Projet } from '../modele/types'
 
 export interface Vu { projet: Projet; onglet: Onglet; selection: string | null }
@@ -11,6 +12,8 @@ export interface EtapeVisite {
   onglet: Onglet
   /** Il faut un meuble choisi : la colonne de droite montre alors ses réglages. */
   choisir?: boolean
+  /** Au contraire, aucun meuble ne doit être choisi : la colonne de droite montre alors le résumé. */
+  resume?: boolean
   /** Vrai quand la personne a fait ce qui est demandé. */
   fait?: (avant: Projet, vu: Vu) => boolean
   /** L'étape suivante s'ouvre d'elle-même, car ce qui était désigné n'est plus à l'écran. */
@@ -38,6 +41,8 @@ export const VISITE: EtapeVisite[] = [
   { titre: 'Déplace-le', onglet: 'amenagement', choisir: true, cibles: ['.vue .toile'],
     texte: 'Fais-le glisser dans le van : il se colle aux parois et aux autres meubles. S’il gêne ou ne rentre pas, l’application le dit dans la colonne de droite.',
     fait: (a, { projet: p }) => autre(a, p, (x, y) => x.pos.some((t, k) => t !== y.pos[k])) },
+  { titre: 'Surveille le poids', onglet: 'amenagement', resume: true, cibles: ['[data-guide=poids]'],
+    texte: 'Ce que ton van peut encore porter, et si la charge est bien répartie. Pour ton van, donne les chiffres de ta carte grise : ceux de départ sont estimés.' },
   { titre: 'Crée tes propres meubles', onglet: 'amenagement', cibles: ['[data-guide=creer]'],
     texte: 'Si aucun meuble prêt ne te convient, ce bouton ouvre l’atelier : tu y assembles tes panneaux et tes barres, pièce par pièce. Tu l’essaieras plus tard.' },
   { titre: 'Mesure ton vrai van', onglet: 'amenagement', cibles: ['.mesurer'],
@@ -74,6 +79,8 @@ export const PARCOURS: EtapeProjet[] = [
     texte: 'Cette colonne signale les meubles qui se touchent, dépassent ou ne s’ouvrent pas en entier.' },
   { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),
     texte: 'À faire avant d’acheter ou de couper : les cotes de départ sont en partie estimées. Les meubles suivent tes mesures.' },
+  { id: 'poids', titre: 'Contrôler le poids', onglet: 'amenagement', cible: '[data-guide=poids]', faite: (p) => { const b = bilanPoids(p); return !b.masses.ptacEstime && !b.masses.videEstime && !b.alertes.length },
+    texte: 'Donne les chiffres de ta carte grise : une surcharge ou une charge mal répartie est signalée ici.' },
   { id: 'decoupe', titre: 'Acheter et couper le bois', onglet: 'decoupe', cible: '[data-guide=onglet-decoupe]', faite: () => null,
     texte: 'Dans cet onglet : la liste de courses avec des prix indicatifs, et les plans de découpe à emporter en PDF.' },
   { id: 'montage', titre: 'Monter les meubles', onglet: 'notice', cible: '[data-guide=onglet-notice]', faite: () => null,

@@ -46,7 +46,7 @@ function Visite({ n }: { n: number }) {
   const preparer = () => {
     const s = useEtat.getState(), l = s.projet.instances
     const choisi = l.find((i) => i.id === s.selection) ?? l.findLast((i) => i.meuble.modele === A_AJOUTER) ?? l[0]
-    useEtat.setState({ onglet: e.onglet, selection: e.choisir ? choisi?.id ?? null : s.selection })
+    useEtat.setState({ onglet: e.onglet, selection: e.resume ? null : e.choisir ? choisi?.id ?? null : s.selection })
   }
   useEffect(preparer, [])
   const arrivee = useRef(true)
@@ -58,7 +58,7 @@ function Visite({ n }: { n: number }) {
     else setFait(true)
   }, [projet, onglet, selection])
   return (
-    <Bulle cibles={e.cibles} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection)}>
+    <Bulle cibles={e.cibles} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection) || (!!e.resume && !!selection)}>
       {fin ? <>
         <button onClick={quitterVisite}>Rester sur l’exemple</button>
         <button className="principal" onClick={() => { quitterVisite(); useGuide.setState({ creer: true }); essayer(allerAccueil) }}>Créer mon projet</button>
@@ -115,7 +115,7 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
   const fermer = () => useGuide.setState({ fenetre: false })
   const enCours = visite && visite.etape > 0 && projets.some((p) => p.id === visite.projetId)
   const montrer = (id: string, onglet: (typeof PARCOURS)[number]['onglet']) => {
-    useEtat.setState({ onglet, ...(id === 'verifier' && { selection: null }) })
+    useEtat.setState({ onglet, ...((id === 'verifier' || id === 'poids') && { selection: null }) })
     useGuide.setState({ montre: id, fenetre: false })
   }
   return (

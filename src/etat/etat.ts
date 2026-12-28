@@ -5,7 +5,7 @@ import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../mode
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
+import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -45,6 +45,8 @@ interface Etat {
   catalogue: Vehicule[]
   vehiculesPerso: Vehicule[]
   meublesPerso: Meuble[]
+  /** Chiffres de carte grise déjà saisis, par véhicule : ils servent à tous les projets. */
+  masses: Record<string, Masses>
   message: Message | null
 }
 
@@ -61,7 +63,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 
 export const useEtat = create<Etat>()(() => ({
   pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
-  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], message: null,
+  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null,
 }))
 
 const set = useEtat.setState
@@ -273,6 +275,20 @@ export function changerPrix(nom: string, prix: number | null) {
   void ecrireJson('prix.json', liste)
 }
 
+/** Réglage du voyage (passagers, eau, bagages) ; undefined revient à la valeur proposée. */
+export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p, poids: propre({ ...p.poids, ...c }) }))
+
+/** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
+export function changerMasses(c: Masses) {
+  const id = get().projet.vehicule.id
+  const masses = { ...get().masses, [id]: propre({ ...get().projet.masses?.[id], ...c }) }
+  set({ masses })
+  modifierProjet((p) => ({ ...p, masses: { ...p.masses, [id]: masses[id] } }))
+  void ecrireJson('masses.json', masses)
+}
+
+const propre = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+
 /** Change un matériau et remet à jour l'épaisseur de toutes les pièces qui l'utilisent. */
 export function changerMateriau(m: Materiau) {
   const { projet } = get()
@@ -471,7 +487,7 @@ export async function sauverProjet() {
 }
 
 function afficher(id: string, p: Projet) {
-  set({ projetId: id, projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+  set({ projetId: id, projet: { ...mettreAJour(p), masses: { ...p.masses, ...get().masses } }, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
 /** Range un projet nouveau, ou venu d'un fichier, puis l'ouvre. */
@@ -545,11 +561,12 @@ export async function demarrer() {
   for (const v of catalogue) originaux.set(v.id, v)
   const exemple = vehiculeExemple(catalogue)
   if (exemple) originaux.set(exemple.id, exemple)
-  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets] = await Promise.all([
+  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
+    lireJson<Record<string, Masses>>('masses.json', {}),
   ])
-  set({ projets })
+  set({ projets, masses })
   try { await reprendreAncien() } catch (e) { console.error('Ancien aménagement non repris', e); dire('Ton ancien aménagement n’a pas pu être repris. Il est intact : relance l’application pour réessayer.', true) }
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
   set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], materiaux) })
