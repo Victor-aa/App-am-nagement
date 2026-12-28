@@ -5,13 +5,14 @@ import {
 } from '../etat/etat'
 import { poidsMeuble, poidsPiece } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
+import { bornesTaille, modele } from '../modele/meublesPrets'
 import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
 import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
 import type { NomVue } from '../scene/Vue3D'
 import { Matrix4 } from 'three'
-import { calculer, Choix, Cote, dansUnChamp, mm, nombre, Section, Texte } from './commun'
+import { calculer, Choix, Cote, cotesPermises, dansUnChamp, mm, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 
 const AXES = ['X', 'Y', 'Z']
 const NOMS_AXES = ['Largeur (X)', 'Hauteur (Y)', 'Profondeur (Z)']
@@ -246,6 +247,8 @@ function ActionsPieces() {
 function InspecteurAtelier({ m }: { m: Meuble }) {
   const { projet } = useEtat()
   const net = recadrer(m).meuble
+  const mod = modele(m.modele)
+  const limites = mod && bornesTaille(mod, m, projet.materiaux)
   const maj = (q: Meuble['quincaillerie']) => modifierAtelier((x) => ({ ...x, quincaillerie: q }))
   return (
     <>
@@ -253,8 +256,15 @@ function InspecteurAtelier({ m }: { m: Meuble }) {
         <Texte nom="Nom" valeur={m.nom} surChange={(nom) => modifierAtelier((x) => ({ ...x, nom }))} />
       </Section>
       {m.pieces.length > 0 && <Section titre="Dimensions hors tout">
-        {NOMS_AXES.map((n, a) => <Cote key={n} nom={n} couleur={COULEURS[a]} valeur={net.taille[a]} min={5} max={5000}
-          surChange={(v) => modifierAtelier((x) => { const y = x.modele ? x : recadrer(x).meuble; const t: V3 = [...y.taille]; t[a] = v; return tailler(y, t) }, [])} />)}
+        {NOMS_AXES.map((n, a) => <Cote key={n} nom={n} couleur={COULEURS[a]} valeur={net.taille[a]} {...cotesPermises(limites, a)}
+          surChange={(v) => {
+            const y = m.modele ? m : net
+            const t: V3 = [...y.taille]
+            t[a] = v
+            const n = tailler(y, t)
+            if (n.taille[a] === y.taille[a]) return REFUS_ETIRER
+            modifierAtelier(() => n, [])
+          }} />)}
         <p className="aide">Les panneaux s’allongent, les épaisseurs et les assemblages restent en place.</p>
         <p className="total"><span>Poids estimé</span><b>{nombre(poidsMeuble(m, projet.materiaux), 1)} kg</b></p>
       </Section>}
