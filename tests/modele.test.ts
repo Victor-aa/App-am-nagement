@@ -4,6 +4,10 @@ import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
 import { bornes, etirer } from '../src/modele/etirer'
 import { listeDebit, surfacePiece } from '../src/modele/debit'
 import { controler } from '../src/modele/controles'
+import { controlerOuvertures, encombrementOuvert, mouvements, nettoyerOuvertures, ouvertureSimple, toutOuvert } from '../src/modele/ouvertures'
+import { matricePiece } from '../src/modele/controles'
+import { Matrix3, Matrix4, Vector3 } from 'three'
+import { OBB } from 'three/addons/math/OBB.js'
 import type { Meuble, V3, Vehicule } from '../src/modele/types'
 
 const mats = MATERIAUX_DE_BASE
@@ -29,6 +33,67 @@ describe('meubles prêts', () => {
           expect(commun, `${p.nom} et ${q.nom}`).toBe(false)
         }
       })
+})
+
+describe('ouvertures', () => {
+  const obb = (m: Meuble, d: ReturnType<typeof mouvements>) => m.pieces.map((p) => {
+    const mat = (d.get(p.id) ?? new Matrix4()).clone().multiply(matricePiece(p))
+    return new OBB(new Vector3().setFromMatrixPosition(mat), new Vector3(...p.taille).multiplyScalar(0.5).subScalar(0.6).max(new Vector3(0.05, 0.05, 0.05)), new Matrix3().setFromMatrix4(mat))
+  })
+  const cas = MODELES.flatMap((m) => {
+    const extremes = m.params.length ? [Object.fromEntries(m.params.map((q) => [q.cle, q.min])), Object.fromEntries(m.params.map((q) => [q.cle, q.max]))] : []
+    return [m.taille, m.min, m.max].flatMap((taille) => [undefined, ...extremes].map((params) => construireMeuble(m, mats, { taille, params }))).filter((b) => b.ouvertures!.length)
+  })
+  for (const b of cas)
+    it(`${b.nom} ${b.taille.join(' × ')} ${JSON.stringify(b.params)} : rien ne se traverse, fermé, ouvert ou séparément`, () => {
+      expect(new Set(b.ouvertures!.map((o) => o.id)).size).toBe(b.ouvertures!.length)
+      for (const etat of [{}, toutOuvert(b), ...b.ouvertures!.map((o) => ({ [o.id]: 1 }))]) {
+        const boites = obb(b, mouvements(b, etat))
+        for (let i = 0; i < boites.length; i++) {
+          const pts = boites[i]
+          const bas = pts.center.y - pts.halfSize.dot(new Vector3(...[0, 1, 2].map((k) => Math.abs(pts.rotation.elements[k * 3 + 1])) as V3))
+          expect(bas, `${b.pieces[i].nom} sous le plancher`).toBeGreaterThan(-0.1)
+          for (let j = i + 1; j < boites.length; j++)
+            expect(boites[i].intersectsOBB(boites[j]), `${b.pieces[i].nom} et ${b.pieces[j].nom} (${Object.keys(etat)})`).toBe(false)
+        }
+      }
+    })
+  it('les lits atteignent la taille demandée une fois dépliés', () => {
+    const deplie = (id: string) => { const b = construireMeuble(MODELES.find((m) => m.id === id)!, mats); return encombrementOuvert(b, { [b.ouvertures!.find((o) => o.genre === 'lit')!.id]: 1 }) }
+    expect(deplie('peignelong')[2]).toBe(1900)
+    expect(deplie('peignelarg')[2]).toBe(1150)
+    expect(deplie('litportefeuille')[2]).toBe(1900)
+    expect(deplie('dinette').slice(0, 1)).toEqual([1900])
+  })
+  it('garde les mêmes identifiants quand le meuble est recalculé', () => {
+    const m = MODELES.find((x) => x.id === 'cuisine')!
+    expect(construireMeuble(m, mats).ouvertures!.map((o) => o.id)).toEqual(construireMeuble(m, mats, { taille: [1200, 900, 500] }).ouvertures!.map((o) => o.id))
+  })
+  it('suit le meuble étiré et oublie les pièces supprimées', () => {
+    const b: Meuble = { ...construireMeuble(MODELES.find((x) => x.id === 'basportes')!, mats), modele: undefined }
+    const r = etirer(b, [1000, 700, 600])
+    const porte = r.pieces.find((q) => q.nom === 'Porte 2')!
+    const e = r.ouvertures![1].etapes[0]
+    expect(e.pivot[0]).toBeCloseTo(porte.pos[0] + porte.taille[0], 0)
+    expect(e.pivot[2]).toBe(600)
+    expect(nettoyerOuvertures({ ...r, pieces: r.pieces.filter((q) => q !== porte) }).ouvertures).toHaveLength(1)
+  })
+  it('ouvre une façade faite à la main vers l’avant', () => {
+    const b = construireMeuble(MODELES.find((x) => x.id === 'basportes')!, mats, { params: { portes: 1 } })
+    const porte = b.pieces.find((q) => q.nom === 'Porte')!
+    for (const sens of ['gauche', 'droite', 'haut', 'bas'] as const) {
+      const o = ouvertureSimple([porte], sens)
+      const c = new Vector3(400, 350, 392).applyMatrix4(mouvements({ ...b, ouvertures: [o] }, { [o.id]: 1 }).get(porte.id)!)
+      expect(c.z, sens).toBeGreaterThan(650)
+    }
+  })
+  it('signale une porte bloquée par le meuble d’en face', () => {
+    const v: Vehicule = { id: 'x', marque: '', modele: '', variante: '', fichier: null, dimensions: { longueur: 5000, largeur: 2000, hauteur: 2500 }, chargement: { longueur: 3000, largeur: 1800, hauteur: 1900, position: { x: 0, y: 600, z: 0 } }, passagesRoue: null }
+    const meuble = construireMeuble(MODELES.find((x) => x.id === 'basportes')!, mats)
+    const a = { id: 'a', meuble, pos: [0, 0, -700] as V3, rotY: 0 }
+    expect(controlerOuvertures([a, { id: 'b', meuble, pos: [0, 0, 600], rotY: 180 }], v)).toEqual([])
+    expect(controlerOuvertures([a, { id: 'b', meuble, pos: [0, 0, 0], rotY: 180 }], v)).toHaveLength(4)
+  })
 })
 
 describe('étirer un meuble libre', () => {

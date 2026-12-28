@@ -60,6 +60,24 @@ export interface Piece {
   poids?: number
 }
 
+export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit'
+
+/** Un mouvement simple. Pivot et axe sont donnés meuble fermé, dans le repère du meuble. */
+export interface Etape {
+  pieces: string[]
+  type: 'tourner' | 'glisser'
+  axe: Axe
+  pivot: V3
+  /** Degrés ou millimètres, signés. */
+  valeur: number
+  /** Part de la course totale (0 à 1) pendant laquelle l'étape se joue. */
+  de: number
+  a: number
+}
+
+/** Ce qui s'ouvre d'un seul geste. Les étapes d'une même pièce s'appliquent dans l'ordre de la liste. */
+export interface Ouverture { id: string; nom: string; genre: GenreOuverture; etapes: Etape[] }
+
 export interface Quincaillerie { nom: string; quantite: number }
 
 export interface ChoixMateriaux { structure: string; facade: string; fond: string }
@@ -71,6 +89,7 @@ export interface Meuble {
   taille: V3
   pieces: Piece[]
   quincaillerie: Quincaillerie[]
+  ouvertures?: Ouverture[]
   /** Présent tant que le meuble suit un modèle paramétrable ; retiré dès qu'une pièce est modifiée à la main. */
   modele?: string
   params?: Record<string, number>
@@ -86,6 +105,8 @@ export interface Instance {
   pos: V3
   /** Degrés autour de la verticale. */
   rotY: number
+  /** Avancement de chaque ouverture, de 0 (fermée) à 1 (ouverte). */
+  ouvert?: Record<string, number>
 }
 
 export interface Chargement {

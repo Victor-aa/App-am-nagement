@@ -1,6 +1,7 @@
 import polygonClipping, { type Polygon } from 'polygon-clipping'
 import * as THREE from 'three'
 import { matriceInstance, matricePiece } from '../modele/controles'
+import { mouvements, type Etat } from '../modele/ouvertures'
 import type { Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
 
@@ -113,6 +114,20 @@ export function groupeMeuble(m: Meuble, materiaux: Materiau[]) {
   return g
 }
 
+/** Met les pièces d'un groupe à leur place pour un état d'ouverture. */
+export function ouvrirGroupe(g: THREE.Object3D, m: Meuble, etat: Etat | undefined) {
+  const mv = mouvements(m, etat)
+  const pieces = new Map(m.pieces.map((p) => [p.id, p]))
+  for (const mesh of g.children) {
+    const p = pieces.get(mesh.userData.piece as string)
+    if (!p) continue
+    mesh.matrix.copy(matricePiece(p))
+    const d = mv.get(p.id)
+    if (d) mesh.matrix.premultiply(d)
+    mesh.matrixWorldNeedsUpdate = true
+  }
+}
+
 export function placerGroupe(g: THREE.Object3D, i: Instance) {
   g.matrixAutoUpdate = false
   g.matrix.copy(matriceInstance(i))
@@ -138,6 +153,8 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
   }
   const { rendu, scene, camera } = vignettes
   const g = groupeMeuble(m, materiaux)
+  // Un lit se reconnaît mieux déplié.
+  ouvrirGroupe(g, m, Object.fromEntries((m.ouvertures ?? []).filter((o) => o.genre === 'lit').map((o) => [o.id, 1])))
   scene.add(g)
   g.updateMatrixWorld(true)
   const b = new THREE.Box3().setFromObject(g)
@@ -170,6 +187,7 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     scene.add(s)
     for (const i of instances) {
       const g = groupeMeuble(i.meuble, materiaux)
+      ouvrirGroupe(g, i.meuble, i.ouvert)
       placerGroupe(g, i)
       scene.add(g)
     }

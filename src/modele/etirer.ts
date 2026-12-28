@@ -56,12 +56,17 @@ function correspondance(pieces: Piece[], a: Axe, avant: number, apres: number): 
 /** Redimensionne un meuble libre en gardant les épaisseurs et les assemblages. */
 export function etirer(meuble: Meuble, taille: V3): Meuble {
   const pieces: Piece[] = structuredClone(meuble.pieces)
+  const ouvertures = structuredClone(meuble.ouvertures)
   const nouvelle: V3 = [...meuble.taille]
   for (const a of [0, 1, 2] as Axe[]) {
     if (Math.abs(taille[a] - meuble.taille[a]) < 0.5) continue
     const f = correspondance(meuble.pieces, a, meuble.taille[a], taille[a])
     if (!f) continue
     nouvelle[a] = taille[a]
+    for (const e of ouvertures?.flatMap((o) => o.etapes) ?? []) {
+      e.pivot[a] = f(e.pivot[a])
+      if (e.type === 'glisser' && e.axe === a) e.valeur = Math.round((e.valeur * taille[a]) / meuble.taille[a])
+    }
     for (const p of pieces) {
       if (!sansRotation(p)) {
         const c = p.pos[a] + p.taille[a] / 2
@@ -87,7 +92,7 @@ export function etirer(meuble: Meuble, taille: V3): Meuble {
       }
     }
   }
-  return { ...meuble, taille: nouvelle, pieces }
+  return { ...meuble, taille: nouvelle, pieces, ouvertures }
 }
 
 /** Boîte englobante des pièces, rotations comprises. */
@@ -123,6 +128,7 @@ export function recadrer(meuble: Meuble): { meuble: Meuble; decalage: V3 } {
       ...meuble,
       taille: [arr(max[0] - min[0]), arr(max[1] - min[1]), arr(max[2] - min[2])],
       pieces: meuble.pieces.map((p) => ({ ...p, pos: p.pos.map((v, a) => arr(v - min[a])) as V3 })),
+      ouvertures: meuble.ouvertures?.map((o) => ({ ...o, etapes: o.etapes.map((e) => ({ ...e, pivot: e.pivot.map((v, a) => arr(v - min[a])) as V3 })) })),
     },
     decalage: min,
   }
