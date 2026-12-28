@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 
 const materiau = (couleur: string) => new THREE.LineBasicMaterial({ color: couleur, depthTest: false, transparent: true })
-const TRAITS = { cote: materiau('#c2410c'), espace: materiau('#0f6a78') }
+const TRAITS = { cote: materiau('#c0562a'), espace: materiau('#2c5f4c') }
 
 export const mm = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR')
 
