@@ -62,17 +62,20 @@ const inscrit = JSON.parse(readFileSync(reglage, 'utf8'))
 assert.equal(inscrit.autre, 1)
 assert.ok(JSON.parse(readFileSync(path.join(bureau, 'claude_desktop_config.json'), 'utf8')).mcpServers['atelier-van'])
 assert.ok(inscrit.mcpServers.voisin && existsSync(`${reglage}.avant-atelier-van`))
-const [, cree] = await claude([['voir_amenagement', {}], ['creer_meuble', {
+const [, cree, ouvert] = await claude([['voir_amenagement', {}], ['creer_meuble', {
   nom: 'Niche de Claude', destination: 'les_deux', quincaillerie: [{ nom: 'Vis 4 × 40 mm', quantite: 8 }],
   pieces: [
     { nom: 'Côté gauche', genre: 'panneau', materiau: 'bouleau15', taille: [15, 400, 300], pos: [0, 0, 0] },
     { nom: 'Côté droit', genre: 'panneau', materiau: 'bouleau15', taille: [15, 400, 300], pos: [485, 0, 0] },
     { nom: 'Dessous', genre: 'panneau', materiau: 'bouleau15', taille: [470, 15, 300], pos: [15, 0, 0] },
     { nom: 'Dessus', genre: 'panneau', materiau: 'bouleau15', taille: [470, 15, 300], pos: [15, 385, 0] },
+    { nom: 'Porte', genre: 'panneau', materiau: 'bouleau15', taille: [500, 400, 15], pos: [0, 0, 300] },
   ],
-}], ['voir_image', {}]])
+  ouvertures: [{ nom: 'Porte', sens: 'gauche', pieces: ['Porte'] }],
+}], ['voir_image', { ouvert: true }]])
 assert.deepEqual(JSON.parse(cree[0].text).anomalies, [])
 writeFileSync('essai-claude-meuble.png', Buffer.from(cree[1].data, 'base64'))
+writeFileSync('essai-claude-ouvert.png', Buffer.from(ouvert[1].data, 'base64'))
 await page.locator('.carte', { hasText: 'Niche de Claude' }).waitFor()
 await page.waitForTimeout(2000)
 await page.screenshot({ path: 'essai-claude-vehicule.png' })

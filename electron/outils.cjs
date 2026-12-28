@@ -47,6 +47,18 @@ const QUINCAILLERIE = {
   type: 'array', maxItems: 100, description: 'Articles à acheter : vis, charnières, glissières…',
   items: { type: 'object', additionalProperties: false, required: ['nom', 'quantite'], properties: { nom: texte('Article'), quantite: { type: 'number' } } },
 }
+const OUVERTURES = {
+  type: 'array', maxItems: 50,
+  description: 'Portes, couvercles et tiroirs qui s’ouvrent dans l’application. Remplace toutes les ouvertures du meuble ; une liste vide les retire.',
+  items: {
+    type: 'object', additionalProperties: false, required: ['nom', 'sens', 'pieces'],
+    properties: {
+      nom: texte('Par exemple « Porte gauche » ou « Tiroir 1 »'),
+      sens: { type: 'string', enum: ['gauche', 'droite', 'haut', 'bas', 'tiroir'], description: 'Côté de la charnière vu de face : gauche, droite, haut (porte relevante, ou couvercle si la pièce est à plat) ou bas (abattant). tiroir : glisse vers l’avant.' },
+      pieces: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Noms exacts des pièces qui bougent ensemble. Pour un tiroir : façade, côtés, avant, arrière et fond.' },
+    },
+  },
+}
 const outil = (name, title, description, properties = {}, required = [], lecture = false) => ({
   name, title, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
   annotations: { title, readOnlyHint: lecture, destructiveHint: false, openWorldHint: false },
@@ -58,17 +70,18 @@ const OUTILS = [
   outil('lire_meuble', 'Lire un meuble', 'Renvoie toutes les pièces d’un meuble posé, de la bibliothèque ou d’un modèle prêt, avec une image.', { id: texte('Identifiant du meuble') }, ['id'], true),
   outil('voir_image', 'Voir une image', 'Image 3D d’un meuble, ou de tout l’aménagement si aucun identifiant n’est donné.', {
     id: texte('Identifiant du meuble'), vue: { type: 'string', enum: ['avant', 'arriere', 'dessus'], description: 'Par défaut : avant (trois quarts)' },
+    ouvert: { type: 'boolean', description: 'Vrai pour montrer portes, tiroirs et lits ouverts' },
   }, [], true),
   outil('creer_meuble', 'Créer un meuble', 'Crée un meuble sur mesure, pièce par pièce. Renvoie une image et les anomalies à corriger.', {
-    nom: texte('Nom du meuble'), pieces: PIECES, quincaillerie: QUINCAILLERIE, destination: DESTINATION, position: POSITION, rotation: ROTATION,
+    nom: texte('Nom du meuble'), pieces: PIECES, ouvertures: OUVERTURES, quincaillerie: QUINCAILLERIE, destination: DESTINATION, position: POSITION, rotation: ROTATION,
   }, ['nom', 'pieces']),
   outil('creer_depuis_modele', 'Créer depuis un meuble prêt', 'Crée un meuble à partir d’un modèle prêt (voir lister_modeles). À préférer quand un modèle correspond : ses options restent réglables dans l’application.', {
     modele: texte('Identifiant du modèle'), nom: texte('Nom du meuble'), taille: v3('Largeur, hauteur, profondeur en mm'),
     options: { type: 'object', additionalProperties: { type: 'number' }, description: 'Options du modèle, par leur clé' },
     materiaux: CHOIX_MATERIAUX, destination: DESTINATION, position: POSITION, rotation: ROTATION,
   }, ['modele']),
-  outil('modifier_meuble', 'Modifier un meuble', 'Modifie un meuble posé ou de la bibliothèque. « pieces » remplace toute la liste des pièces ; « taille » étire le meuble en gardant les épaisseurs.', {
-    id: texte('Identifiant du meuble'), nom: texte('Nouveau nom'), taille: v3('Largeur, hauteur, profondeur en mm'), pieces: PIECES, quincaillerie: QUINCAILLERIE,
+  outil('modifier_meuble', 'Modifier un meuble', 'Modifie un meuble posé ou de la bibliothèque. « pieces » remplace toute la liste des pièces, et les ouvertures suivent les pièces de même nom ; « taille » étire le meuble en gardant les épaisseurs.', {
+    id: texte('Identifiant du meuble'), nom: texte('Nouveau nom'), taille: v3('Largeur, hauteur, profondeur en mm'), pieces: PIECES, ouvertures: OUVERTURES, quincaillerie: QUINCAILLERIE,
     options: { type: 'object', additionalProperties: { type: 'number' }, description: 'Pour un meuble qui suit encore un modèle prêt' }, materiaux: CHOIX_MATERIAUX,
   }, ['id']),
   outil('placer_meuble', 'Placer un meuble', 'Pose dans le véhicule un meuble de la bibliothèque, ou déplace un meuble déjà posé.', { id: texte('Identifiant du meuble'), position: POSITION, rotation: ROTATION }, ['id']),
@@ -86,7 +99,7 @@ const CONSIGNES = `Atelier Van est l'application de l'utilisateur pour concevoir
 Toutes les longueurs sont en millimètres.
 Repère d'un meuble : x = largeur, de gauche à droite vu de face ; y = hauteur ; z = profondeur, façade vers +z ; origine au coin bas arrière gauche.
 Repère du véhicule : origine au centre du plancher de chargement, y vers le haut, +z vers l'avant du véhicule, +x vers le côté gauche (conducteur en France), -x vers le côté droit.
-Méthode : appelle voir_amenagement, puis pars d'un modèle prêt s'il convient, sinon décris chaque pièce. Les pièces se touchent sans se chevaucher : une tablette entre deux côtés mesure la largeur moins deux épaisseurs. Laisse 2 mm de jeu autour des portes et façades, et 13 mm de chaque côté d'un tiroir pour les glissières. Compte la quincaillerie.
+Méthode : appelle voir_amenagement, puis pars d'un modèle prêt s'il convient, sinon décris chaque pièce. Les pièces se touchent sans se chevaucher : une tablette entre deux côtés mesure la largeur moins deux épaisseurs. Laisse 2 mm de jeu autour des portes et façades, et 13 mm de chaque côté d'un tiroir pour les glissières. Déclare dans « ouvertures » chaque porte, couvercle et tiroir, et vérifie-les avec voir_image et ouvert à vrai. Compte la quincaillerie.
 Regarde l'image renvoyée et corrige les anomalies avant d'annoncer que c'est fait. Si l'utilisateur ne donne pas une cote, choisis une valeur usuelle qui tient dans son véhicule et dis-la-lui.
 Certaines cotes de véhicule sont estimées : rappelle de les mesurer avant de couper.`
 

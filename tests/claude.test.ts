@@ -83,4 +83,30 @@ describe('outils de Claude', () => {
     modifierAtelier((m) => ({ ...m, nom: 'En cours' }))
     expect((await executer('modifier_meuble', { id, nom: 'Autre' })).erreur).toContain('atelier')
   })
+  it('crée des portes et des tiroirs qui s’ouvrent, avec le pivot dans le repère final', async () => {
+    const porte = { nom: 'Porte', genre: 'panneau', materiau: 'peuplier15', taille: [500, 400, 15], pos: [0, 0, 300] }
+    const decale = [...boite, porte].map((p) => ({ ...p, pos: [p.pos[0] + 100, p.pos[1], p.pos[2]] }))
+    const { id_bibliotheque: id } = await lire('creer_meuble', { nom: 'Placard', pieces: decale, ouvertures: [{ nom: 'Porte', sens: 'droite', pieces: ['Porte'] }] })
+    const meuble = () => useEtat.getState().meublesPerso.find((m) => m.id === id)!
+    expect(meuble().ouvertures).toMatchObject([{ genre: 'porte', etapes: [{ pivot: [500, 0, 315], pieces: [meuble().pieces[3].id] }] }])
+    // Les pièces sont recréées : la porte doit rester ouvrante, à sa nouvelle place.
+    await lire('modifier_meuble', { id, pieces: [...boite, { ...porte, taille: [450, 400, 15] }] })
+    expect(meuble().ouvertures).toMatchObject([{ etapes: [{ pivot: [450, 0, 315], pieces: [meuble().pieces[3].id] }] }])
+    expect((await lire('lire_meuble', { id })).ouvertures).toEqual([{ nom: 'Porte', sens: 'droite', pieces: ['Porte'] }])
+    expect((await executer('modifier_meuble', { id, ouvertures: [{ nom: 'X', sens: 'bas', pieces: ['Rien'] }] })).erreur).toContain('Rien')
+    await lire('modifier_meuble', { id, ouvertures: [] })
+    expect(meuble().ouvertures).toEqual([])
+  })
+  it('garde les ouvertures d’un modèle prêt dont les pièces sont réécrites', async () => {
+    for (const modele of ['tiroirs', 'placardhaut', 'banquette']) {
+      const { id_bibliotheque: id } = await lire('creer_depuis_modele', { modele })
+      const avant = await lire('lire_meuble', { id })
+      const pivots = () => useEtat.getState().meublesPerso.find((m) => m.id === id)!.ouvertures!.map((o) => o.etapes[0].pivot)
+      const p = pivots()
+      expect((await lire('modifier_meuble', { id, pieces: avant.pieces })).anomalies).toEqual([])
+      expect((await lire('lire_meuble', { id })).ouvertures).toEqual(avant.ouvertures)
+      expect(avant.ouvertures.length).toBeGreaterThan(0)
+      if (modele === 'placardhaut') pivots().forEach((v, i) => v.slice(1).forEach((x, a) => expect(Math.abs(x - p[i][a + 1])).toBeLessThan(3)))
+    }
+  })
 })

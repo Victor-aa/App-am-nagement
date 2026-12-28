@@ -3,12 +3,13 @@ import { changerInstance, changerMateriaux, detacher, dire, poserMeuble, supprim
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
+import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { ecrireJson, type ReponseClaude } from '../plateforme'
 import { photo, type VueImage } from '../scene/pieces3d'
-import { anomalies, estV3, lirePieces } from './pieces'
+import { anomalies, decrireOuvertures, estV3, lireOuvertures, lirePieces, suivreOuvertures } from './pieces'
 
 type Args = Record<string, unknown>
 const get = useEtat.getState
@@ -64,12 +65,12 @@ const materiauxDe = (m: Meuble) => {
   const { materiaux } = get().projet
   return [...materiaux, ...(m.materiauxInclus ?? []).filter((x) => !materiaux.some((y) => y.id === x.id))]
 }
-const image = (m: Meuble, vue: VueImage = 'avant') => photo([{ id: '?', meuble: m, pos: [0, 0, 0], rotY: 0 }], materiauxDe(m), vue)
+const image = (m: Meuble, vue: VueImage = 'avant', ouvert = false) => photo([{ id: '?', meuble: m, pos: [0, 0, 0], rotY: 0, ouvert: ouvert ? toutOuvert(m) : undefined }], materiauxDe(m), vue)
 const lireVue = (v: unknown): VueImage => (v === 'arriere' || v === 'dessus' ? v : 'avant')
 
 function alertes() {
   const { instances, vehicule } = get().projet
-  return controler(instances, vehicule).map((a) => ({ id: a.instance, probleme: `« ${instances.find((i) => i.id === a.instance)!.meuble.nom} » ${a.texte}` }))
+  return [...controler(instances, vehicule), ...controlerOuvertures(instances, vehicule)].map((a) => ({ id: a.instance, probleme: `« ${instances.find((i) => i.id === a.instance)!.meuble.nom} » ${a.texte}` }))
 }
 
 async function ecrireBibliotheque(liste: Meuble[]) {
@@ -155,7 +156,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
     const m = mod ? construireMeuble(mod, get().projet.materiaux) : trouver(id).meuble
     return {
       texte: json({
-        nom: m.nom, taille: m.taille, modele: m.modele, options: m.params, materiaux: m.materiaux, quincaillerie: m.quincaillerie,
+        nom: m.nom, taille: m.taille, modele: m.modele, options: m.params, materiaux: m.materiaux, quincaillerie: m.quincaillerie, ouvertures: decrireOuvertures(m),
         pieces: m.pieces.map((p) => ({
           nom: p.nom, genre: p.genre, ...(p.materiau && { materiau: p.materiau }), taille: p.taille, pos: p.pos,
           ...(p.genre !== 'equipement' && { axe: AXES[p.axe] }), ...(p.rot.some(Boolean) && { rot: p.rot }), ...(p.fil !== 'libre' && { fil: p.fil }),
@@ -167,16 +168,16 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
   },
 
   voir_image(a) {
-    if (a.id !== undefined) { const m = trouver(chaine(a, 'id')).meuble; return { texte: m.nom, image: image(m, lireVue(a.vue)) } }
+    if (a.id !== undefined) { const m = trouver(chaine(a, 'id')).meuble; return { texte: m.nom, image: image(m, lireVue(a.vue), a.ouvert === true) } }
     const { instances, materiaux, vehicule: { chargement: c } } = get().projet
-    return { texte: 'Aménagement complet. Le cadre bleu est le volume de chargement ; la carrosserie n’est pas dessinée.', image: photo(instances, materiaux, lireVue(a.vue), [c.largeur, c.hauteur, c.longueur]) }
+    return { texte: 'Aménagement complet. Le cadre bleu est le volume de chargement ; la carrosserie n’est pas dessinée.', image: photo(a.ouvert === true ? instances.map((i) => ({ ...i, ouvert: toutOuvert(i.meuble) })) : instances, materiaux, lireVue(a.vue), [c.largeur, c.hauteur, c.longueur]) }
   },
 
   creer_meuble(a) {
     const nom = chaine(a, 'nom')
     const pieces = lirePieces(a.pieces, get().projet.materiaux)
     const quincaillerie = a.quincaillerie === undefined ? [] : lireQuincaillerie(a.quincaillerie)
-    const { meuble } = recadrer({ id: nouvelId('m'), nom, categorie: 'Mes meubles', taille: [0, 0, 0], pieces, quincaillerie })
+    const { meuble } = recadrer({ id: nouvelId('m'), nom, categorie: 'Mes meubles', taille: [0, 0, 0], pieces, quincaillerie, ouvertures: a.ouvertures === undefined ? [] : lireOuvertures(a.ouvertures, pieces) })
     return ranger(meuble, a, anomalies(meuble.pieces))
   },
 
@@ -197,9 +198,15 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
     let m = t.meuble
     const mod = modele(m.modele)
     const taille = triplet(a, 'taille')
-    if ((a.options !== undefined || a.materiaux !== undefined) && (!mod || a.pieces !== undefined))
+    if ((a.options !== undefined || a.materiaux !== undefined) && (!mod || a.pieces !== undefined || a.ouvertures !== undefined))
       throw new Error('« options » et « materiaux » ne servent qu’à un meuble qui suit un modèle prêt. Ici, donne « pieces ».')
-    if (a.pieces !== undefined) m = recadrer(detacher({ ...m, pieces: lirePieces(a.pieces, materiauxDe(m)) })).meuble
+    const notes: string[] = []
+    if (a.pieces !== undefined) {
+      const pieces = lirePieces(a.pieces, materiauxDe(m))
+      const s = a.ouvertures === undefined ? suivreOuvertures(m, pieces) : { ouvertures: lireOuvertures(a.ouvertures, pieces), notes: [] }
+      notes.push(...s.notes)
+      m = recadrer(detacher({ ...m, pieces, ouvertures: s.ouvertures })).meuble
+    } else if (a.ouvertures !== undefined) m = detacher({ ...m, ouvertures: lireOuvertures(a.ouvertures, m.pieces) })
     if (mod && (a.options !== undefined || a.materiaux !== undefined)) m = reconstruire(m, { params: lireOptions(a.options, mod), materiaux: { ...m.materiaux!, ...lireChoix(a.materiaux) } })
     if (taille) {
       if (taille.some((x) => x < 5)) throw new Error('« taille » est trop petite.')
@@ -214,7 +221,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
     return {
       texte: json({
         nom: m.nom, taille: m.taille, modifie_dans: t.ou, ...(t.ou === 'vehicule' && { problemes_de_placement: alertes() }),
-        anomalies: [...limites(taille, m), ...(m.modele ? [] : anomalies(m.pieces))],
+        anomalies: [...limites(taille, m), ...notes, ...(m.modele ? [] : anomalies(m.pieces))],
       }),
       image: image(m),
     }
