@@ -5,7 +5,7 @@ import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../mode
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -278,6 +278,9 @@ export function changerPrix(nom: string, prix: number | null) {
 /** Réglage du voyage (passagers, eau, bagages) ; undefined revient à la valeur proposée. */
 export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p, poids: propre({ ...p.poids, ...c }) }))
 
+/** Réglage de l'électricité ; undefined revient à la valeur proposée. */
+export const changerElectricite = (c: ReglagesElectricite) => modifierProjet((p) => ({ ...p, electricite: propre({ ...p.electricite, ...c }) }))
+
 /** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
 export function changerMasses(c: Masses) {
   const id = get().projet.vehicule.id
@@ -486,8 +489,11 @@ export async function sauverProjet() {
   if (get().projet === projet) set({ modifie: false })
 }
 
+/** Le projet tel qu'il s'ouvre : meubles prêts à jour et masses de la carte grise. Celui qui est rangé ne change pas. */
+export const projetOuvert = (p: Projet): Projet => ({ ...mettreAJour(p), masses: { ...p.masses, ...get().masses } })
+
 function afficher(id: string, p: Projet) {
-  set({ projetId: id, projet: { ...mettreAJour(p), masses: { ...p.masses, ...get().masses } }, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+  set({ projetId: id, projet: projetOuvert(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
 /** Range un projet nouveau, ou venu d'un fichier, puis l'ouvre. */

@@ -1,37 +1,24 @@
 import { FileDown, Layers, Table } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { changerMateriau, changerMateriaux, dire, modifierProjet, useEtat } from '../etat/etat'
 import { nomFichier } from '../etat/fichiers'
-import { instancesReelles, paroiEstimee } from '../modele/adaptation'
-import { listeCourses, type Courses } from '../modele/courses'
-import { listeDebit, type Achat, type Ligne } from '../modele/debit'
+import { paroiEstimee } from '../modele/adaptation'
+import { type Courses } from '../modele/courses'
+import { type Achat, type Ligne } from '../modele/debit'
 import type { Materiau, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import type { Panneau } from '../optim/decoupe'
-import type { Demande, PlanMateriau } from '../optim/plan'
+import type { PlanMateriau } from '../optim/plan'
 import { enOctets, pont } from '../plateforme'
 import { ListeCourses, Precautions, PrixArticles, PrixMateriau } from './Courses'
 import { Cote, Fenetre, mm, nombre, Section, Texte } from './commun'
+import { usePlans } from './plans'
 import { lettreDe, teinte } from './teintes'
 
 export function Decoupe() {
   const { projet } = useEtat()
-  const { lignes, achats } = useMemo(() => listeDebit(instancesReelles(projet)), [projet.instances, projet.vehicule])
-  const [plans, setPlans] = useState<PlanMateriau[] | null>(null)
+  const { lignes, achats, plans, courses } = usePlans(projet)
   const [materiaux, setMateriaux] = useState<'prix' | 'formats' | null>(null)
-
-  // Changer un prix ne change pas les plans : inutile de relancer le calcul.
-  const sansPrix = JSON.stringify(projet.materiaux.map((m) => ({ ...m, prix: null })))
-  useEffect(() => {
-    setPlans(lignes.length ? null : [])
-    if (!lignes.length) return
-    const w = new Worker(new URL('../optim/travailleur.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (e: MessageEvent<PlanMateriau[]>) => { setPlans(e.data); w.terminate() }
-    w.onerror = () => { dire('Le calcul des découpes a échoué. Change une cote puis reviens ici pour le relancer.', true); w.terminate() }
-    w.postMessage({ lignes, materiaux: projet.materiaux, reglages: projet.reglages, dureeMs: 2500 } satisfies Demande)
-    return () => w.terminate()
-  }, [lignes, sansPrix, projet.reglages])
-  const courses = useMemo(() => plans && listeCourses(plans, achats, projet.materiaux, projet.prix), [plans, achats, projet.materiaux, projet.prix])
   const vide = !lignes.length && !achats.length
 
   const reglage = (cle: 'trait' | 'bord', v: number) => modifierProjet((p) => ({ ...p, reglages: { ...p.reglages, [cle]: v } }))

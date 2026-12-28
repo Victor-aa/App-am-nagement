@@ -1,0 +1,27 @@
+.comparaison { display: grid; grid-template-rows: auto auto minmax(210px, 1.15fr) minmax(0, 1fr); gap: 8px; padding: 0 14px 0; min-height: 0; }
+.comparaison > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.comparaison > header h1 { font-size: 26px; margin-right: auto; }
+.comparaison > header .groupe { box-shadow: none; border: 1px solid var(--trait); }
+.comparaison-noms, .comparaison-vues { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+.comparaison-noms > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.comparaison-noms label { flex: 0 1 auto; min-width: 0; }
+.comparaison-noms select { width: 100%; font-weight: 650; font-size: 15px; text-overflow: ellipsis; }
+.comparaison-noms span:not(.invisible) { flex: 1; color: var(--encre2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comparaison-vues { position: relative; }
+.comparaison-vues .astuce { bottom: 12px; }
+.comparaison-attente { position: absolute; inset: 0; display: grid; place-items: center; color: var(--encre2); pointer-events: none; }
+.comparaison-chiffres { overflow-y: auto; min-height: 0; padding: 4px 0 20px; display: grid; gap: 10px; align-content: start; user-select: text; }
+.comparaison-chiffres table { table-layout: fixed; }
+.critere { width: 26%; }
+.comparaison-chiffres th[scope=row] { text-align: center; padding-inline: 12px; }
+.comparaison-chiffres td { padding-inline: 12px; }
+.comparaison-chiffres td:first-child { text-align: right; }
+.comparaison-chiffres small { display: block; color: var(--encre2); font-weight: 400; font-size: 12px; }
+.comparaison-chiffres .titre th { text-align: center; font: 500 20px/1.2 var(--titres); color: var(--encre); padding-top: 16px; }
+.comparaison-chiffres .fort td { font-size: 16px; font-weight: 650; }
+.comparaison-chiffres .fort th { color: var(--encre); font-weight: 600; }
+.comparaison-chiffres td ul { display: grid; gap: 3px; }
+.comparaison-chiffres details ul { margin-top: 6px; }
+.comparaison-chiffres tbody:first-of-type .titre:first-child th { padding-top: 4px; }
+.avantage { display: inline-block; font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--sapin); background: var(--sapin-clair); border-radius: 99px; padding: 2px 9px; margin-left: 8px; white-space: nowrap; }
+.comparaison-chiffres td:first-child .avantage { margin: 0 8px 0 0; float: left; }
