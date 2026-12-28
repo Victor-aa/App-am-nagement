@@ -1,7 +1,7 @@
 {
   "name": "atelier-van",
   "productName": "Atelier Van",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Concevoir l'aménagement de son van en 3D",
   "author": "Victor",
   "private": true,
@@ -18,8 +18,8 @@
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "@fontsource/barlow": "^6.0.1",
-    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource-variable/newsreader": "^6.0.2",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -27,6 +27,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "lucide-react": "^1.96.0",
     "playwright-core": "^1.66.1",
     "polygon-clipping": "^0.15.7",
     "react": "^19.3.1",

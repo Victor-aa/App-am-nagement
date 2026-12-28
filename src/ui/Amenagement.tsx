@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
@@ -162,26 +163,51 @@ export function Amenagement() {
           }} />
         <div className="outils haut">
           <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
-          <div className="groupe" role="group" aria-label="Parois masquées"><span>Masquer</span>
-            <button aria-pressed={!choix} disabled={mode === 'masquee'} title="Les parois s’effacent devant la caméra" onClick={() => setChoix(choix ? null : new Set(autos))}>Auto</button>
-            {PAROIS.map((p) => <button key={p} className={choix ? '' : 'auto'} disabled={mode === 'masquee'} aria-pressed={(choix ?? autos).has(p)} onClick={() => basculerParoi(p)}>{NOMS_PAROIS[p]}</button>)}</div>
-          <div className="groupe" role="group" aria-label="Carrosserie">{MODES.map((x) => <button key={x.v} aria-pressed={mode === x.v} onClick={() => { setMode(x.v); scene.current?.definirMode(x.v) }}>{x.t}</button>)}</div>
-          <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}>Cotes</button></div>
+          <div className="groupe">
+            <button aria-pressed={cotes} onClick={() => setCotes(!cotes)}><Ruler />Cotes</button>
+            <Volet nom="Affichage" icone={<Eye />} actif={mode !== 'pleine' || !!choix}>
+              <h4>Carrosserie</h4>
+              <div className="segments" role="group" aria-label="Carrosserie">{MODES.map((x) => <button key={x.v} aria-pressed={mode === x.v} onClick={() => { setMode(x.v); scene.current?.definirMode(x.v) }}>{x.t}</button>)}</div>
+              <h4>Parois masquées</h4>
+              <label className="case"><input type="checkbox" checked={!choix} disabled={mode === 'masquee'} onChange={() => setChoix(choix ? null : new Set(autos))} />Les effacer toutes seules devant la caméra</label>
+              <div className="puces" role="group" aria-label="Parois masquées">{PAROIS.map((p) => <button key={p} disabled={mode === 'masquee'} aria-pressed={(choix ?? autos).has(p)} onClick={() => basculerParoi(p)}>{NOMS_PAROIS[p]}</button>)}</div>
+            </Volet>
+          </div>
         </div>
         {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
-          {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
-          {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
+          {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
+          {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
           <b>{nomVehicule(v)}</b><span>{v.variante}</span>
           <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
-          <u>Changer ou corriger les cotes</u>
+          <u>Changer ou corriger</u>
         </button>
       </div>
       {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule('corriger')} /> : <Resume />}
       {choixVehicule && <Vehicules corriger={choixVehicule === 'corriger'} fermer={() => setChoixVehicule(false)} />}
     </main>
+  )
+}
+
+/** Bouton qui déroule un petit panneau de réglages ; un clic ailleurs ou Échap le referme. */
+function Volet({ nom, icone, actif, children }: { nom: string; icone: ReactNode; actif: boolean; children: ReactNode }) {
+  const [ouvert, setOuvert] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!ouvert) return
+    const clic = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false) }
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOuvert(false) } }
+    addEventListener('pointerdown', clic, true)
+    addEventListener('keydown', touche, true)
+    return () => { removeEventListener('pointerdown', clic, true); removeEventListener('keydown', touche, true) }
+  }, [ouvert])
+  return (
+    <div className="volet" ref={ref}>
+      <button aria-expanded={ouvert} className={actif ? 'modifie' : undefined} onClick={() => setOuvert(!ouvert)}>{icone}{nom}<ChevronDown /></button>
+      {ouvert && <div className="volet-corps">{children}</div>}
+    </div>
   )
 }
 
@@ -193,9 +219,11 @@ function trouverMeuble(cle: string): Meuble | null {
   return mod ? construireMeuble(mod, projet.materiaux) : null
 }
 
+const MIENS = 'Mes meubles'
 function Bibliotheque() {
   const { projet, meublesPerso } = useEtat()
   const [cherche, setCherche] = useState('')
+  const [filtre, setFiltre] = useState<string | null>(null)
   const prets = useMemo(() => MODELES.map((m) => ({ mod: m, meuble: construireMeuble(m, projet.materiaux) })), [projet.materiaux])
   const garde = (t: string) => t.toLocaleLowerCase('fr').includes(cherche.trim().toLocaleLowerCase('fr'))
   const categories = [...new Set(MODELES.map((m) => m.categorie))]
@@ -204,28 +232,29 @@ function Bibliotheque() {
   const carte = (cle: string, m: Meuble, titre: string, perso = false) => (
     <li key={cle}>
       <button className="carte" draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
-        <img src={vignette(m, [...projet.materiaux, ...(m.materiauxInclus ?? [])])} alt="" draggable={false} />
+        <span className="carte-image"><img src={vignette(m, [...projet.materiaux, ...(m.materiauxInclus ?? [])])} alt="" draggable={false} /></span>
         <b>{m.nom}</b>
-        <span>{m.taille.map((t) => nombre(t)).join(' × ')}</span>
+        <small>{m.taille.map((t) => nombre(t)).join(' × ')}</small>
       </button>
       {perso && <div className="carte-actions">
         <button className="lien" onClick={() => ouvrirAtelier(m)}>Modifier</button>
-        <button className="lien" onClick={() => { if (confirm(`Retirer « ${m.nom} » de ta bibliothèque ?`)) void supprimerDeBibliotheque(m.id) }}>Retirer</button>
+        <button className="lien" onClick={() => { if (confirm(`Retirer « ${m.nom} » de ta bibliothèque ?`)) void supprimerDeBibliotheque(m.id) }}>Retirer</button>
       </div>}
     </li>
   )
   return (
     <aside className="panneau">
       <div className="panneau-tete">
-        <button className="principal" onClick={() => ouvrirAtelier(meubleVierge())}>Créer un meuble</button>
-        <input type="search" placeholder="Chercher un meuble" aria-label="Chercher un meuble" value={cherche} onChange={(e) => setCherche(e.target.value)} />
+        <button className="principal" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
+        <label className="loupe"><Search /><input type="search" placeholder="Chercher un meuble" aria-label="Chercher un meuble" value={cherche} onChange={(e) => setCherche(e.target.value)} /></label>
       </div>
+      <div className="puces filtres" role="group" aria-label="Catégorie">{[null, MIENS, ...categories].map((c) => <button key={c ?? ''} aria-pressed={filtre === c} onClick={() => setFiltre(c)}>{c ?? 'Tout'}</button>)}</div>
       <div className="defile">
-        <Section titre="Mes meubles">
+        {(!filtre || filtre === MIENS) && <Section titre="Mes meubles">
           {miens.length ? <ul className="cartes">{miens.map((m) => carte(m.id, m, m.nom, true))}</ul>
             : <p className="aide">{cherche ? 'Aucun de tes meubles ne correspond.' : 'Les meubles que tu enregistres depuis l’atelier apparaissent ici.'}</p>}
-        </Section>
-        {categories.map((c) => {
+        </Section>}
+        {categories.filter((c) => !filtre || filtre === c).map((c) => {
           const l = prets.filter((x) => x.mod.categorie === c && garde(x.mod.nom))
           return l.length > 0 && <Section key={c} titre={c}><ul className="cartes">{l.map((x) => carte(x.mod.id, x.meuble, x.mod.description))}</ul></Section>
         })}
@@ -247,7 +276,7 @@ function Resume() {
             <ul className="liste">
               {reelles.map((i) => {
                 const n = alertes.filter((a) => a.instance === i.id).length
-                return <li key={i.id}><button onClick={() => useEtat.setState({ selection: i.id })}><span>{i.meuble.nom}</span>{n > 0 && <em className="alerte-puce">à vérifier</em>}<small>{nombre(poidsMeuble(i.meuble, projet.materiaux), 1)} kg</small></button></li>
+                return <li key={i.id}><button onClick={() => useEtat.setState({ selection: i.id })}><span>{i.meuble.nom}</span>{n > 0 && <em className="alerte-puce" title="À vérifier"><TriangleAlert /><span className="invisible">à vérifier</span></em>}<small>{nombre(poidsMeuble(i.meuble, projet.materiaux), 1)} kg</small></button></li>
               })}
             </ul>
             <p className="total"><span>Poids estimé</span><b>{nombre(poids, 1)} kg</b></p>
@@ -255,14 +284,14 @@ function Resume() {
         </Section>
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
           const nom = projet.instances.find((i) => i.id === a.instance)!.meuble.nom
-          return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
+          return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
         })}</ul></Section>}
-        <Section titre="Raccourcis">
+        <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
             <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
-        </Section>
+        </details>
       </div>
     </aside>
   )
@@ -307,7 +336,7 @@ function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
   const recoupees = r.changees.map((id) => reel.pieces.find((p) => p.id === id)!.nom)
   return (
     <Section titre="Paroi du véhicule">
-      <p><b>Adapté à la paroi.</b> {recoupees.length ? `${recoupees.length} ${recoupees.length > 1 ? 'pièces recoupées' : 'pièce recoupée'}, reprises dans les plans de découpe.` : 'Aucune pièce à recouper à cette place.'}</p>
+      <p><b><Check />Adapté à la paroi.</b> {recoupees.length ? `${recoupees.length} ${recoupees.length > 1 ? 'pièces recoupées' : 'pièce recoupée'}, reprises dans les plans de découpe.` : 'Aucune pièce à recouper à cette place.'}</p>
       {recoupees.length > 0 && <details className="recoupees"><summary>Voir lesquelles</summary><p className="aide">{recoupees.join(', ')}.</p></details>}
       <Cote nom="Jeu avec la paroi" valeur={i.adapte!.jeu} min={0} max={50} pas={1} surChange={(jeu) => changerInstance(i.id, { adapte: { jeu } })} />
       {r.notes.length > 0 && <ul className="notes">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>}
@@ -361,12 +390,12 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           <Cote nom="Hauteur de pose" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />
           <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />
           <Cote nom="Rotation" valeur={i.rotY} unite="°" pas={15} surChange={(v) => changerInstance(i.id, { rotY: ((v % 360) + 360) % 360 })} />
-          <button onClick={() => tournerInstance(i.id)}>Tourner de 90°</button>
+          <button onClick={() => tournerInstance(i.id)}><RotateCw />Tourner de 90°</button>
         </Section>
         <div className="actions">
-          <button className="principal" onClick={() => ouvrirAtelier(m, i.id)}>Modifier les pièces dans l’atelier</button>
-          <button onClick={() => dupliquerInstance(i.id)}>Dupliquer</button>
-          <button className="danger" onClick={() => supprimerInstance(i.id)}>Supprimer</button>
+          <button className="principal" onClick={() => ouvrirAtelier(m, i.id)}><Hammer />Modifier les pièces dans l’atelier</button>
+          <div className="grille2"><button onClick={() => dupliquerInstance(i.id)}><Copy />Dupliquer</button>
+          <button className="danger" onClick={() => supprimerInstance(i.id)}><Trash2 />Supprimer</button></div>
         </div>
       </div>
     </aside>
