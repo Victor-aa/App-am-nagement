@@ -115,9 +115,10 @@ export class Carrosserie {
       const origine = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
         const c = m.clone()
         c.side = THREE.DoubleSide
+        // Les vitres sont presque transparentes : leurs reflets doivent rester visibles.
+        if (c.transparent && 'envMapIntensity' in c) c.envMapIntensity = 2.4
         return c
       })
-      mesh.receiveShadow = true
       mesh.raycast = () => {}
       this.meshes.push({ mesh, libre: JAMAIS_COUPE.test(nom), habillage: !nommes || HABILLAGE.test(nom), origine })
     })
