@@ -110,6 +110,9 @@ h4 { font: 600 16px var(--etroit); margin-top: 8px; }
 .groupe [aria-pressed=true] { background: var(--encre); color: #fff; }
 .groupe [aria-pressed=true]:hover { background: var(--encre); }
 kbd { font: 600 12px var(--etroit); opacity: .6; margin-left: 6px; }
+.ouverture { display: grid; grid-template-columns: minmax(0, 1fr) 70px 76px; gap: 8px; align-items: center; }
+.ouverture input { width: 100%; padding: 0; accent-color: var(--petrole); }
+.ouverture button { padding-inline: 6px; }
 .eclate { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 .eclate input { width: 90px; padding: 0; accent-color: var(--petrole); }
 .plaque { position: absolute; left: 12px; bottom: 12px; display: grid; justify-items: start; gap: 1px; text-align: left; padding: 9px 13px; border: 0; box-shadow: 0 1px 4px #1c2b2c38; }

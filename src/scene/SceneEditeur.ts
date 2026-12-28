@@ -3,6 +3,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { matricePiece } from '../modele/controles'
 import { bornes } from '../modele/etirer'
 import type { Axe, Materiau, Meuble, Piece, V3 } from '../modele/types'
+import { mouvements, toutOuvert } from '../modele/ouvertures'
 import { cotesBoite } from './cotes'
 import { meshPiece } from './pieces3d'
 import { Poignees } from './Poignees'
@@ -38,6 +39,7 @@ export class SceneEditeur {
   pas = 1
   avecCotes = true
   eclate = 0
+  ouverture = 0
   private premiere = true
   private cadre = new THREE.Box3()
   private nomVue: Parameters<Vue3D['regarder']>[0] = 'perspective'
@@ -123,12 +125,19 @@ export class SceneEditeur {
     this.pieces.set(p.id, { piece: p, mesh })
   }
 
+  definirOuverture(v: number) { this.ouverture = v; this.appliquerEclate(); this.habiller() }
+
   definirEclate(v: number) { this.eclate = v; this.appliquerEclate(); this.habiller() }
 
   private appliquerEclate() {
     const t = this.meuble?.taille ?? [0, 0, 0]
+    const etat = this.meuble && toutOuvert(this.meuble)
+    if (etat) for (const k in etat) etat[k] = this.ouverture
+    const mv = this.meuble ? mouvements(this.meuble, etat!) : null
     for (const { piece: p, mesh } of this.pieces.values()) {
       mesh.matrix.copy(matricePiece(p))
+      const m = mv?.get(p.id)
+      if (m) mesh.matrix.premultiply(m)
       if (this.eclate) {
         const d = [0, 1, 2].map((a) => (p.pos[a] + p.taille[a] / 2 - t[a] / 2) * this.eclate)
         mesh.matrix.premultiply(new THREE.Matrix4().makeTranslation(d[0], d[1], d[2]))
@@ -150,7 +159,7 @@ export class SceneEditeur {
       g.renderOrder = 9
       this.contours.add(g)
     }
-    if (this.avecCotes && !this.eclate && this.meuble) {
+    if (this.avecCotes && !this.eclate && !this.ouverture && this.meuble) {
       if (sel.length === 1) {
         const p = sel[0]
         const coin = matricePiece(p).multiply(new THREE.Matrix4().makeTranslation(-p.taille[0] / 2, -p.taille[1] / 2, -p.taille[2] / 2))
@@ -161,7 +170,7 @@ export class SceneEditeur {
         this.lignes.add(...cotesBoite(new THREE.Vector3(...max).sub(coin), new THREE.Matrix4().makeTranslation(coin), 80))
       }
     }
-    const actif = sel.length > 0 && !this.eclate
+    const actif = sel.length > 0 && !this.eclate && !this.ouverture
     if (actif && this.outil === 'taille' && sel.length === 1) {
       const p = sel[0]
       const coin = matricePiece(p).multiply(new THREE.Matrix4().makeTranslation(-p.taille[0] / 2, -p.taille[1] / 2, -p.taille[2] / 2))

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  avecMateriau, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
+  avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
   tailler, useEtat, validerAtelier,
 } from '../etat/etat'
 import { poidsMeuble, poidsPiece } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
+import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
 import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
@@ -51,6 +52,7 @@ export function Atelier() {
   const [outil, setOutil] = useState<Outil>('deplacer')
   const [cotes, setCotes] = useState(true)
   const [eclate, setEclate] = useState(0)
+  const [ouverture, setOuverture] = useState(0)
   const [saisie, setSaisie] = useState<Saisie | null>(null)
   const saisieRef = useRef(saisie)
   saisieRef.current = saisie
@@ -68,6 +70,8 @@ export function Atelier() {
   useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(meuble, projet.materiaux, selection) } }, [meuble, projet.materiaux, selection, cotes])
   useEffect(() => { scene.current?.definirOutil(outil) }, [outil])
   useEffect(() => { scene.current?.definirEclate(eclate) }, [eclate])
+  const ouvrable = !!meuble.ouvertures?.length
+  useEffect(() => { scene.current?.definirOuverture(ouvrable ? ouverture : 0) }, [ouverture, ouvrable])
 
   const ajouter = (g: Ajout) => { const p = nouvellePiece(g, meuble, projet.materiaux); modifierPieces((l) => [...l, p], [p.id]) }
 
@@ -128,7 +132,8 @@ export function Atelier() {
           <div className="groupe" role="group" aria-label="Outil">{OUTILS.map((o) => <button key={o.v} aria-pressed={outil === o.v} title={`Touche ${o.k}`} onClick={() => setOutil(o.v)}>{o.t}<kbd>{o.k}</kbd></button>)}</div>
           <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
           <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}>Cotes</button>
-            <label className="eclate">Éclater<input type="range" min={0} max={1} step={0.05} value={eclate} onChange={(e) => setEclate(Number(e.target.value))} /></label></div>
+            <label className="eclate">Éclater<input type="range" min={0} max={1} step={0.05} value={eclate} onChange={(e) => setEclate(Number(e.target.value))} /></label>
+            {ouvrable && <label className="eclate">Ouvrir<input type="range" min={0} max={1} step={0.02} value={ouverture} onChange={(e) => setOuverture(Number(e.target.value))} /></label>}</div>
         </div>
         {saisie && <div className="saisie" role="status">
           <b>{OUTILS.find((o) => o.v === saisie.outil)!.t}</b>
@@ -139,9 +144,9 @@ export function Atelier() {
       <aside className="panneau droite">
         <div className="defile">
           {choisies.length === 1 ? <InspecteurPiece key={choisies[0].id} p={choisies[0]} materiaux={projet.materiaux} />
-            : choisies.length > 1 ? <Section titre={`${choisies.length} pièces choisies`}>
+            : choisies.length > 1 ? <><Section titre={`${choisies.length} pièces choisies`}>
               <ActionsPieces />
-            </Section>
+            </Section><OuvertureChoisie /></>
             : <InspecteurAtelier m={meuble} />}
         </div>
         <div className="pied">
@@ -200,6 +205,36 @@ function appliquerSaisie(s: Saisie) {
 /** L'épaisseur d'un panneau et la section d'une barre viennent du matériau. */
 const etirable = (p: Piece, a: number) => p.genre === 'equipement' || (p.genre === 'panneau' ? a !== p.axe : a === p.axe)
 
+const SENS: { v: SensOuverture; t: string }[] = [
+  { v: 'gauche', t: 'Porte, charnière à gauche' }, { v: 'droite', t: 'Porte, charnière à droite' }, { v: 'haut', t: 'S’ouvre vers le haut' },
+  { v: 'bas', t: 'S’ouvre vers le bas' }, { v: 'tiroir', t: 'Tiroir, glisse vers l’avant' },
+]
+
+/** Rend mobiles les pièces choisies : elles s'ouvriront ensemble. */
+function OuvertureChoisie() {
+  const { meuble: m, selection } = useEtat().atelier!
+  const o = m.ouvertures?.find((x) => x.etapes.some((e) => e.pieces.some((id) => selection.includes(id))))
+  const retirer = (x: Meuble) => x.ouvertures?.filter((y) => y.id !== o?.id) ?? []
+  const libre = (x: Meuble) => detacher(x)
+  return <Section titre="Ouverture">
+    {o ? <>
+      <Texte nom="S’ouvre avec" valeur={o.nom} surChange={(nom) => modifierAtelier((x) => ({ ...libre(x), ouvertures: x.ouvertures!.map((y) => (y.id === o.id ? { ...y, nom } : y)) }))} />
+      <div className="actions">
+        <button onClick={() => selectionnerPieces([...new Set(o.etapes.flatMap((e) => e.pieces))])}>Choisir toutes ses pièces</button>
+        <button onClick={() => modifierAtelier((x) => ({ ...libre(x), ouvertures: retirer(x) }))}>Ne plus l’ouvrir</button>
+      </div>
+    </> : <>
+      <Choix nom="Ces pièces" valeur="" options={[{ v: '', t: 'Restent fixes' }, ...SENS]} surChange={(sens) => {
+        if (!sens) return
+        const pieces = selectionActuelle()
+        const u = ouvertureSimple(pieces, sens as SensOuverture, pieces.length === 1 ? pieces[0].nom : undefined)
+        modifierAtelier((x) => ({ ...libre(x), ouvertures: [...(x.ouvertures ?? []), u] }))
+      }} />
+      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Le curseur « Ouvrir » en haut montre le résultat.</p>
+    </>}
+  </Section>
+}
+
 function ActionsPieces() {
   return <div className="actions">
     <button onClick={dupliquer}>Dupliquer</button>
@@ -247,6 +282,7 @@ function InspecteurPiece({ p, materiaux }: { p: Piece; materiaux: Materiau[] }) 
         {p.genre !== 'equipement' && <Choix nom="Matériau" valeur={p.materiau} options={possibles.map((m) => ({ v: m.id, t: m.nom }))}
           surChange={(id) => remplacerPieces([avecMateriau(p, materiaux.find((m) => m.id === id)!)])} />}
       </Section>
+      <OuvertureChoisie />
       <Section titre="Dimensions">
         {NOMS_AXES.map((nom, a) => <Cote key={nom} nom={nom} couleur={COULEURS[a]} valeur={p.taille[a]} min={5} max={5000} inactif={!etirable(p, a)}
           surChange={(x) => remplacerPieces([redimensionnerPiece(p, a as Axe, x)])} />)}

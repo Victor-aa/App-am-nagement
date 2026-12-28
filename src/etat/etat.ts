@@ -5,6 +5,7 @@ import { construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
+import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter } from '../scene/SceneAmenagement'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
@@ -112,6 +113,16 @@ const majInstance = (id: string, f: (i: Instance) => Instance) =>
 
 export const changerInstance = (id: string, c: Partial<Instance>) => majInstance(id, (i) => ({ ...i, ...c }))
 
+/** Ouvrir une porte n'est pas une étape de conception : cela ne passe pas par l'annulation. */
+export function ouvrir(etats: Record<string, Record<string, number>>) {
+  const { projet } = get()
+  set({ projet: { ...projet, instances: projet.instances.map((i) => (etats[i.id] ? { ...i, ouvert: { ...i.ouvert, ...etats[i.id] } } : i)) } })
+}
+
+/** Ouvre ou ferme tout ce qui peut l'être, dans tous les meubles. */
+export const toutOuvrir = (v: 0 | 1) =>
+  ouvrir(Object.fromEntries(get().projet.instances.map((i) => [i.id, Object.fromEntries((i.meuble.ouvertures ?? []).map((o) => [o.id, v]))])))
+
 /** Tourne d'un quart de tour, en gardant le meuble à l'intérieur du véhicule. */
 export function tournerInstance(id: string) {
   const { projet } = get()
@@ -128,7 +139,7 @@ function avecMateriaux(p: Projet, m: Meuble): Projet {
 }
 
 /** Première place libre pour un nouveau meuble : dos à une paroi, façade vers l'allée, en partant de l'avant. */
-function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean): { pos: V3; rotY: number } {
+function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, face: number): { pos: V3; rotY: number } {
   const v = projet.vehicule, c = v.chargement
   const [L, H, P] = m.taille
   const essai = (pos: V3, rotY: number) => {
@@ -139,7 +150,7 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean): { 
   const larg = largeurEntre(v, y, Math.min(y + H, c.hauteur)) / 2
   const retrait = v.passagesRoue && y < v.passagesRoue.hauteur ? c.largeur / 2 - v.passagesRoue.largeur : larg
   if (auCentre) {
-    for (let z = -c.longueur / 2 + P / 2; z <= c.longueur / 2 - P / 2; z += 100) if (essai([0, y, z], 0)) return { pos: [0, y, z], rotY: 0 }
+    for (let z = -c.longueur / 2 + P / 2; z <= c.longueur / 2 - P / 2; z += 100) if (essai([0, y, z], face)) return { pos: [0, y, z], rotY: face }
   } else {
     for (const mur of [larg, Math.min(larg, retrait)]) for (const s of [1, -1])
       for (let z = c.longueur / 2 - L / 2; z >= -c.longueur / 2 + L / 2; z -= 50) {
@@ -148,12 +159,12 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean): { 
         if (essai(pos, rotY)) return { pos, rotY }
       }
   }
-  return { pos: [0, y, 0], rotY: 0 }
+  return { pos: [0, y, 0], rotY: face }
 }
 
 /** Meuble déposé à la souris : dos à la paroi la plus proche, puis aimanté. */
-function placeSousLeCurseur(m: Meuble, projet: Projet, y: number, [x, z]: [number, number], auCentre: boolean) {
-  const rotY = auCentre ? 0 : x > 0 ? 270 : 90
+function placeSousLeCurseur(m: Meuble, projet: Projet, y: number, [x, z]: [number, number], auCentre: boolean, face: number) {
+  const rotY = auCentre ? face : x > 0 ? 270 : 90
   return { pos: aimanter({ id: '?', meuble: m, pos: [x, y, z], rotY }, [x, y, z], projet, false), rotY }
 }
 
@@ -164,7 +175,8 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   const copie: Meuble = { ...structuredClone(m), id: nouvelId('m'), materiauxInclus: undefined }
   const plafond = projet.vehicule.chargement.hauteur
   const y = Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
-  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre) : placeLibre(copie, projet, y, !!mod?.auCentre)
+  const face = mod?.versArriere ? 180 : 0
+  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: copie, ...place }] } })
   set({ selection: id })
   return id
@@ -232,7 +244,7 @@ const encombrement = (m: Meuble): Meuble => {
 }
 
 export const modifierPieces = (f: (p: Piece[]) => Piece[], selection?: string[]) =>
-  modifierAtelier((m) => encombrement(detacher({ ...m, pieces: f(m.pieces) })), selection)
+  modifierAtelier((m) => encombrement(nettoyerOuvertures(detacher({ ...m, pieces: f(m.pieces) }))), selection)
 
 export const remplacerPieces = (nouvelles: Piece[]) => modifierPieces((ps) => ps.map((p) => nouvelles.find((n) => n.id === p.id) ?? p))
 
@@ -336,8 +348,18 @@ export async function supprimerVehicule(id: string) {
   await pont.supprimer(cheminGLB(id))
 }
 
+/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles. */
+function mettreAJour(p: Projet): Projet {
+  const instances = p.instances.map((i) => {
+    const mod = modele(i.meuble.modele)
+    if (!mod || i.meuble.ouvertures) return i
+    try { return { ...i, meuble: construireMeuble(mod, p.materiaux, i.meuble) } } catch { return i }
+  })
+  return { ...p, instances }
+}
+
 export function ouvrirProjet(p: Projet) {
-  set({ projet: p, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+  set({ projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
 export async function demarrer() {
@@ -351,7 +373,7 @@ export async function demarrer() {
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireJson<Projet | null>('reprise.json', null),
   ])
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
-  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: reprise ?? projetVide(catalogue[0], materiaux) })
+  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: reprise ? mettreAJour(reprise) : projetVide(catalogue[0], materiaux) })
   let t: ReturnType<typeof setTimeout> | undefined
   useEtat.subscribe((e, avant) => {
     if (e.projet === avant.projet) return

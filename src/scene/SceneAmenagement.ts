@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { boitesPassages, largeurA, largeurEntre, matriceInstance } from '../modele/controles'
 import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
-import { groupeMeuble, placerGroupe } from './pieces3d'
+import type { Etat } from '../modele/ouvertures'
+import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Poignees } from './Poignees'
 import { Carrosserie, fourgonSimplifie, lireGLB, preparerModele, type ModeCarrosserie } from './vehicule3d'
 import { liberer, Vue3D } from './Vue3D'
@@ -61,6 +62,8 @@ export interface Rappels {
   redimensionner: (m: Meuble, taille: V3) => Meuble
   appliquerTaille: (id: string, meuble: Meuble, pos: V3) => void
   ouvrir: (id: string) => void
+  /** Clic sur une porte, un tiroir ou un lit du meuble déjà choisi. */
+  basculer: (id: string, ouverture: string) => void
 }
 
 export class SceneAmenagement {
@@ -68,7 +71,9 @@ export class SceneAmenagement {
   private rappels: Rappels
   private projet: Projet | null = null
   private selection: string | null = null
-  private groupes = new Map<string, { meuble: Meuble; materiaux: Materiau[]; groupe: THREE.Group }>()
+  private groupes = new Map<string, { meuble: Meuble; materiaux: Materiau[]; groupe: THREE.Group; ouvert: Etat }>()
+  private animation = 0
+  private bascule: ReturnType<typeof setTimeout> | undefined
   private carrosserie: Carrosserie | null = null
   private volume = new THREE.Group()
   private lignes = new THREE.Group()
@@ -76,7 +81,7 @@ export class SceneAmenagement {
   private poignees: Poignees
   private poigneeHaut: THREE.Mesh
   private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; pos: V3; vertical: boolean; bouge: boolean } | null = null
-  private clic: { x: number; y: number; id: string | null } | null = null
+  private clic: { x: number; y: number; id: string | null; piece?: string } | null = null
   private cleVehicule = ''
   mode: ModeCarrosserie = 'coupe'
   avecCotes = true
@@ -110,7 +115,7 @@ export class SceneAmenagement {
     el.addEventListener('pointerdown', this.appui, { capture: true })
     el.addEventListener('pointermove', this.mouvement)
     el.addEventListener('pointerup', this.relache)
-    el.addEventListener('dblclick', (e) => { const id = this.instanceSous(e); if (id) this.rappels.ouvrir(id) })
+    el.addEventListener('dblclick', (e) => { clearTimeout(this.bascule); const id = this.instanceSous(e); if (id) this.rappels.ouvrir(id) })
   }
   private sol: THREE.Mesh
 
@@ -174,7 +179,8 @@ export class SceneAmenagement {
       let g = this.groupes.get(i.id)
       if (!g || g.meuble !== i.meuble || g.materiaux !== projet.materiaux) {
         if (g) { this.vue.scene.remove(g.groupe); liberer(g.groupe) }
-        g = { meuble: i.meuble, materiaux: projet.materiaux, groupe: groupeMeuble(i.meuble, projet.materiaux) }
+        g = { meuble: i.meuble, materiaux: projet.materiaux, groupe: groupeMeuble(i.meuble, projet.materiaux), ouvert: g?.ouvert ?? { ...i.ouvert } }
+        ouvrirGroupe(g.groupe, i.meuble, g.ouvert)
         g.groupe.userData.instance = i.id
         this.groupes.set(i.id, g)
         this.vue.scene.add(g.groupe)
@@ -183,6 +189,36 @@ export class SceneAmenagement {
     }
     for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id) }
     this.habiller(projet.instances.find((i) => i.id === selection) ?? null)
+    this.animer()
+  }
+
+  /** Amène en douceur les portes, tiroirs et lits à l'état demandé par le projet. */
+  private animer() {
+    if (this.animation) return
+    let avant = performance.now()
+    const pas = (maintenant: number) => {
+      this.animation = 0
+      if (this.vue.detruit) return
+      const dt = Math.max(0, Math.min(100, maintenant - avant))
+      avant = maintenant
+      let encore = false
+      for (const i of this.projet?.instances ?? []) {
+        const g = this.groupes.get(i.id)
+        if (!g) continue
+        let bouge = false
+        for (const o of i.meuble.ouvertures ?? []) {
+          const cible = i.ouvert?.[o.id] ?? 0, v = g.ouvert[o.id] ?? 0
+          if (v === cible) continue
+          const max = dt / (o.genre === 'lit' ? 2200 : 550)
+          g.ouvert[o.id] = Math.abs(cible - v) <= max ? cible : v + Math.sign(cible - v) * max
+          bouge = true
+          if (g.ouvert[o.id] !== cible) encore = true
+        }
+        if (bouge) { ouvrirGroupe(g.groupe, g.meuble, g.ouvert); this.vue.demander() }
+      }
+      if (encore) this.animation = requestAnimationFrame(pas)
+    }
+    this.animation = requestAnimationFrame(pas)
   }
 
   /** Contour, poignées et cotes du meuble sélectionné. */
@@ -227,10 +263,12 @@ export class SceneAmenagement {
     return res
   }
 
-  private instanceSous(e: MouseEvent): string | null {
+  private instanceSous(e: MouseEvent): string | null { return this.cibleSous(e).id }
+
+  private cibleSous(e: MouseEvent): { id: string | null; piece?: string } {
     const t = this.vue.rayon(e).intersectObjects([...this.groupes.values()].map((g) => g.groupe), true).find((x) => (x.object as THREE.Mesh).isMesh)
-    for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return o.userData.instance
-    return null
+    for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return { id: o.userData.instance, piece: t!.object.userData.piece }
+    return { id: null }
   }
 
   private appui = (e: PointerEvent) => {
@@ -238,8 +276,8 @@ export class SceneAmenagement {
     const el = this.vue.rendu.domElement
     if (this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
     const vertical = this.poigneeHaut.visible && this.vue.rayon(e).intersectObject(this.poigneeHaut).length > 0
-    const id = vertical ? this.selection : this.instanceSous(e)
-    this.clic = { x: e.clientX, y: e.clientY, id }
+    const { id, piece } = vertical ? { id: this.selection, piece: undefined } : this.cibleSous(e)
+    this.clic = { x: e.clientX, y: e.clientY, id, piece }
     if (!id) return
     const i = this.projet.instances.find((x) => x.id === id)!
     this.vue.orbite.enabled = false
@@ -291,7 +329,14 @@ export class SceneAmenagement {
     this.glisse = null
     this.vue.orbite.enabled = true
     if (g?.bouge) this.rappels.deplacer(g.id, g.pos)
-    else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) this.rappels.selection(this.clic.id)
+    else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) {
+      const { id, piece } = this.clic
+      const o = id === this.selection && piece ? this.groupes.get(id!)?.meuble.ouvertures?.find((x) => x.etapes.some((s) => s.pieces.includes(piece))) : undefined
+      clearTimeout(this.bascule)
+      // Un double-clic ouvre l'atelier : on attend de savoir si un second clic arrive.
+      if (id && o) this.bascule = setTimeout(() => this.rappels.basculer(id, o.id), 250)
+      else this.rappels.selection(id)
+    }
     this.clic = null
   }
 
@@ -317,6 +362,7 @@ export class SceneAmenagement {
     g.groupe = groupeMeuble(meuble, this.projet!.materiaux)
     g.groupe.userData.instance = i.id
     g.meuble = meuble
+    ouvrirGroupe(g.groupe, meuble, g.ouvert)
     this.vue.scene.add(g.groupe)
     placerGroupe(g.groupe, provisoire)
     this.habiller(provisoire)
@@ -328,5 +374,5 @@ export class SceneAmenagement {
     return p ? [p.x, p.z] : null
   }
 
-  detruire() { this.vue.detruire() }
+  detruire() { clearTimeout(this.bascule); cancelAnimationFrame(this.animation); this.vue.detruire() }
 }
