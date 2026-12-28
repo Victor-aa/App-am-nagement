@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instancesReelles, JEU_PAROI } from '../modele/adaptation'
-import { controler, largeurEntre, largeurPour } from '../modele/controles'
+import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
@@ -198,7 +198,7 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, fac
       poses.every((x) => !controler([x, i], v).some((a) => a.texte.startsWith('et')))
   }
   const poses = instancesReelles(projet)
-  const larg = largeurEntre(v, y, Math.min(y + H, c.hauteur)) / 2
+  const larg = largeurEntre(v, y, Math.max(y, Math.min(y + H, c.hauteur))) / 2
   const retrait = v.passagesRoue && y < v.passagesRoue.hauteur ? c.largeur / 2 - v.passagesRoue.largeur : larg
   if (auCentre) {
     for (let z = -c.longueur / 2 + P / 2; z <= c.longueur / 2 - P / 2; z += 100) if (essai([0, y, z], face)) return { pos: [0, y, z], rotY: face }
@@ -225,7 +225,7 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   const mod = modele(m.modele)
   const copie: Meuble = { ...structuredClone(m), id: nouvelId('m'), materiauxInclus: undefined }
   const plafond = projet.vehicule.chargement.hauteur
-  const y = Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
+  const y = m.toit ? hauteurToit(projet.vehicule) : Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
   const face = mod?.versArriere ? 180 : 0
   const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: copie, ...place }] } })
@@ -250,6 +250,14 @@ export function dupliquerInstance(id: string) {
 export function changerMateriaux(materiaux: Materiau[]) {
   modifierProjet((p) => ({ ...p, materiaux }))
   void ecrireJson('materiaux.json', materiaux)
+}
+
+/** Prix d'un article, saisi par l'utilisateur ; null revient au prix indicatif. */
+export function changerPrix(nom: string, prix: number | null) {
+  const { [nom]: _, ...autres } = get().projet.prix ?? {}
+  const liste = prix === null ? autres : { ...autres, [nom]: prix }
+  modifierProjet((p) => ({ ...p, prix: liste }))
+  void ecrireJson('prix.json', liste)
 }
 
 /** Change un matériau et remet à jour l'épaisseur de toutes les pièces qui l'utilisent. */
@@ -369,7 +377,10 @@ export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
   return r.arrayBuffer()
 }
 
-export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({ ...p, vehicule: v }))
+/** Ce qui est sur le toit suit la hauteur du nouveau véhicule. */
+export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({
+  ...p, vehicule: v, instances: p.instances.map((i) => (i.meuble.toit ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i)),
+}))
 
 /** Cotes corrigées par l'utilisateur, gardées pour les prochains projets. */
 export async function corrigerVehicule(v: Vehicule) {
@@ -402,11 +413,11 @@ export async function supprimerVehicule(id: string) {
   if (!get().projets.some((p) => p.projet.vehicule.id === id) && get().projet.vehicule.id !== id) await pont.supprimer(cheminGLB(id))
 }
 
-/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles. */
+/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, et les équipements leurs câbles et fusibles. */
 function mettreAJour(p: Projet): Projet {
   const instances = p.instances.map((i) => {
     const mod = modele(i.meuble.modele)
-    if (!mod || i.meuble.ouvertures) return i
+    if (!mod || (i.meuble.ouvertures && !mod.id.startsWith('eq'))) return i
     try { return { ...i, meuble: construireMeuble(mod, p.materiaux, i.meuble) } } catch { return i }
   })
   return { ...p, instances }
@@ -443,7 +454,7 @@ export async function ajouterProjet(p: Projet) {
 }
 
 export const creerProjet = async (nom: string, vehicule: Vehicule) =>
-  ajouterProjet({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom })
+  ajouterProjet({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
 
 export async function ouvrirProjet(id: string) {
   await sauverProjet()

@@ -1,5 +1,6 @@
 import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
 import { nouvelId } from './types'
+import { EQUIPEMENTS } from './equipements'
 
 export interface Parametre { cle: string; nom: string; min: number; max: number; pas: number; defaut: number; unite?: string }
 
@@ -27,6 +28,8 @@ export interface ModeleMeuble {
   auCentre?: boolean
   /** Façade tournée vers les portes arrière du véhicule. */
   versArriere?: boolean
+  /** Se pose sur le toit du véhicule. */
+  toit?: boolean
   materiaux?: Partial<ChoixMateriaux>
   construire: (c: Contexte) => void
 }
@@ -34,7 +37,7 @@ export interface ModeleMeuble {
 const CHOIX_DEFAUT: ChoixMateriaux = { structure: 'peuplier15', facade: 'peuplier15', fond: 'peuplier5' }
 const JEU = 2
 
-class Contexte {
+export class Contexte {
   pieces: Piece[] = []
   quincaillerie = new Map<string, number>()
   ouvertures: Ouverture[] = []
@@ -88,8 +91,8 @@ class Contexte {
     taille[aPlat === axe ? ((axe + 1) % 3) as Axe : aPlat] = m.epaisseur
     this.pieces.push({ id: nouvelId('p'), nom, genre: 'barre', materiau, taille, pos, rot: [0, 0, 0], axe, fil: 'libre', decoupes: [] })
   }
-  equipement(nom: string, taille: V3, pos: V3, couleur: string, poids = 0) {
-    this.pieces.push({ id: nouvelId('p'), nom, genre: 'equipement', materiau: '', taille, pos, rot: [0, 0, 0], axe: 1, fil: 'libre', decoupes: [], couleur, poids })
+  equipement(nom: string, taille: V3, pos: V3, couleur: string, poids = 0, compris = false) {
+    this.pieces.push({ id: nouvelId('p'), nom, genre: 'equipement', materiau: '', taille, pos, rot: [0, 0, 0], axe: 1, fil: 'libre', decoupes: [], couleur, poids, ...(compris && { compris }) })
   }
   /** Identifiants des pièces ajoutées par `f`. */
   groupe(f: () => void): string[] {
@@ -627,20 +630,7 @@ export const MODELES: ModeleMeuble[] = [
       c.quinc('Seau inox', 1)
     },
   },
-  ...(
-    [
-      ['eqfrigo', 'Réfrigérateur à compression', [470, 530, 450], '#5b686b', 18],
-      ['eqeau', 'Réservoir d’eau', [500, 300, 300], '#7fb0c9', 4],
-      ['eqbatterie', 'Batterie auxiliaire', [330, 220, 175], '#3e4a4d', 25],
-      ['eqglaciere', 'Glacière', [580, 450, 360], '#8c9a9c', 12],
-      ['eqrechaud', 'Réchaud', [340, 90, 280], '#4a5557', 2],
-      ['eqchauffage', 'Chauffage', [310, 130, 120], '#495355', 3],
-    ] as [string, string, V3, string, number][]
-  ).map(([id, nom, taille, couleur, poids]): ModeleMeuble => ({
-    id, nom, categorie: 'Équipements', description: 'Volume à acheter, non découpé', taille, min: [20, 20, 20], max: [2000, 2000, 2000],
-    params: [p('poids', 'Poids', 0, 200, poids, 1, 'kg')],
-    construire(c) { c.equipement(nom, [c.L, c.H, c.P], [0, 0, 0], couleur, c.param('poids')) },
-  })),
+  ...EQUIPEMENTS,
 ]
 
 export const modele = (id: string | undefined) => MODELES.find((m) => m.id === id)
@@ -690,6 +680,6 @@ export function construireMeuble(
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
     ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
-    modele: m.id, params, materiaux: choix,
+    modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }),
   }
 }
