@@ -6,6 +6,7 @@ import { Atelier } from './Atelier'
 import { Claude } from './Claude'
 import { dansUnChamp, Texte } from './commun'
 import { Decoupe } from './Decoupe'
+import { MiseAJour } from './MiseAJour'
 import { pont } from '../plateforme'
 
 const ONGLETS: { id: Onglet; nom: string }[] = [
@@ -46,6 +47,7 @@ export function App() {
     <div className="app">
       <header className="barre">
         <strong className="marque">Atelier Van</strong>
+        <MiseAJour />
         <nav>{ONGLETS.map((o) => <button key={o.id} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}</nav>
         <div className="barre-projet">
           <Texte cache nom="Nom du projet" valeur={projet.nom} surChange={(nom) => modifierProjet((p) => ({ ...p, nom }))} />
