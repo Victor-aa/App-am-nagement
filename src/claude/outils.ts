@@ -4,6 +4,7 @@ import { instancesReelles } from '../modele/adaptation'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
+import { toutMesure } from '../modele/mesures'
 import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } from '../modele/types'
@@ -146,6 +147,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
         limites: { x: [-c.largeur / 2, c.largeur / 2], y: [0, c.hauteur], z: [-c.longueur / 2, c.longueur / 2] },
         largeur_selon_hauteur: c.profil, passages_de_roue: v.passagesRoue && { ...v.passagesRoue, note: 'un de chaque côté, contre la paroi, centré sur z' },
         cotes_estimees: v.cotes_estimees,
+        mesure_par_l_utilisateur: v.releve ? { complet: toutMesure(v), mesures: v.releve.valeurs, habillage_deduit: v.releve.habillage } : false,
       },
       meubles_poses: projet.instances.map((i) => ({ id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, position: i.pos, rotation: i.rotY, modele: i.meuble.modele })),
       problemes_de_placement: alertes(),

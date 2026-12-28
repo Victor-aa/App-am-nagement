@@ -8,6 +8,7 @@ import {
 } from '../etat/etat'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
+import { toutMesure } from '../modele/mesures'
 import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, Projet, V3 } from '../modele/types'
 import { vignette } from '../scene/pieces3d'
@@ -44,7 +45,7 @@ export function Amenagement() {
   const enVue = useRef<NomVue>('perspective')
   const avantEntree = useRef<ReadonlySet<Paroi> | null>(null)
   const [cotes, setCotes] = useState(true)
-  const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger'>(false)
+  const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
   const v = projet.vehicule
 
   useEffect(() => {
@@ -179,14 +180,17 @@ export function Amenagement() {
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
           {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
-        <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
-          <b>{nomVehicule(v)}</b><span>{v.variante}</span>
-          <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
-          <u>Changer ou corriger</u>
-        </button>
+        <div className="plaque-pile">
+          <button className={v.releve ? 'mesurer fait' : 'mesurer'} onClick={() => setChoixVehicule('mesurer')} title={v.releve ? 'Revoir ou compléter tes mesures' : 'Relever les vraies cotes, avant de couper du bois'}>{v.releve ? <><Check />{toutMesure(v) ? 'Mesuré par toi' : 'Mesures à compléter'}</> : <><Ruler />Mesurer mon van</>}</button>
+          <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
+            <b>{nomVehicule(v)}</b><span>{v.variante}</span>
+            <span className="plaque-cotes">{nombre(v.chargement.longueur)} × {nombre(v.chargement.largeur)} × {nombre(v.chargement.hauteur)} mm</span>
+            <u>Changer ou corriger</u>
+          </button>
+        </div>
       </div>
-      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule('corriger')} /> : <Resume />}
-      {choixVehicule && <Vehicules corriger={choixVehicule === 'corriger'} fermer={() => setChoixVehicule(false)} />}
+      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : <Resume />}
+      {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
     </main>
   )
 }
@@ -341,7 +345,7 @@ function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
       <Cote nom="Jeu avec la paroi" valeur={i.adapte!.jeu} min={0} max={50} pas={1} surChange={(jeu) => changerInstance(i.id, { adapte: { jeu } })} />
       {r.notes.length > 0 && <ul className="notes">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>}
       {paroiEstimee(v) && <div className="alertes"><p>La forme de la paroi est estimée. Mesure ton véhicule avant de couper : les pièces se recalculent dès que tu corriges les cotes.</p></div>}
-      <button onClick={corriger}>Corriger la forme de la paroi</button>
+      <button onClick={corriger}>{paroiEstimee(v) ? 'Mesurer mon van' : 'Corriger la forme de la paroi'}</button>
       <button onClick={() => desadapterInstance(i.id)}>Retrouver le meuble entier</button>
     </Section>
   )

@@ -6,6 +6,8 @@ import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
+import { originaux } from '../modele/originaux'
+import { recaler, type Recalage } from '../modele/recaler'
 import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter, boiteInstance } from '../scene/SceneAmenagement'
 import { ecrireJson, lireJson, pont } from '../plateforme'
@@ -103,13 +105,13 @@ export function retablir() {
 }
 
 /** Redimensionne un meuble : le modèle est recalculé s'il y en a un, sinon les pièces sont étirées. */
-export function tailler(m: Meuble, taille: V3): Meuble {
+export function tailler(m: Meuble, taille: V3, materiaux = get().projet.materiaux): Meuble {
   const mod = modele(m.modele)
   if (!mod) return etirer(m, taille)
   // Seules les cotes demandées bougent : une limite ne doit pas en changer une autre.
-  const b = bornesTaille(mod, m, get().projet.materiaux)
+  const b = bornesTaille(mod, m, materiaux)
   const permise = taille.map((t, a) => (t === m.taille[a] ? t : Math.min(b.max[a], Math.max(b.min[a], t)))) as V3
-  return construireMeuble(mod, get().projet.materiaux, { id: m.id, nom: m.nom, taille: permise, params: m.params, materiaux: m.materiaux })
+  return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params: m.params, materiaux: m.materiaux })
 }
 
 export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux'] }): Meuble {
@@ -392,19 +394,31 @@ export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({
   ...p, vehicule: v, instances: p.instances.map((i) => (i.meuble.toit ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i)),
 }))
 
-/** Cotes corrigées par l'utilisateur, gardées pour les prochains projets. */
-export async function corrigerVehicule(v: Vehicule) {
-  if (get().projetId) choisirVehicule(v)
+/** Change les cotes du véhicule d'un projet et replace ses meubles en conséquence. */
+export function avecCotes(p: Projet, v: Vehicule): { projet: Projet; bilan: Recalage } {
+  const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
+  return { projet: { ...p, vehicule: v, instances: bilan.instances }, bilan }
+}
+
+/** Autres projets qui utilisent le même véhicule. */
+export const projetsAvec = (idVehicule: string) => get().projets.filter((p) => p.id !== get().projetId && p.projet.vehicule.id === idVehicule)
+
+/** Cotes corrigées par l'utilisateur, gardées pour les prochains projets, et si demandé pour les autres projets de ce véhicule. */
+export async function corrigerVehicule(v: Vehicule, autres = false): Promise<Recalage | null> {
+  let bilan: Recalage | null = null
+  if (get().projetId) modifierProjet((p) => { const r = avecCotes(p, v); bilan = r.bilan; return r.projet })
+  if (autres) for (const p of projetsAvec(v.id)) await ranger({ ...p, projet: avecCotes(p.projet, v).projet })
   if (v.perso) {
     const l = get().vehiculesPerso.map((x) => (x.id === v.id ? v : x))
     set({ vehiculesPerso: l })
     await ecrireJson('vehicules.json', l)
-    return
+    return bilan
   }
   const corrections = await lireJson<Record<string, Vehicule>>('corrections.json', {})
   corrections[v.id] = v
   set({ catalogue: get().catalogue.map((x) => (x.id === v.id ? v : x)) })
   await ecrireJson('corrections.json', corrections)
+  return bilan
 }
 
 /** `glb` vaut null pour une maquette, dessinée à partir de ses cotes. */
@@ -520,6 +534,7 @@ export async function demarrer() {
     const r = await fetch('./vehicules/catalogue.json')
     catalogue = ((await r.json()) as { vehicules: Vehicule[] }).vehicules
   } catch (e) { console.error('Catalogue des véhicules illisible', e) }
+  for (const v of catalogue) originaux.set(v.id, v)
   const [corrections, vehiculesPerso, meublesPerso, materiaux, projets] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
