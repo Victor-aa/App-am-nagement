@@ -129,6 +129,21 @@ export class Vue3D {
     this.demander()
   }
 
+  /** Reprend le point de vue d'une autre fenêtre, pour montrer deux scènes sous le même angle. */
+  copierRegard(autre: Vue3D) {
+    this.libre()
+    this.camera = autre.camera === autre.ortho ? this.ortho : this.perspective
+    this.camera.position.copy(autre.camera.position)
+    this.camera.zoom = autre.camera.zoom
+    const demi = (autre.ortho.top - autre.ortho.bottom) / 2, aspect = this.conteneur.clientWidth / Math.max(1, this.conteneur.clientHeight)
+    Object.assign(this.ortho, { top: demi, bottom: -demi, left: -demi * aspect, right: demi * aspect })
+    this.camera.updateProjectionMatrix()
+    this.orbite.object = this.camera
+    this.orbite.target.copy(autre.orbite.target)
+    this.orbite.update()
+    this.demander()
+  }
+
   /** Place le regard à l'intérieur ; l'orbite autour d'un point tout proche revient à tourner la tête. */
   entrer(oeil: THREE.Vector3, direction: THREE.Vector3) {
     this.camera = this.interieure
