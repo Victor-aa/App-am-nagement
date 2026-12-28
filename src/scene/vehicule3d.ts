@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
+import { ajusterInterieur } from './interieur3d'
 import { dessinerMaquette } from './maquette3d'
 import { distanceVisible } from './portes3d'
 
@@ -29,8 +31,12 @@ export function preparerModele(modele: THREE.Object3D, v: Vehicule): THREE.Group
 }
 
 /** Modèle 3D d'un véhicule, en mm. `octets` vaut null quand il n'a pas de GLB. */
-export const modeleVehicule = async (v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> =>
-  octets ? preparerModele(await lireGLB(octets), v) : v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
+export async function modeleVehicule(v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> {
+  if (!octets) return v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
+  const g = await lireGLB(octets), origine = v.perso ? undefined : originaux.get(v.id)
+  if (origine) ajusterInterieur(g, origine, v)
+  return preparerModele(g, v)
+}
 
 /** Fourgon simplifié dessiné à partir des cotes, pour un véhicule sans GLB. */
 export function fourgonSimplifie(v: Vehicule): THREE.Group {
