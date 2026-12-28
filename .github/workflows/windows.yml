@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -45,10 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [application, reinstallation, mise-a-jour, TEMPORAIRE-030]
-    env:
-      ESSAI: ${{ matrix.essai }}
-      GH_TOKEN: ${{ github.token }}
+        essai: [application, reinstallation, mise-a-jour]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,12 +68,6 @@ jobs:
       - name: Réinstaller pendant que Claude est relié
         if: matrix.essai == 'reinstallation'
         run: node tests/essai-installation.mjs (Get-ChildItem livraison/*-installation.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
-      - name: Reproduire avec 0.3.0
-        if: matrix.essai == 'TEMPORAIRE-030'
-        continue-on-error: true
-        run: |
-          gh run download 52384837455 -n installateur -D ancien030
-          node tests/essai-installation.mjs (Get-ChildItem ancien030/*.exe).FullName "$env:RUNNER_TEMP\AtelierVan"
       - name: Mettre à jour depuis une version plus ancienne
         if: matrix.essai == 'mise-a-jour'
         run: |
