@@ -6,7 +6,8 @@ import { mouvements, type Etat } from '../modele/ouvertures'
 import type { Axe, Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
 import { garnir, meshEquipement } from './garnitures'
-import { matieresBois, TRAME_BOIS } from './matieres'
+import { Occlusion } from './occlusion'
+import { matieresBois, TRAME_BOIS, TRAME_CHANT } from './matieres'
 
 const LIGNE = new THREE.LineBasicMaterial({ color: '#2a3331', transparent: true, opacity: 0.5 })
 
@@ -86,7 +87,7 @@ export function geometriePiece(p: Piece): THREE.BufferGeometry {
     const enU = chant && etendue((k) => pos.getX(k)) > etendue((k) => pos.getY(k))
     for (let k = i; k < i + 3; k++) {
       const u = pos.getX(k), v = pos.getY(k), t = pos.getZ(k) + b
-      if (chant) uv.setXY(k, du + (enU ? u : v) / 400, t / e)
+      if (chant) uv.setXY(k, du + (enU ? u : v) / TRAME_CHANT, t / e)
       else uv.setXY(k, du + (enV ? v : u) / TRAME_BOIS[0], dv + (enV ? u : v) / TRAME_BOIS[1])
       c[au] = u - l / 2
       c[av] = v - h / 2
@@ -169,7 +170,7 @@ function eclairer(rendu: THREE.WebGLRenderer, scene: THREE.Scene) {
   scene.environmentIntensity = INTENSITE
 }
 
-let vignettes: { rendu: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null
+let vignettes: { rendu: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; creux: Occlusion } | null = null
 const cacheVignettes = new WeakMap<Meuble, string>()
 /** Petite image d'un meuble pour la bibliothèque. */
 export function vignette(m: Meuble, materiaux: Materiau[]): string {
@@ -181,9 +182,9 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
     rendu.toneMapping = THREE.NeutralToneMapping
     const scene = new THREE.Scene()
     eclairer(rendu, scene)
-    vignettes = { rendu, scene, camera: new THREE.PerspectiveCamera(26, 200 / 150, 10, 60000) }
+    vignettes = { rendu, scene, creux: new Occlusion(rendu), camera: new THREE.PerspectiveCamera(26, 200 / 150, 10, 60000) }
   }
-  const { rendu, scene, camera } = vignettes
+  const { scene, camera, rendu, creux } = vignettes
   const g = groupeMeuble(m, materiaux)
   // Un lit se reconnaît mieux déplié.
   ouvrirGroupe(g, m, Object.fromEntries((m.ouvertures ?? []).filter((o) => o.genre === 'lit').map((o) => [o.id, 1])))
@@ -193,7 +194,7 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
   const centre = b.getCenter(new THREE.Vector3())
   camera.position.set(0.75, 0.55, 1.25).normalize().multiplyScalar(b.getSize(new THREE.Vector3()).length() * 2.15).add(centre)
   camera.lookAt(centre)
-  rendu.render(scene, camera)
+  creux.rendre(scene, camera)
   scene.remove(g)
   liberer1(g)
   const url = rendu.domElement.toDataURL('image/png')
@@ -208,7 +209,7 @@ const DIRECTIONS: Record<VueImage, V3> = { avant: [0.75, 0.55, 1.25], arriere: [
 /** Image PNG (base64) d'un ou plusieurs meubles, avec le volume de chargement en option. */
 export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImage, volume?: V3): string {
   const rendu = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
-  const scene = new THREE.Scene()
+  const scene = new THREE.Scene(), creux = new Occlusion(rendu)
   try {
     rendu.setSize(900, 675)
     rendu.toneMapping = THREE.NeutralToneMapping
@@ -233,11 +234,12 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     const camera = new THREE.PerspectiveCamera(26, 900 / 675, 10, taille * 10 + 1000)
     camera.position.set(...DIRECTIONS[vue]).normalize().multiplyScalar(taille * 2.15).add(centre)
     camera.lookAt(centre)
-    rendu.render(scene, camera)
+    creux.rendre(scene, camera)
     return rendu.domElement.toDataURL('image/png').split(',')[1]
   } finally {
     liberer1(scene)
     scene.environment?.dispose()
+    creux.dispose()
     rendu.dispose()
     rendu.forceContextLoss()
   }

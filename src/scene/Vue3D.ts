@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 import { INTENSITE, studio } from './eclairage'
+import { Occlusion } from './occlusion'
 
 import { couleur, suivreTheme } from '../ui/theme'
 
@@ -42,6 +43,7 @@ export class Vue3D {
     this.rendu.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.rendu.localClippingEnabled = true
     this.rendu.toneMapping = THREE.NeutralToneMapping
+    this.creux = new Occlusion(this.rendu)
     this.teinter()
     this.arreterTheme = suivreTheme(() => this.teinter())
     this.scene.fog = null
@@ -68,9 +70,27 @@ export class Vue3D {
     this.demande = requestAnimationFrame(() => {
       this.demande = 0
       for (const f of this.avantRendu) f()
-      this.rendu.render(this.scene, this.camera)
+      this.dessiner()
       this.etiquettes.render(this.scene, this.camera)
     })
+  }
+
+  private creux: Occlusion
+  private dernier = 0
+  private lenteur = 0
+  private econome = false
+  private repos: ReturnType<typeof setTimeout> | undefined
+  /** L'ombre des creux suit chaque image ; sur un ordinateur trop lent, elle attend que la vue s'arrête. */
+  private dessiner() {
+    const t = performance.now(), ecart = t - this.dernier
+    this.dernier = t
+    // Seules des images qui se suivent renseignent sur la vitesse.
+    if (ecart < 250) this.lenteur += (Math.min(ecart, 60) - this.lenteur) * 0.12
+    if (this.lenteur > 32) this.econome = true
+    if (!this.econome) { this.creux.rendre(this.scene, this.camera); return }
+    this.rendu.render(this.scene, this.camera)
+    clearTimeout(this.repos)
+    this.repos = setTimeout(() => { if (!this.detruit) this.creux.poser(this.scene, this.camera) }, 160)
   }
 
   private redimensionner() {
@@ -178,6 +198,8 @@ export class Vue3D {
     this.detruit = true
     this.arreterTheme()
     cancelAnimationFrame(this.demande)
+    clearTimeout(this.repos)
+    this.creux.dispose()
     this.observateur.disconnect()
     this.orbite.dispose()
     liberer(this.scene)

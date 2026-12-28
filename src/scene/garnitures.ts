@@ -2,26 +2,29 @@
 // Rien d'ici n'entre dans les cotes, le débit ni les achats : tout est déduit des pièces et de la quincaillerie du meuble.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
 import type { Axe, Etape, Meuble, Ouverture, Piece, V3 } from '../modele/types'
+import { dessinerPrise } from './prises'
 import { metal, tissu, TRAME_TISSU, unie } from './matieres'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const droite = (p: Piece) => p.rot.every((r) => Math.abs(r) < 1e-6)
 const borner = (v: number, a: number, b: number) => Math.min(Math.max(a, b), Math.max(a, v))
 
-function objet(g: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
+export function objet(g: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
   const o = new THREE.Mesh(g, m)
   o.position.set(...pos)
   o.rotation.set(...rot)
   o.castShadow = o.receiveShadow = true
   return o
 }
-const bloc = (t: V3, m: THREE.Material, pos?: V3, r = 0) => objet(r ? new RoundedBoxGeometry(...t, 2, Math.min(r, ...t.map((x) => x / 2 - 0.01))) : new THREE.BoxGeometry(...t), m, pos)
-const rond = (r: number, h: number, m: THREE.Material, pos?: V3, rot?: V3, r2 = r) => objet(new THREE.CylinderGeometry(r2, r, h, 28), m, pos, rot)
-const groupe = (...o: THREE.Object3D[]) => new THREE.Group().add(...o)
+export const bloc = (t: V3, m: THREE.Material, pos?: V3, r = 0) => objet(r ? new RoundedBoxGeometry(...t, 2, Math.min(r, ...t.map((x) => x / 2 - 0.01))) : new THREE.BoxGeometry(...t), m, pos)
+export const rond = (r: number, h: number, m: THREE.Material, pos?: V3, rot?: V3, r2 = r) => objet(new THREE.CylinderGeometry(r2, r, h, 28), m, pos, rot)
+export const groupe = (...o: THREE.Object3D[]) => new THREE.Group().add(...o)
 /** Profil tourné autour de la verticale. */
-const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 32), m)
+export const tour = (pts: [number, number][], m: THREE.Material) => objet(new THREE.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)), 32), m)
 
 /* Coussins */
 
@@ -38,11 +41,44 @@ function trame(g: THREE.BufferGeometry, pas: number) {
   }
 }
 
+/**
+ * Housse remplie de mousse : le milieu de chaque grande face touche la cote, les bords plongent vers la couture,
+ * et la surface garde quelques creux d'usage. Aucun point ne dépasse de l'encombrement.
+ */
+function housse(taille: V3, axe: number, r: number, bombe: number) {
+  const rangs = taille.map((t) => {
+    const m = Math.max(1, Math.min(24, Math.round((t - 2 * r) / 45))), d = t / 2 - r
+    return [...[0, 1, 2, 3].map((k) => -t / 2 + (r * k) / 4), ...Array.from({ length: m + 1 }, (_, k) => -d + (2 * d * k) / m), ...[1, 2, 3, 4].map((k) => d + (r * k) / 4)]
+  })
+  const boite = new THREE.BoxGeometry(1, 1, 1, ...(rangs.map((x) => x.length - 1) as V3))
+  boite.deleteAttribute('uv'); boite.deleteAttribute('normal')
+  const g = mergeVertices(boite, 1e-4), pos = g.getAttribute('position') as THREE.BufferAttribute
+  const [a, b] = [0, 1, 2].filter((k) => k !== axe), q = V(0, 0, 0), c = V(0, 0, 0)
+  for (let i = 0; i < pos.count; i++) {
+    for (let k = 0; k < 3; k++) q.setComponent(k, rangs[k][Math.round((pos.getComponent(i, k) + 0.5) * (rangs[k].length - 1))])
+    for (let k = 0; k < 3; k++) c.setComponent(k, borner(q.getComponent(k), -(taille[k] / 2 - r), taille[k] / 2 - r))
+    q.sub(c)
+    if (q.lengthSq() > 0) q.setLength(r)
+    q.add(c)
+    const ua = q.getComponent(a), ub = q.getComponent(b), h = q.getComponent(axe) / (taille[axe] / 2)
+    const plein = (u: number, t: number) => 1 - Math.min(1, Math.abs(u) / (t / 2)) ** 3
+    const creux = 1 - plein(ua, taille[a]) * plein(ub, taille[b])
+    const usage = 0.5 + 0.25 * (Math.sin(ua / 83 + ub / 141) + Math.sin(ub / 67 - ua / 190 + 2))
+    q.setComponent(axe, q.getComponent(axe) - Math.sign(h) * Math.abs(h) * bombe * (creux + 0.22 * usage * (1 - creux)))
+    pos.setXYZ(i, q.x, q.y, q.z)
+  }
+  g.computeVertexNormals()
+  const f = g.toNonIndexed()
+  f.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(f.getAttribute('position').count * 2), 2))
+  boite.dispose(); g.dispose()
+  return f
+}
+
 function coussin(p: Piece): THREE.Mesh {
   const [L, H, P] = p.taille
   const e = Math.min(L, H, P), axe = p.taille.indexOf(e)
-  const r = Math.min(22, e * 0.3)
-  const g = new RoundedBoxGeometry(L, H, P, 4, r)
+  const r = Math.min(20, e * 0.26), bombe = Math.min(17, e * 0.19)
+  const g = housse(p.taille, axe, r, bombe)
   trame(g, TRAME_TISSU)
   const corps = objet(g, tissu(p.couleur ?? '#8fa9a4'))
   // Passepoil : un cordon cousu sur le tour des deux grandes faces.
@@ -57,8 +93,8 @@ function coussin(p: Piece): THREE.Mesh {
   const chemin = new THREE.CurvePath<THREE.Vector3>()
   pts.forEach((q, i) => { const s = pts[(i + 1) % pts.length]; if (q.distanceTo(s) > 0.01) chemin.add(new THREE.LineCurve3(q, s)) })
   const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chemin.curves.map((c) => (c as THREE.LineCurve3).v1), true, 'catmullrom', 0), chemin.curves.length * 2, cordon, 6, true)
-  const teinte = unie(`#${new THREE.Color(p.couleur ?? '#8fa9a4').multiplyScalar(0.72).getHexString()}`, 0.9)
-  for (const s of [-1, 1]) corps.add(objet(tube, teinte, V(0, 0, 0).setComponent(axe, s * (e / 2 - retrait)).toArray()))
+  const teinte = unie(`#${new THREE.Color(p.couleur ?? '#8fa9a4').multiplyScalar(0.8).getHexString()}`, 0.9)
+  for (const s of [-1, 1]) corps.add(objet(tube, teinte, V(0, 0, 0).setComponent(axe, s * (e / 2 - retrait - bombe * 0.93)).toArray()))
   return corps
 }
 
@@ -134,6 +170,8 @@ const APPAREILS: [RegExp, (t: V3, couleur: string) => THREE.Mesh][] = [
 /** Dessin d'un équipement, centré sur sa pièce. */
 export function meshEquipement(p: Piece): THREE.Mesh {
   if (estCoussin(p)) return coussin(p)
+  const prise = dessinerPrise(p)
+  if (prise) return prise
   const a = APPAREILS.find(([r]) => r.test(p.nom))
   if (a && Math.min(...p.taille) >= 60) return a[1](p.taille, p.couleur ?? '#6b7c80')
   return bloc(p.taille, unie(p.couleur ?? '#6b7c80', 0.55), [0, 0, 0], Math.min(6, Math.min(...p.taille) * 0.1))
@@ -369,6 +407,17 @@ function tringle(a: Atelier) {
   a.poser(groupe(rond(12.5, x1 - x0, metal('chrome'), [(x0 + x1) / 2, y, z], [0, 0, Math.PI / 2]), ...[x0 + 3, x1 - 3].map((x) => rond(20, 6, metal('chrome'), [x, y, z], [0, 0, Math.PI / 2]))))
 }
 
+/** Le jeu autour d'une façade fermée est sombre, comme en vrai : une lame cachée dans l'épaisseur en garnit le fond. */
+function joint(a: Atelier, f: Piece) {
+  if (f.contour || f.genre !== 'panneau') return
+  const o = bloc(f.taille.map((x, k) => (k === f.axe ? 1.5 : x + 3.6)) as V3, unie('#4b3a2b', 0.95))
+  o.geometry.translate(...(V(0, 0, 0).setComponent(f.axe, 2 - f.taille[f.axe] / 2).toArray()))
+  o.matrixAutoUpdate = false
+  o.matrix.copy(matricePiece(f))
+  o.userData.piece = f.id
+  a.poser(o, (mv) => { o.visible = !mv.get(f.id) })
+}
+
 /** Ajoute au groupe d'un meuble ce que sa liste d'achats annonce. */
 export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh>) {
   const a: Atelier = { m, g, meshes, poser: (o, maj) => { if (maj) { o.userData.maj = maj; maj(new Map()) } g.add(o) } }
@@ -379,6 +428,7 @@ export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh
     const f = facadeDe(m, o), e = o.etapes[0]
     if (!f) continue
     poignee(a, o, f, pousser)
+    joint(a, f)
     if (o.genre === 'tiroir') { if (o.etapes.length === 1 && e.type === 'glisser' && e.axe !== 1) glissieres(a, o, f) }
     else if (e.type === 'tourner' && e.axe === 1) charnieres(a, e, f)
     else if (e.type === 'tourner' && e.axe === 0 && e.pivot[1] > f.pos[1] + f.taille[1] / 2 && achete(/vérins/i)) verins(a, e, f)
