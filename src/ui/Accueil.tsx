@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, FolderOpen, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Columns2, Copy, FolderOpen, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { creerProjet, dire, dupliquerProjet, ouvrirProjet, projetVide, renommerProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
 import { ouvrirFichierProjet } from '../etat/fichiers'
@@ -7,6 +7,7 @@ import { amenagerExemple, estExemple, vehiculeExemple } from '../modele/exemple'
 import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
 import { Apercu } from './Apercu'
+import { Comparaison, paireProposee } from './Comparaison'
 import { nombre } from './commun'
 import { lancerVisite } from './Guide'
 import { GrilleVehicules, nomVehicule } from './Vehicules'
@@ -30,12 +31,15 @@ export function Accueil() {
   const [nouveau, setNouveau] = useState(useGuide.getState().creer)
   useEffect(() => useGuide.setState({ creer: false }), [])
   const [renomme, setRenomme] = useState<string | null>(null)
+  const [comparer, setComparer] = useState(false)
+  if (comparer && paireProposee(projets)) return <Comparaison retour={() => setComparer(false)} />
   if (nouveau) return <NouveauProjet retour={() => setNouveau(false)} />
   return (
     <main className="accueil">
       <section>
         <header>
           <h1>{projets.length ? 'Tes projets' : 'Bienvenue dans Atelier Van'}</h1>
+          {projets.length > 1 && <button onClick={() => setComparer(true)} title="Deux projets côte à côte : prix, poids et place"><Columns2 />Comparer</button>}
           <button onClick={() => void ouvrirFichierProjet()} title="Un fichier .van est une copie d’un projet, à garder ailleurs ou à partager (Ctrl+O)"><FolderOpen />Ouvrir un fichier .van</button>
           {projets.length > 0 && <button className="principal" onClick={() => setNouveau(true)}><Plus />Nouveau projet</button>}
         </header>
