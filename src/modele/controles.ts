@@ -1,5 +1,6 @@
 import { Matrix3, Matrix4, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
+import { contourTouche, profilDe, solidesPassages, sommets } from './formes'
 import type { Instance, Piece, Vehicule } from './types'
 
 const RAD = Math.PI / 180
@@ -46,6 +47,26 @@ export function largeurEntre(v: Vehicule, y0: number, y1: number) {
   return Math.min(...hs.map((h) => largeurA(v, h)))
 }
 
+/**
+ * Largeur où adosser un meuble qui sera recoupé : au plus large, ou jusqu'à 20 mm en retrait de chaque côté si la paroi
+ * est un peu bombée et que ce retrait suffit à garder un fond plat sur une bonne partie de la hauteur.
+ */
+export function largeurAppui(v: Vehicule, y0: number, y1: number) {
+  const hs = [y0, y1, ...profilDe(v).map((p) => p.hauteur).filter((h) => h > y0 && h < y1)]
+  const max = Math.max(...hs.map((h) => largeurA(v, h)))
+  const largeurs = Array.from({ length: 41 }, (_, k) => largeurA(v, y0 + ((y1 - y0) * k) / 40))
+  let mieux = { note: 0, retrait: 0 }
+  for (let retrait = 0; retrait <= 20; retrait++) {
+    const note = largeurs.filter((l) => l >= max - 2 * retrait).length / 41 - retrait / 100
+    if (note > mieux.note + 1e-6) mieux = { note, retrait }
+  }
+  return max - 2 * mieux.retrait
+}
+
+/** Largeur dans laquelle un meuble posé doit tenir. */
+export const largeurPour = (i: Pick<Instance, 'meuble' | 'adapte'>, y: number, v: Vehicule) =>
+  i.adapte ? largeurAppui(v, y, y + i.meuble.taille[1]) - 2 * i.adapte.jeu : largeurEntre(v, y, y + i.meuble.taille[1])
+
 export function boitesPassages(v: Vehicule): { centre: [number, number, number]; taille: [number, number, number] }[] {
   const r = v.passagesRoue
   if (!r) return []
@@ -61,14 +82,19 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   const alertes: Alerte[] = []
   const obbs = new Map(instances.map((i) => [i.id, boites(i)]))
   const passages = boitesPassages(v).map((b) => boite(new Matrix4().makeTranslation(...b.centre), b.taille))
+  const roues = solidesPassages(v, 0)
+  const toucheRoue = (i: Instance) => obbs.get(i.id)!.some((b, k) => {
+    const p = i.meuble.pieces[k]
+    return passages.some((w) => b.intersectsOBB(w)) && (!p.contour || contourTouche(matriceInstance(i).multiply(matricePiece(p)), p, roues))
+  })
   const c = v.chargement
   for (const i of instances) {
     const mi = matriceInstance(i)
     let haut = 0, long = 0, larg = 0
     for (const p of i.meuble.pieces) {
       const mp = mi.clone().multiply(matricePiece(p))
-      for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
-        const q = new Vector3(sx * p.taille[0], sy * p.taille[1], sz * p.taille[2]).applyMatrix4(mp)
+      for (const s of sommets(p)) {
+        const q = s.applyMatrix4(mp)
         haut = Math.max(haut, q.y - c.hauteur)
         long = Math.max(long, Math.abs(q.z) - c.longueur / 2)
         larg = Math.max(larg, Math.abs(q.x) - largeurA(v, q.y) / 2)
@@ -77,7 +103,7 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
     if (haut > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du plafond de ${Math.round(haut)} mm` })
     if (long > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse de la zone de chargement de ${Math.round(long)} mm en longueur` })
     if (larg > TOLERANCE) alertes.push({ instance: i.id, texte: `traverse la paroi de ${Math.round(larg)} mm` })
-    if (obbs.get(i.id)!.some((b) => passages.some((w) => b.intersectsOBB(w)))) alertes.push({ instance: i.id, texte: 'touche un passage de roue' })
+    if (toucheRoue(i)) alertes.push({ instance: i.id, texte: 'touche un passage de roue' })
   }
   for (let a = 0; a < instances.length; a++)
     for (let b = a + 1; b < instances.length; b++)

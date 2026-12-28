@@ -1,6 +1,7 @@
 import { Matrix3, Matrix4, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
 import { coins } from './etirer'
+import { sommets } from './formes'
 import { largeurA, matriceInstance, matricePiece, type Alerte } from './controles'
 import type { Axe, Etape, GenreOuverture, Instance, Meuble, Ouverture, Piece, V3, Vehicule } from './types'
 import { nouvelId } from './types'
@@ -114,8 +115,8 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
           const b = boite(mp, p.taille)
           const voisin = instances.find((x) => x.id !== i.id && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
           if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
-          for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
-            const q = new Vector3(sx * p.taille[0], sy * p.taille[1], sz * p.taille[2]).applyMatrix4(mp)
+          for (const s of sommets(p)) {
+            const q = s.applyMatrix4(mp)
             if (q.y > c.hauteur + 2) obstacle ||= 'le plafond'
             // Une porte ou un tiroir peut sortir par les portes du véhicule ; un lit doit tenir dedans.
             else if (o.genre === 'lit' && Math.abs(q.x) > largeurA(v, q.y) / 2 + 2) obstacle ||= 'la paroi'

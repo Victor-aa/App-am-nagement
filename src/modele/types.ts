@@ -4,6 +4,7 @@
 
 export type V3 = [number, number, number]
 export type Axe = 0 | 1 | 2
+export type Point = [number, number]
 
 export type GenreMateriau = 'panneau' | 'barre'
 
@@ -55,6 +56,8 @@ export interface Piece {
   /** Sens du veinage dans le plan (u, v) de la pièce. */
   fil: 'libre' | 'u' | 'v'
   decoupes: Decoupe[]
+  /** Forme d'un panneau recoupé, dans son plan (u, v) ; absente s'il est rectangulaire. Calculée, jamais enregistrée. */
+  contour?: Point[]
   couleur?: string
   /** kg, pour un équipement. */
   poids?: number
@@ -107,6 +110,8 @@ export interface Instance {
   rotY: number
   /** Avancement de chaque ouverture, de 0 (fermée) à 1 (ouverte). */
   ouvert?: Record<string, number>
+  /** Meuble recoupé pour suivre la paroi ; `jeu` est l'espace laissé, en mm. */
+  adapte?: { jeu: number }
 }
 
 export interface Chargement {

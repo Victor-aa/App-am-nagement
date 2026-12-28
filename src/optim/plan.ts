@@ -38,7 +38,7 @@ export function calculerPlans({ lignes, materiaux, reglages, dureeMs }: Demande)
         cle: l.repere, l: l.fil === 'v' ? l.h : l.l, h: l.fil === 'v' ? l.l : l.h, tournable: l.fil === 'libre',
       })))
     const panneaux = optimiserPanneaux(pieces, { l: materiau.longueur, h: materiau.largeur, trait: reglages.trait, bord: reglages.bord }, dureeMs / nbPanneaux)
-    const besoin = siennes.reduce((s, l) => s + l.quantite * surfacePiece(l.l, l.h, l.decoupes), 0)
+    const besoin = siennes.reduce((s, l) => s + l.quantite * surfacePiece(l.l, l.h, l.decoupes, l.contour), 0)
     return {
       materiau, lignes: siennes, panneaux, besoin, nombre: panneaux.panneaux.length,
       poids: (besoin * materiau.epaisseur * materiau.densite) / 1000,

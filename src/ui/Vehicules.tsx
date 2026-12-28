@@ -8,10 +8,10 @@ import { Carrosserie, lireGLB, preparerModele } from '../scene/vehicule3d'
 import { Vue3D } from '../scene/Vue3D'
 import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
 
-export function Vehicules({ fermer }: { fermer: () => void }) {
+export function Vehicules({ fermer, corriger = false }: { fermer: () => void; corriger?: boolean }) {
   const { projet, catalogue, vehiculesPerso } = useEtat()
   const [cherche, setCherche] = useState('')
-  const [corrige, setCorrige] = useState(false)
+  const [corrige, setCorrige] = useState(corriger)
   const [importe, setImporte] = useState<{ octets: ArrayBuffer; nom: string } | null>(null)
   const tous = [...vehiculesPerso, ...catalogue]
   const vus = tous.filter((v) => `${v.marque} ${v.modele} ${v.variante}`.toLocaleLowerCase('fr').includes(cherche.trim().toLocaleLowerCase('fr')))
@@ -23,7 +23,7 @@ export function Vehicules({ fermer }: { fermer: () => void }) {
     setImporte({ octets, nom: f.name.replace(/\.glb$/i, '') })
   }
   if (importe) return <ImportVehicule {...importe} fermer={() => setImporte(null)} fini={fermer} />
-  if (corrige) return <CorrigerCotes vehicule={projet.vehicule} fermer={() => setCorrige(false)} fini={fermer} />
+  if (corrige) return <CorrigerCotes vehicule={projet.vehicule} fermer={corriger ? fermer : () => setCorrige(false)} fini={fermer} />
   return (
     <Fenetre titre="Choisir le véhicule" fermer={fermer} large>
       <div className="ligne">

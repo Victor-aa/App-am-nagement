@@ -1,6 +1,6 @@
-import polygonClipping, { type Polygon } from 'polygon-clipping'
 import * as THREE from 'three'
 import { matriceInstance, matricePiece } from '../modele/controles'
+import { formePanneau } from '../modele/formes'
 import { mouvements, type Etat } from '../modele/ouvertures'
 import type { Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
@@ -44,23 +44,12 @@ function matiere(couleur: string, bois: boolean) {
 const LIGNE = new THREE.LineBasicMaterial({ color: '#2a3331', transparent: true, opacity: 0.5 })
 const SANS_BOIS = /hpl|mdf|alu|melamine16/
 
-function contour(p: Piece, l: number, h: number): Polygon[] {
-  let forme: Polygon[] = [[[[0, 0], [l, 0], [l, h], [0, h]]]]
-  for (const d of p.decoupes) {
-    const trou: [number, number][] = d.forme === 'rect'
-      ? [[d.u, d.v], [d.u + d.l, d.v], [d.u + d.l, d.v + d.h], [d.u, d.v + d.h]]
-      : Array.from({ length: 48 }, (_, i) => [d.u + (Math.cos((i * Math.PI) / 24) * d.l) / 2, d.v + (Math.sin((i * Math.PI) / 24) * d.l) / 2])
-    try { forme = polygonClipping.difference(forme, [trou]) } catch { /* découpe dégénérée : ignorée à l'affichage */ }
-  }
-  return forme
-}
-
 /** Géométrie centrée sur la pièce. */
 export function geometriePiece(p: Piece): THREE.BufferGeometry {
   if (p.genre !== 'panneau') return new THREE.BoxGeometry(...p.taille)
   const [au, av] = axesPlan(p.axe)
   const l = p.taille[au], h = p.taille[av], e = p.taille[p.axe]
-  const formes = contour(p, l, h).map(([ext, ...trous]) => {
+  const formes = formePanneau(l, h, p.decoupes, p.contour).map(([ext, ...trous]) => {
     const f = new THREE.Shape(ext.map(([x, y]) => new THREE.Vector2(x, y)))
     f.holes.push(...trous.map((t) => new THREE.Path(t.map(([x, y]) => new THREE.Vector2(x, y)))))
     return f

@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
-import { controler, largeurEntre } from '../modele/controles'
+import { adaptation, instancesReelles, JEU_PAROI } from '../modele/adaptation'
+import { controler, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
 import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { nettoyerOuvertures } from '../modele/ouvertures'
-import { aimanter } from '../scene/SceneAmenagement'
+import { aimanter, boiteInstance } from '../scene/SceneAmenagement'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
 export type Onglet = 'amenagement' | 'atelier' | 'decoupe'
@@ -136,6 +137,44 @@ export function tournerInstance(id: string) {
   changerInstance(id, { rotY: n.rotY, pos: aimanter(n, i.pos, projet, false) })
 }
 
+/** Distance à une paroi en dessous de laquelle le meuble y est poussé avant d'être recoupé. */
+const PRES = 300
+
+/** Pousse le meuble contre la paroi la plus proche et recoupe ce qui la traverse. */
+export function adapterInstance(id: string) {
+  const { projet } = get()
+  const v = projet.vehicule
+  const avant = projet.instances.find((x) => x.id === id)
+  if (!avant) return
+  const i: Instance = { ...avant, adapte: { jeu: JEU_PAROI } }
+  const pos: V3 = [...i.pos]
+  const plafond = v.chargement.hauteur
+  pos[1] = Math.max(0, Math.min(pos[1], plafond - i.meuble.taille[1]))
+  const b = boiteInstance(i)
+  const demi = (b.max[0] - b.min[0]) / 2, limite = largeurPour(i, pos[1], v) / 2 - demi
+  const cote = Math.sign(pos[0]) || 1, espace = limite - Math.abs(pos[0]), enFace = limite + Math.abs(pos[0])
+  if (limite <= 0) pos[0] = 0
+  // Un meuble qui occupe presque toute la largeur reste où il est, sauf s'il dépasse.
+  else if (espace < 0 || (espace <= PRES && enFace > PRES)) pos[0] = Math.round(cote * limite * 10) / 10
+  const pose = { ...i, pos }
+  const r = adaptation(pose, v)!
+  if (!r.changees.length && !r.notes.length) {
+    dire(espace > PRES ? 'Ce meuble est loin des parois : approche-le d’un côté du véhicule, puis recommence.'
+      : 'Rien à recouper : la paroi est droite à cet endroit. Si elle ne l’est pas dans ton véhicule, corrige sa largeur selon la hauteur.')
+    return
+  }
+  changerInstance(id, { pos, adapte: pose.adapte })
+}
+
+/** Rend au meuble ses pièces entières et le replace là où il tient. */
+export function desadapterInstance(id: string) {
+  const { projet } = get()
+  const i = projet.instances.find((x) => x.id === id)
+  if (!i) return
+  const entier = { ...i, adapte: undefined }
+  changerInstance(id, { adapte: undefined, pos: aimanter(entier, i.pos, projet, false) })
+}
+
 /** Ajoute au projet les matériaux d'un meuble venu d'un autre projet. */
 function avecMateriaux(p: Projet, m: Meuble): Projet {
   const manquants = (m.materiauxInclus ?? []).filter((x) => !p.materiaux.some((y) => y.id === x.id))
@@ -148,9 +187,10 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, fac
   const [L, H, P] = m.taille
   const essai = (pos: V3, rotY: number) => {
     const i: Instance = { id: '?', meuble: m, pos, rotY }
-    return controler([...projet.instances, i], v).every((a) => a.instance !== '?') &&
-      projet.instances.every((x) => !controler([x, i], v).some((a) => a.texte.startsWith('et')))
+    return controler([...poses, i], v).every((a) => a.instance !== '?') &&
+      poses.every((x) => !controler([x, i], v).some((a) => a.texte.startsWith('et')))
   }
+  const poses = instancesReelles(projet)
   const larg = largeurEntre(v, y, Math.min(y + H, c.hauteur)) / 2
   const retrait = v.passagesRoue && y < v.passagesRoue.hauteur ? c.largeur / 2 - v.passagesRoue.largeur : larg
   if (auCentre) {

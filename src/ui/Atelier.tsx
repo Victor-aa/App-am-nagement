@@ -151,6 +151,7 @@ export function Atelier() {
             : <InspecteurAtelier m={meuble} />}
         </div>
         <div className="pied">
+          {projet.instances.find((i) => i.id === instance)?.adapte && <p className="aide">Ce meuble est adapté à la paroi. Tu le vois entier ici ; il sera recoupé à nouveau dans le véhicule.</p>}
           <button className="principal" onClick={validerAtelier}>{instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
           <button onClick={() => void enregistrerDansBibliotheque()}>Enregistrer dans ma bibliothèque</button>
         </div>
