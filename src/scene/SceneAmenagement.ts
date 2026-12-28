@@ -103,6 +103,8 @@ export class SceneAmenagement {
   private ouvertes: Record<Porte, boolean> = { laterale: false, arriere: false }
   private interieur = false
   avecCotes = true
+  /** Pour les images : ni quadrillage ni gabarit, et rien ne bouge en douceur. */
+  epuree = false
 
   constructor(conteneur: HTMLElement, rappels?: Rappels) {
     this.rappels = rappels ?? MUETS
@@ -143,6 +145,7 @@ export class SceneAmenagement {
   private modeleComplet = false
   /** Plancher et boîtes de repérage, inutiles quand le modèle les montre. */
   private reperes: THREE.Mesh[] = []
+  private get repereVisible() { return this.mode === 'masquee' ? !this.epuree : !this.modeleComplet }
   /** Bords du plancher : l'ombre d'un meuble ne déborde pas hors du véhicule. */
   private bords = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Plane(new THREE.Vector3(x, 0, z), 1e6))
 
@@ -198,12 +201,12 @@ export class SceneAmenagement {
     }
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#8b9a98', transparent: true, opacity: 0.45 })))
     this.bords.forEach((b, k) => { b.constant = k < 2 ? largeurA(v, 0) / 2 : c.longueur / 2 })
-    plancher.visible = !this.modeleComplet || this.mode === 'masquee'
+    plancher.visible = this.repereVisible
     this.reperes = [plancher]
     for (const b of boitesPassages(v)) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...b.taille), new THREE.MeshStandardMaterial({ color: '#7d8d90', roughness: 0.8, transparent: true, opacity: 0.35 }))
       m.position.set(...b.centre)
-      m.visible = !this.modeleComplet || this.mode === 'masquee'
+      m.visible = this.repereVisible
       this.reperes.push(m)
       this.volume.add(m)
     }
@@ -217,6 +220,7 @@ export class SceneAmenagement {
     const haut = profil[profil.length - 1]
     for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, -lz), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#2c5f4c', transparent: true, opacity: 0.5 })))
+    if (this.epuree) for (const o of this.volume.children) if (o instanceof THREE.LineSegments) o.visible = false
     this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
   }
 
@@ -232,7 +236,25 @@ export class SceneAmenagement {
     this.rappels.parois(p)
   }
 
-  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.portes?.regler(p, ouverte) }
+  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.portes?.regler(p, ouverte, this.epuree) }
+
+  /** Place occupée par les meubles tels qu'ils sont ouverts, ou null sans meuble. */
+  etendue(): THREE.Box3 | null {
+    const b = new THREE.Box3()
+    for (const { groupe } of this.groupes.values()) {
+      groupe.updateWorldMatrix(true, true)
+      for (const o of groupe.children) if (o.name !== 'ombre') b.expandByObject(o)
+    }
+    return b.isEmpty() ? null : b
+  }
+
+  /** Point de vue précis : de l'extérieur on tourne autour de `cible`, à l'intérieur on tourne la tête. */
+  placer(oeil: THREE.Vector3, cible: THREE.Vector3, dedans: boolean) {
+    this.interieur = dedans
+    this.retirees = '?'
+    if (dedans) this.vue.entrer(oeil, cible.clone().sub(oeil))
+    else this.vue.placer(oeil, cible)
+  }
 
   regarder(vue: NomVue) {
     this.interieur = vue === 'interieur'
@@ -266,7 +288,7 @@ export class SceneAmenagement {
     this.mode = m
     this.carrosserie?.appliquer(m)
     if (this.ombre) this.ombre.visible = m !== 'masquee'
-    for (const b of this.reperes) b.visible = !this.modeleComplet || m === 'masquee'
+    for (const b of this.reperes) b.visible = this.repereVisible
     this.vue.demander()
   }
 
@@ -327,7 +349,7 @@ export class SceneAmenagement {
         for (const o of i.meuble.ouvertures ?? []) {
           const cible = i.ouvert?.[o.id] ?? 0, v = g.ouvert[o.id] ?? 0
           if (v === cible) continue
-          const max = dt / (o.genre === 'lit' ? 2200 : 550)
+          const max = this.epuree ? 1 : dt / (o.genre === 'lit' ? 2200 : 550)
           g.ouvert[o.id] = Math.abs(cible - v) <= max ? cible : v + Math.sign(cible - v) * max
           bouge = true
           if (g.ouvert[o.id] !== cible) encore = true
@@ -336,7 +358,8 @@ export class SceneAmenagement {
       }
       if (encore) this.animation = requestAnimationFrame(pas)
     }
-    this.animation = requestAnimationFrame(pas)
+    if (this.epuree) pas(avant)
+    else this.animation = requestAnimationFrame(pas)
   }
 
   /** Contour, poignées et cotes du meuble sélectionné. */

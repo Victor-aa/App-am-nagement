@@ -197,6 +197,17 @@ for (const [f, t] of Object.entries(avantVisite)) assert.equal(apresVisite[f], t
 await page.locator('.projet', { hasText: 'Essai' }).click()
 await page.waitForSelector('.carte')
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')
+// Images : une petite image par point de vue, puis une vraie image rangée dans un fichier.
+await page.locator('[data-guide=images]').click()
+await page.locator('.photos-prises img').nth(7).waitFor({ timeout: 120000 })
+const photo = path.join(profil, 'van.jpg')
+await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, photo)
+await page.locator('button', { hasText: 'Enregistrer l’image' }).click()
+await page.locator('.photos-message', { hasText: 'van.jpg' }).waitFor({ timeout: 120000 })
+const jpeg = readFileSync(photo)
+assert.ok(jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg.length > 40000, 'l’image doit être un vrai JPEG')
+await page.screenshot({ path: 'essai-images.png' })
+await page.locator('dialog button[aria-label="Fermer"]').click()
 await page.locator('button', { hasText: 'Saisir ma carte grise' }).click()
 for (const [nom, kg] of [['ligne F.2', '2200'], ['ligne G.1', '2100']]) {
   await page.locator('dialog .cote-champ', { hasText: nom }).locator('input').fill(kg)

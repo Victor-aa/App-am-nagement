@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('pont', {
   supprimer: (nom) => ipcRenderer.invoke('supprimer', nom),
   listerProjets: () => ipcRenderer.invoke('listerProjets'),
   enregistrerSous: (nom, extension, octets) => ipcRenderer.invoke('enregistrerSous', nom, extension, octets),
+  enregistrerPlusieurs: (fichiers) => ipcRenderer.invoke('enregistrerPlusieurs', fichiers),
   pdf: (nom) => ipcRenderer.invoke('pdf', nom),
   maj: {
     etat: () => ipcRenderer.invoke('maj:etat'),

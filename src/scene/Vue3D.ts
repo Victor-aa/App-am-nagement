@@ -29,6 +29,8 @@ export class Vue3D {
   readonly lanceur = new THREE.Raycaster()
   /** Appelé juste avant chaque rendu. */
   avantRendu: (() => void)[] = []
+  /** Remplace le dessin habituel, pour les images soignées. */
+  dessin: (() => void) | null = null
   private demande = 0
   private observateur: ResizeObserver
   private cible = new THREE.Box3(new THREE.Vector3(-1000, 0, -1000), new THREE.Vector3(1000, 1000, 1000))
@@ -68,7 +70,8 @@ export class Vue3D {
     this.demande = requestAnimationFrame(() => {
       this.demande = 0
       for (const f of this.avantRendu) f()
-      this.rendu.render(this.scene, this.camera)
+      if (this.dessin) this.dessin()
+      else this.rendu.render(this.scene, this.camera)
       this.etiquettes.render(this.scene, this.camera)
     })
   }
@@ -130,6 +133,16 @@ export class Vue3D {
     this.camera.updateProjectionMatrix()
     this.orbite.object = this.camera
     this.orbite.target.copy(autre.orbite.target)
+    this.orbite.update()
+    this.demander()
+  }
+
+  /** Place le regard à un endroit précis, en tournant autour de `cible`. */
+  placer(oeil: THREE.Vector3, cible: THREE.Vector3) {
+    this.libre()
+    this.camera = this.orbite.object = this.perspective
+    this.perspective.position.copy(oeil)
+    this.orbite.target.copy(cible)
     this.orbite.update()
     this.demander()
   }
