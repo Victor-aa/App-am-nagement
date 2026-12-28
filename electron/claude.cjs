@@ -44,7 +44,7 @@ const existe = (c) => fs.access(c).then(() => true, () => false)
 /** Réglages à compléter : Claude Code, puis Claude pour ordinateur, dont l'emplacement dépend de l'installation. */
 async function reglages() {
   const l = [{ fichier: path.join(os.homedir(), '.claude.json'), type: 'stdio' }]
-  const dossiers = [path.join(app.getPath('appData'), 'Claude')]
+  const dossiers = [path.join(process.env.APPDATA ?? app.getPath('appData'), 'Claude')]
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local')
     for (const paquet of ['Claude_pzs8sxrjxfjjc', 'AnthropicPBC.Claude_fnn82j28hfe8t'])

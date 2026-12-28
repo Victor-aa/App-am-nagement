@@ -1,7 +1,7 @@
 // Essai de bout en bout sur l'application installée : pose d'un meuble, atelier, découpe, reprise après redémarrage.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -10,7 +10,9 @@ import { _electron } from 'playwright-core'
 const profil = mkdtempSync(path.join(tmpdir(), 'atelier-'))
 const erreurs = []
 // Un dossier personnel à part : l'essai ne touche pas aux réglages de Claude de cet ordinateur.
-const env = { ...process.env, ATELIER_TEST: '1', HOME: profil, USERPROFILE: profil }
+const env = { ...process.env, ATELIER_TEST: '1', HOME: profil, USERPROFILE: profil, APPDATA: path.join(profil, 'appdata'), LOCALAPPDATA: path.join(profil, 'local') }
+const bureau = path.join(profil, 'appdata', 'Claude')
+mkdirSync(bureau, { recursive: true })
 const reglage = path.join(profil, '.claude.json')
 async function ouvrir() {
   const app = await _electron.launch({
@@ -24,9 +26,9 @@ async function ouvrir() {
 }
 
 /** Parle au serveur MCP comme le fait Claude, à partir de ce que l'application a inscrit dans ses réglages. */
-async function claude(demandes) {
+async function claude(demandes, base = env) {
   const { command, args, env: propre } = JSON.parse(readFileSync(reglage, 'utf8')).mcpServers['atelier-van']
-  const p = spawn(command, args, { env: { ...env, ...propre }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const p = spawn(command, args, { env: { ...base, ...propre }, stdio: ['pipe', 'pipe', 'inherit'] })
   const lignes = createInterface({ input: p.stdout })[Symbol.asyncIterator]()
   const appel = async (id, method, params) => {
     p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
@@ -52,12 +54,13 @@ let { app, page } = await ouvrir()
 
 writeFileSync(reglage, JSON.stringify({ autre: 1, mcpServers: { voisin: { command: 'x' } } }))
 await page.locator('header button', { hasText: 'Claude' }).click()
-await page.locator('button', { hasText: 'Relier Claude' }).click()
+await page.locator('button', { hasText: 'Relier Claude' }).click({ timeout: 15000 }).catch(async (e) => { throw new Error(`${await page.locator('dialog').innerText()}\n${e.message}`) })
 await page.locator('text=Claude est relié').waitFor()
 await page.screenshot({ path: 'essai-claude.png' })
 await page.locator('dialog button', { hasText: 'Fermer' }).click()
 const inscrit = JSON.parse(readFileSync(reglage, 'utf8'))
 assert.equal(inscrit.autre, 1)
+assert.ok(JSON.parse(readFileSync(path.join(bureau, 'claude_desktop_config.json'), 'utf8')).mcpServers['atelier-van'])
 assert.ok(inscrit.mcpServers.voisin && existsSync(`${reglage}.avant-atelier-van`))
 const [, cree] = await claude([['voir_amenagement', {}], ['creer_meuble', {
   nom: 'Niche de Claude', destination: 'les_deux', quincaillerie: [{ nom: 'Vis 4 × 40 mm', quantite: 8 }],
@@ -93,5 +96,9 @@ await app.close()
 ;({ app, page } = await ouvrir())
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')
 await app.close()
+if (process.platform === 'win32') {
+  // Application fermée : le relais l'ouvre par l'Explorateur, avec le vrai dossier personnel.
+  try { await claude([['voir_amenagement', {}]], process.env) } finally { try { execFileSync('taskkill', ['/F', '/IM', path.basename(process.argv[2])]) } catch { /* pas ouverte */ } }
+}
 assert.deepEqual(erreurs, [])
 console.log('Essai réussi')
