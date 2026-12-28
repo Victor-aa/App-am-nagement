@@ -91,7 +91,7 @@ function VueMaquette({ c, transparente }: { c: CotesMaquette; transparente: bool
   const cotes = useDeferredValue(c)
   useEffect(() => {
     const x = (vue.current = new Vue3D(hote.current!))
-    x.scene.add(new THREE.GridHelper(12000, 24, '#8b9a98', '#b9c4c2'))
+    x.scene.add(new THREE.GridHelper(12000, 24, '#b3ac9e', '#cfc9bc'))
     premiere.current = true
     return () => { vue.current = null; x.detruire() }
   }, [])
@@ -107,7 +107,7 @@ function VueMaquette({ c, transparente }: { c: CotesMaquette; transparente: bool
       if (transparente) {
         const tour = [cotes.largeur, largeurA(v, ch.hauteur / 2), cotes.largeurHaut].map((l, i) => new THREE.Vector2(l / 2, (ch.hauteur * i) / 2))
         const forme = new THREE.ExtrudeGeometry(new THREE.Shape([...tour, ...tour.map((p) => new THREE.Vector2(-p.x, p.y)).reverse()]), { depth: ch.longueur, bevelEnabled: false })
-        const traits = new THREE.LineSegments(new THREE.EdgesGeometry(forme, 20), new THREE.LineBasicMaterial({ color: '#c2410c' }))
+        const traits = new THREE.LineSegments(new THREE.EdgesGeometry(forme, 20), new THREE.LineBasicMaterial({ color: '#c0562a' }))
         forme.dispose()
         traits.position.set(0, ch.position.y, ch.position.z - ch.longueur / 2)
         g.add(traits)

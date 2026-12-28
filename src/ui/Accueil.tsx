@@ -1,3 +1,4 @@
+import { ArrowLeft, Copy, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { creerProjet, dire, dupliquerProjet, ouvrirProjet, renommerProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
 import { ouvrirFichierProjet } from '../etat/fichiers'
@@ -27,18 +28,16 @@ export function Accueil() {
   if (nouveau) return <NouveauProjet retour={() => setNouveau(false)} />
   return (
     <main className="accueil">
-      <aside>
-        <button className="principal" onClick={() => setNouveau(true)}>Nouveau projet</button>
-        <button onClick={() => void ouvrirFichierProjet()} title="Ctrl+O">Ouvrir un fichier .van</button>
-        <p className="aide">Tes projets s’enregistrent tout seuls ici, tu n’as rien à importer.</p>
-        <p className="aide">Un fichier .van est une copie, à garder ailleurs ou à partager. Une fois ouvert, il rejoint tes projets.</p>
-      </aside>
       <section>
-        <h1>{projets.length ? 'Tes projets' : 'Bienvenue dans Atelier Van'}</h1>
+        <header>
+          <h1>{projets.length ? 'Tes projets' : 'Bienvenue dans Atelier Van'}</h1>
+          <button onClick={() => void ouvrirFichierProjet()} title="Un fichier .van est une copie d’un projet, à garder ailleurs ou à partager (Ctrl+O)"><FolderOpen />Ouvrir un fichier .van</button>
+          {projets.length > 0 && <button className="principal" onClick={() => setNouveau(true)}><Plus />Nouveau projet</button>}
+        </header>
         {projets.length ? <ul className="projets">{projets.map((p) => <Carte key={p.id} p={p} renomme={renomme === p.id} surRenommer={setRenomme} />)}</ul> : (
           <div className="premier">
             <p>Choisis ton van, place des meubles prêts ou crée les tiens, puis récupère les quantités de bois et les plans de découpe.</p>
-            <button className="principal" onClick={() => setNouveau(true)}>Créer mon premier projet</button>
+            <button className="principal" onClick={() => setNouveau(true)}><Plus />Créer mon premier projet</button>
           </div>
         )}
       </section>
@@ -57,9 +56,9 @@ function Carte({ p, renomme, surRenommer }: { p: ProjetRange; renomme: boolean; 
         <small>{n ? `${n} meuble${n > 1 ? 's' : ''}` : 'Aucun meuble'}, modifié {quand(p.modifie)}</small>
       </button>
       {renomme ? <Renommer nom={projet.nom} fini={(nom) => { surRenommer(null); if (nom) essayer(() => renommerProjet(p.id, nom), 'Le projet n’a pas pu être renommé.') }} /> : <div className="carte-actions">
-        <button className="lien" onClick={() => surRenommer(p.id)}>Renommer</button>
-        <button className="lien" title="Crée une copie pour essayer une variante" onClick={() => essayer(async () => surRenommer(await dupliquerProjet(p.id)), 'Le projet n’a pas pu être dupliqué.')}>Dupliquer</button>
-        <button className="lien danger" onClick={() => { if (confirm(`Supprimer définitivement le projet « ${projet.nom} » ?`)) essayer(() => supprimerProjet(p.id), 'Le projet n’a pas pu être supprimé.') }}>Supprimer</button>
+        <button className="icone" aria-label="Renommer" title="Renommer" onClick={() => surRenommer(p.id)}><Pencil /></button>
+        <button className="icone" aria-label="Dupliquer" title="Dupliquer, pour essayer une variante" onClick={() => essayer(async () => surRenommer(await dupliquerProjet(p.id)), 'Le projet n’a pas pu être dupliqué.')}><Copy /></button>
+        <button className="icone" aria-label="Supprimer" title="Supprimer" onClick={() => { if (confirm(`Supprimer définitivement le projet « ${projet.nom} » ?`)) essayer(() => supprimerProjet(p.id), 'Le projet n’a pas pu être supprimé.') }}><Trash2 /></button>
       </div>}
     </li>
   )
@@ -89,7 +88,7 @@ function NouveauProjet({ retour }: { retour: () => void }) {
   return (
     <main className="nouveau">
       <section>
-        <header><button onClick={retour}>Retour</button><h1>Choisis ton van</h1></header>
+        <header><button className="icone" aria-label="Retour" title="Retour" onClick={retour}><ArrowLeft /></button><h1>Choisis ton van</h1></header>
         <GrilleVehicules choisi={v?.id ?? null} surChoix={setV} />
       </section>
       <form className="fiche" onSubmit={(e) => { e.preventDefault(); creer() }}>

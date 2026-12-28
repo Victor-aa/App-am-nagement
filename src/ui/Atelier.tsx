@@ -1,3 +1,4 @@
+import { Box, Copy, FlipHorizontal2, Library, Move, MoveDiagonal2, PanelLeft, RectangleHorizontal, RectangleVertical, RotateCw, Ruler, Square, Trash2, Truck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
@@ -16,13 +17,16 @@ import { calculer, Choix, Cote, cotesPermises, dansUnChamp, mm, nombre, REFUS_ET
 
 const AXES = ['X', 'Y', 'Z']
 const NOMS_AXES = ['Largeur (X)', 'Hauteur (Y)', 'Profondeur (Z)']
-const COULEURS = ['#d1493f', '#3f8f4f', '#3a6fb5']
+const COULEURS = ['#cf5a48', '#4c8f5c', '#4a76b8']
 const VUES: { v: NomVue; t: string }[] = [{ v: 'perspective', t: '3D' }, { v: 'avant', t: 'Face' }, { v: 'gauche', t: 'Côté' }, { v: 'dessus', t: 'Dessus' }]
-const OUTILS: { v: Outil; t: string; k: string }[] = [{ v: 'deplacer', t: 'Déplacer', k: 'G' }, { v: 'tourner', t: 'Tourner', k: 'R' }, { v: 'taille', t: 'Étirer', k: 'S' }]
+const OUTILS: { v: Outil; t: string; k: string; icone: typeof Box }[] = [
+  { v: 'deplacer', t: 'Déplacer', k: 'G', icone: Move }, { v: 'tourner', t: 'Tourner', k: 'R', icone: RotateCw }, { v: 'taille', t: 'Étirer', k: 'S', icone: MoveDiagonal2 },
+]
 
 type Ajout = 'cote' | 'tablette' | 'facade' | 'barre' | 'equipement'
-const AJOUTS: { v: Ajout; t: string }[] = [
-  { v: 'cote', t: 'Côté' }, { v: 'tablette', t: 'Tablette' }, { v: 'facade', t: 'Façade ou fond' }, { v: 'barre', t: 'Tasseau' }, { v: 'equipement', t: 'Équipement' },
+const AJOUTS: { v: Ajout; t: string; icone: typeof Box }[] = [
+  { v: 'cote', t: 'Côté', icone: PanelLeft }, { v: 'tablette', t: 'Tablette', icone: RectangleHorizontal }, { v: 'facade', t: 'Façade, fond', icone: Square },
+  { v: 'barre', t: 'Tasseau', icone: RectangleVertical }, { v: 'equipement', t: 'Équipement', icone: Box },
 ]
 
 function nouvellePiece(genre: Ajout, m: Meuble, mat: Materiau[]): Piece {
@@ -112,8 +116,8 @@ export function Atelier() {
     <main className="trois">
       <aside className="panneau">
         <div className="panneau-tete">
-          <span className="petit">Ajouter une pièce</span>
-          <div className="grille2">{AJOUTS.map((a) => <button key={a.v} onClick={() => ajouter(a.v)}>{a.t}</button>)}</div>
+          <h3>Ajouter une pièce</h3>
+          <div className="ajouts">{AJOUTS.map((a) => <button key={a.v} onClick={() => ajouter(a.v)}><a.icone />{a.t}</button>)}</div>
         </div>
         <div className="defile">
           <Section titre={`Pièces (${meuble.pieces.length})`} action={meuble.pieces.length > 0 && <button className="lien" onClick={() => selectionnerPieces(meuble.pieces.map((p) => p.id))}>Tout choisir</button>}>
@@ -130,9 +134,9 @@ export function Atelier() {
       <div className="vue">
         <div className="toile" ref={hote} />
         <div className="outils haut">
-          <div className="groupe" role="group" aria-label="Outil">{OUTILS.map((o) => <button key={o.v} aria-pressed={outil === o.v} title={`Touche ${o.k}`} onClick={() => setOutil(o.v)}>{o.t}<kbd>{o.k}</kbd></button>)}</div>
+          <div className="groupe" role="group" aria-label="Outil">{OUTILS.map((o) => <button key={o.v} aria-pressed={outil === o.v} title={`Touche ${o.k}`} onClick={() => setOutil(o.v)}><o.icone />{o.t}<kbd>{o.k}</kbd></button>)}</div>
           <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
-          <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}>Cotes</button>
+          <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}><Ruler />Cotes</button>
             <label className="eclate">Éclater<input type="range" min={0} max={1} step={0.05} value={eclate} onChange={(e) => setEclate(Number(e.target.value))} /></label>
             {ouvrable && <label className="eclate">Ouvrir<input type="range" min={0} max={1} step={0.02} value={ouverture} onChange={(e) => setOuverture(Number(e.target.value))} /></label>}</div>
         </div>
@@ -152,8 +156,8 @@ export function Atelier() {
         </div>
         <div className="pied">
           {projet.instances.find((i) => i.id === instance)?.adapte && <p className="aide">Ce meuble est adapté à la paroi. Tu le vois entier ici ; il sera recoupé à nouveau dans le véhicule.</p>}
-          <button className="principal" onClick={validerAtelier}>{instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
-          <button onClick={() => void enregistrerDansBibliotheque()}>Enregistrer dans ma bibliothèque</button>
+          <button className="principal" onClick={validerAtelier}><Truck />{instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
+          <button onClick={() => void enregistrerDansBibliotheque()}><Library />Enregistrer dans ma bibliothèque</button>
         </div>
       </aside>
     </main>
@@ -239,9 +243,9 @@ function OuvertureChoisie() {
 
 function ActionsPieces() {
   return <div className="actions">
-    <button onClick={dupliquer}>Dupliquer</button>
-    <button onClick={miroir}>Copie en miroir</button>
-    <button className="danger" onClick={supprimer}>Supprimer</button>
+    <button onClick={dupliquer}><Copy />Dupliquer</button>
+    <button onClick={miroir}><FlipHorizontal2 />Copie en miroir</button>
+    <button className="danger" onClick={supprimer}><Trash2 />Supprimer</button>
   </div>
 }
 

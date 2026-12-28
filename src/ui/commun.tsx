@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Bornes } from '../modele/meublesPrets'
 
@@ -116,7 +117,7 @@ export function Fenetre({ titre, children, fermer, large }: { titre: string; chi
   useEffect(() => { ref.current?.showModal() }, [])
   return (
     <dialog ref={ref} className={large ? 'fenetre large' : 'fenetre'} onCancel={(e) => { e.preventDefault(); fermer() }}>
-      <header><h2>{titre}</h2><button className="discret" onClick={fermer}>Fermer</button></header>
+      <header><h2>{titre}</h2><button className="icone" aria-label="Fermer" title="Fermer" onClick={fermer}><X /><span className="invisible">Fermer</span></button></header>
       {children}
     </dialog>
   )

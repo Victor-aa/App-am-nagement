@@ -1,3 +1,4 @@
+import { Ruler, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { ajouterVehicule, choisirVehicule, corrigerVehicule, dire, supprimerVehicule, useEtat } from '../etat/etat'
@@ -34,8 +35,8 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
       <div className="recherche">
         <input type="search" autoFocus placeholder="Chercher une marque ou un modèle" aria-label="Chercher un véhicule" value={cherche} onChange={(e) => setCherche(e.target.value)} />
         <span>Ton van n’est pas dans la liste ?</span>
-        <button onClick={() => setMaquette({})}>Entrer mes cotes</button>
-        <button onClick={() => void importer()}>Importer un modèle 3D</button>
+        <button onClick={() => setMaquette({})}><Ruler />Entrer mes cotes</button>
+        <button onClick={() => void importer()}><Upload />Importer un modèle 3D</button>
       </div>
       <ul className="vehicules">
         {vus.map((v) => (
@@ -187,7 +188,7 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
 
   useEffect(() => {
     const x = (vue.current = new Vue3D(hote.current!))
-    x.scene.add(new THREE.GridHelper(10000, 20, '#8b9a98', '#b9c4c2'))
+    x.scene.add(new THREE.GridHelper(10000, 20, '#b3ac9e', '#cfc9bc'))
     return () => { vue.current = null; x.detruire() }
   }, [])
 
@@ -200,11 +201,11 @@ function ImportVehicule({ octets, nom, fermer, fini }: { octets: ArrayBuffer; no
     const peau = new Carrosserie(enveloppe, complet)
     peau.appliquer('transparente')
     const c = complet.chargement
-    const boite = new THREE.Mesh(new THREE.BoxGeometry(c.largeur, c.hauteur, c.longueur), new THREE.MeshBasicMaterial({ color: '#c2410c', transparent: true, opacity: 0.28, depthTest: false }))
+    const boite = new THREE.Mesh(new THREE.BoxGeometry(c.largeur, c.hauteur, c.longueur), new THREE.MeshBasicMaterial({ color: '#c0562a', transparent: true, opacity: 0.28, depthTest: false }))
     boite.position.set(0, c.position.y + c.hauteur / 2, c.position.z)
-    boite.add(new THREE.LineSegments(new THREE.EdgesGeometry(boite.geometry), new THREE.LineBasicMaterial({ color: '#c2410c', depthTest: false })))
+    boite.add(new THREE.LineSegments(new THREE.EdgesGeometry(boite.geometry), new THREE.LineBasicMaterial({ color: '#c0562a', depthTest: false })))
     const d = complet.dimensions
-    const fleche = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 20, d.longueur / 2 + 100), 700, '#0f6a78', 220, 160)
+    const fleche = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 20, d.longueur / 2 + 100), 700, '#2c5f4c', 220, 160)
     x.scene.add(enveloppe, boite, fleche)
     x.viser(new THREE.Box3(new THREE.Vector3(-d.largeur / 2, 0, -d.longueur / 2), new THREE.Vector3(d.largeur / 2, d.hauteur, d.longueur / 2)))
     if (premiere.current) { premiere.current = false; x.regarder('perspective') }
