@@ -166,6 +166,14 @@ assert.equal(await page.locator('.projet').count(), 2)
 await page.locator('.projet', { hasText: 'Essai' }).click()
 await page.waitForSelector('.carte')
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')
+await page.locator('button', { hasText: 'Saisir ma carte grise' }).click()
+for (const [nom, kg] of [['ligne F.2', '2200'], ['ligne G.1', '2100']]) {
+  await page.locator('dialog .cote-champ', { hasText: nom }).locator('input').fill(kg)
+  await page.keyboard.press('Enter')
+}
+await page.locator('dialog .alertes', { hasText: 'Trop lourd' }).waitFor()
+await page.screenshot({ path: 'essai-poids.png' })
+await page.locator('dialog button', { hasText: 'Terminé' }).click()
 await app.close()
 if (process.platform === 'win32') {
   // Application fermée : le relais l'ouvre par l'Explorateur, avec le vrai dossier personnel.

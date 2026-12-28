@@ -118,6 +118,8 @@ export interface Instance {
   ouvert?: Record<string, number>
   /** Meuble recoupé pour suivre la paroi ; `jeu` est l'espace laissé, en mm. */
   adapte?: { jeu: number }
+  /** Poids de ce qui est rangé dedans, en kg. */
+  contenu?: number
 }
 
 export interface Chargement {
@@ -157,6 +159,8 @@ export interface Vehicule {
   dimensions: { longueur: number; largeur: number; hauteur: number }
   chargement: Chargement
   passagesRoue: PassagesRoue | null
+  /** Distance entre les essieux ; absente d'un véhicule importé. */
+  empattement?: number
   /** Champs du catalogue, donnés à l'utilisateur pour qu'il sache quoi mesurer. */
   rang?: number
   categorie?: string
@@ -182,6 +186,30 @@ export interface Reglages {
   bord: number
 }
 
+/** Masses du véhicule en kg, saisies par l'utilisateur. */
+export interface Masses {
+  /** Poids maximal autorisé, chargé : ligne F.2 de la carte grise. */
+  ptac?: number
+  /** Poids à vide, sans conducteur : ligne G.1. */
+  vide?: number
+  /** Part du poids à vide lue sous les roues avant, à la bascule. */
+  videAvant?: number
+  /** Maximum de chaque essieu, sur la plaque du constructeur. */
+  essieuAvant?: number
+  essieuArriere?: number
+}
+
+/** Ce qu'on emporte en voyage. Eau en % de remplissage, le reste en kg. */
+export interface ReglagesPoids {
+  /** En plus du conducteur. */
+  passagers?: number
+  personne?: number
+  eauPropre?: number
+  eauUsee?: number
+  affaires?: number
+  habillage?: number
+}
+
 export interface Projet {
   version: 1
   nom: string
@@ -191,6 +219,9 @@ export interface Projet {
   reglages: Reglages
   /** Prix saisis par l'utilisateur pour la quincaillerie et les équipements, par nom d'article. */
   prix?: Record<string, number>
+  poids?: ReglagesPoids
+  /** Masses saisies, par identifiant de véhicule. */
+  masses?: Record<string, Masses>
 }
 
 let compteur = 0

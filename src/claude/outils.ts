@@ -5,6 +5,7 @@ import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
 import { toutMesure } from '../modele/mesures'
+import { bilanPoids } from '../modele/poids'
 import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } from '../modele/types'
@@ -80,6 +81,15 @@ function alertes() {
   return [...controler(instances, vehicule), ...controlerOuvertures(instances, vehicule)].map((a) => ({ id: a.instance, probleme: `« ${instances.find((i) => i.id === a.instance)!.meuble.nom} » ${a.texte}` }))
 }
 
+function poidsPourClaude() {
+  const b = bilanPoids(get().projet), kg = (n: number | null) => (n === null ? 'inconnu' : Math.round(n))
+  return {
+    ajoute_kg: kg(b.ajoute), charge_utile_kg: kg(b.limite), reste_kg: kg(b.reste), detail_kg: Object.fromEntries(b.parGenre.map((g) => [g.genre, Math.round(g.kg)])),
+    ...(b.essieux && { essieu_avant_kg: kg(b.essieux.avant), essieu_arriere_kg: kg(b.essieux.arriere) }), ecart_gauche_moins_droite_kg: kg(b.ecart),
+    charge_utile_estimee: b.masses.ptacEstime || b.masses.videEstime, alertes: b.alertes.map((a) => a.texte),
+  }
+}
+
 async function ecrireBibliotheque(liste: Meuble[]) {
   await ecrireJson('meubles.json', liste)
   useEtat.setState({ meublesPerso: liste })
@@ -151,6 +161,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       },
       meubles_poses: projet.instances.map((i) => ({ id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, position: i.pos, rotation: i.rotY, modele: i.meuble.modele })),
       problemes_de_placement: alertes(),
+      poids_et_equilibre: projetId && poidsPourClaude(),
       bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),
       materiaux: projet.materiaux.map((m) => ({ id: m.id, nom: m.nom, genre: m.genre, epaisseur: m.epaisseur, ...(m.genre === 'barre' && { largeur: m.largeur }), format: m.genre === 'barre' ? [m.longueur] : [m.longueur, m.largeur] })),
     }) }
