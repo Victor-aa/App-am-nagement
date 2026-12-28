@@ -14,6 +14,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Équipements** : électricité, cuisine, eau, chauffage. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
 - **Poids et équilibre** : charge comparée au maximum de la carte grise, partage entre l'avant et l'arrière, la gauche et la droite, avec l'eau, les passagers et les bagages. Alerte en cas de dépassement ou de déséquilibre.
+- **Autonomie électrique** : consommation par jour des appareils placés, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
@@ -53,6 +54,8 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
 
 Les masses publiées des véhicules et leurs sources sont dans `src/modele/masses.ts` ; un véhicule absent demande les chiffres de la carte grise.
+
+Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources sont dans `src/modele/electricite.ts`.
 
 Toutes les longueurs sont en millimètres. Le format du catalogue est décrit par le type `Vehicule` dans `src/modele/types.ts`.
 Les modèles de véhicules sont des volumes simplifiés, non officiels ; certaines cotes sont estimées (`cotes_estimees`).

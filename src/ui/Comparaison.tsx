@@ -3,12 +3,14 @@ import { ArrowLeft, Bed, DoorOpen, Sun } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { dire, octetsVehicule, ouvrirProjet, projetOuvert, useEtat, type ProjetRange } from '../etat/etat'
 import { auMoment, couchages, meublesPropres, PASSAGE_MIN, placeAuSol, poidsAmenagement, reserves, type Moment, type PlaceAuSol } from '../modele/comparaison'
+import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
 import type { Projet, Vehicule } from '../modele/types'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { NomVue } from '../scene/Vue3D'
 import { toutesAlertes } from './Amenagement'
 import { dansUnChamp, nombre } from './commun'
+import { jours } from './Electricite'
 import { usePlans } from './plans'
 import { nomVehicule } from './Vehicules'
 
@@ -153,9 +155,9 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
   const pa = usePlans(a), pb = usePlans(b)
   const fixes = useMemo(() => [a, b].map((p) => {
     const poids = bilanPoids(p)
-    return { poids, amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
-      alertes: [...toutesAlertes(p).map((x) => `« ${p.instances.find((i) => i.id === x.instance)?.meuble.nom} » ${x.texte}`), ...poids.alertes.map((x) => x.texte)] }
-  }) as Paire<{ poids: ReturnType<typeof bilanPoids>; amenagement: number; jour: PlaceAuSol; nuit: PlaceAuSol; lits: ReturnType<typeof couchages>; alertes: string[] }>, [a, b])
+    return { poids, elec: bilanElectrique(p), amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
+      alertes: [...toutesAlertes(p).map((x) => `« ${p.instances.find((i) => i.id === x.instance)?.meuble.nom} » ${x.texte}`), ...poids.alertes.map((x) => x.texte), ...bilanElectrique(p).alertes.map((x) => x.texte)] }
+  }), [a, b])
   const propres = useMemo<Paire<string[]>>(() => [meublesPropres(a, b), meublesPropres(b, a)], [a, b])
   const ca = pa.courses, cb = pb.courses
   const notes = useMemo(() => reserves(a, b, ca && cb ? [ca, cb] : undefined), [a, b, ca, cb])
@@ -187,11 +189,17 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
     lignePlace('Plancher libre la nuit', 'nuit'),
     { nom: 'Plus grand espace la nuit', valeurs: deux((d) => espace(d.nuit)) },
   ]
+  const autonomie = (f: (e: ReturnType<typeof bilanElectrique>) => string) => deux(({ elec: e }) => (!e.batterie.ah ? 'Pas de batterie' : e.conso ? f(e) : 'Aucun appareil'))
+  const electricite: Ligne[] = x.elec.batterie.ah || y.elec.batterie.ah || x.elec.conso || y.elec.conso ? [
+    { nom: 'Consommation par jour', valeurs: deux((d) => `${nombre(Math.round(d.elec.conso) || 0)} Wh`) },
+    { nom: 'Autonomie sur la batterie', valeurs: autonomie((e) => jours(e.sansRecharge)) },
+    { nom: 'Autonomie avec soleil et route', valeurs: autonomie((e) => (e.soleil + e.route > 0 ? jours(e.avecRecharge) : 'Aucune recharge')) },
+  ] : []
   const meubles: Ligne[] = [
     { nom: 'Seulement dans ce projet', valeurs: [liste(propres[0], 'Rien de particulier'), liste(propres[1], 'Rien de particulier')] },
     { nom: 'À vérifier', valeurs: deux((d) => (d.alertes.length ? <details><summary>{d.alertes.length} point{d.alertes.length > 1 && 's'} à vérifier</summary>{liste(d.alertes, '')}</details> : 'Rien à signaler')) },
   ]
-  const groupes: [string, Ligne[]][] = [['En bref', [total, masse, lignePlace('Plancher libre le jour', 'jour', true), couchage]], ['Meubles', meubles], ['Place', place], ['Poids', poids], ['Prix par rayon', prix]]
+  const groupes: [string, Ligne[]][] = [['En bref', [total, masse, lignePlace('Plancher libre le jour', 'jour', true), couchage]], ['Meubles', meubles], ['Place', place], ['Poids', poids], ['Électricité', electricite], ['Prix par rayon', prix]]
   return (
     <div className="comparaison-chiffres">
       {notes.length > 0 && <ul className="alertes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
