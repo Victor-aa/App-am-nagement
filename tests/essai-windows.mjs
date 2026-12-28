@@ -1,7 +1,7 @@
 // Essai de bout en bout sur l'application installée : pose d'un meuble, atelier, découpe, reprise après redémarrage.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -163,6 +163,26 @@ await app.close()
 await page.locator('.projet img').first().waitFor()
 await page.screenshot({ path: 'essai-accueil.png' })
 assert.equal(await page.locator('.projet').count(), 2)
+// Visite guidée : elle se passe dans un projet d'exemple, sans toucher aux deux autres.
+const projets = () => Object.fromEntries(readdirSync(path.join(donnees, 'projets')).map((f) => [f, readFileSync(path.join(donnees, 'projets', f), 'utf8')]))
+const avantVisite = projets()
+await page.locator('button[aria-label="Guide"]').click()
+await page.locator('dialog button', { hasText: 'Commencer la visite' }).click()
+const suivant = () => page.locator('.guide-carte footer button').last().click()
+await suivant()
+await page.locator('[data-guide=ouvrir]').click()
+await page.locator('.guide-fait').waitFor()
+await suivant()
+await page.locator('[data-guide=placardhaut]').click()
+await page.locator('.guide-fait').waitFor()
+await page.waitForTimeout(1500)
+await page.screenshot({ path: 'essai-guide.png' })
+await page.locator('button[aria-label="Quitter le guide"]').click()
+await page.locator('button.marque').click()
+await page.locator('.projet', { hasText: 'Exemple' }).waitFor()
+const apresVisite = projets()
+assert.equal(Object.keys(apresVisite).length, 3)
+for (const [f, t] of Object.entries(avantVisite)) assert.equal(apresVisite[f], t, 'la visite ne change aucun autre projet')
 await page.locator('.projet', { hasText: 'Essai' }).click()
 await page.waitForSelector('.carte')
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')

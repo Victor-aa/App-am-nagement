@@ -1,0 +1,81 @@
+import type { Onglet } from '../etat/etat'
+import { toutMesure } from '../modele/mesures'
+import type { Instance, Projet } from '../modele/types'
+
+export interface Vu { projet: Projet; onglet: Onglet; selection: string | null }
+export interface EtapeVisite {
+  titre: string
+  texte: string
+  /** Ce que la carte désigne, du plus précis au plus large. */
+  cibles?: string[]
+  onglet: Onglet
+  /** Il faut un meuble choisi : la colonne de droite montre alors ses réglages. */
+  choisir?: boolean
+  /** Vrai quand la personne a fait ce qui est demandé. */
+  fait?: (avant: Projet, vu: Vu) => boolean
+  /** L'étape suivante s'ouvre d'elle-même, car ce qui était désigné n'est plus à l'écran. */
+  enchaine?: boolean
+}
+
+const autre = (avant: Projet, p: Projet, change: (a: Instance, b: Instance) => boolean) =>
+  p.instances.some((i) => { const a = avant.instances.find((x) => x.id === i.id); return !!a && change(a, i) })
+
+/** Meuble que la visite fait ajouter puis modifier. */
+export const A_AJOUTER = 'placardhaut'
+
+export const VISITE: EtapeVisite[] = [
+  { titre: 'Fais le tour du van', onglet: 'amenagement', cibles: ['.vue .toile'],
+    texte: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse avec la souris pour tourner autour, et approche-toi avec la molette.' },
+  { titre: 'Ouvre les meubles', onglet: 'amenagement', cibles: ['[data-guide=ouvrir]'],
+    texte: 'Clique sur « Ouvrir tous les meubles » : le lit se déplie et la cuisine sort par l’arrière.',
+    fait: (_, { projet: p }) => p.instances.some((i) => Object.values(i.ouvert ?? {}).some((v) => v > 0.5)) },
+  { titre: 'Ajoute un placard', onglet: 'amenagement', cibles: [`[data-guide="${A_AJOUTER}"]`, '[data-guide=bibliotheque]'],
+    texte: 'Clique sur « Placard haut » dans la bibliothèque. Il se place tout seul contre une paroi, là où il reste de la place.',
+    fait: (a, { projet: p }) => p.instances.some((i) => !a.instances.some((x) => x.id === i.id)) },
+  { titre: 'Change sa taille', onglet: 'amenagement', choisir: true, cibles: ['[data-guide=dimensions]'],
+    texte: 'Écris 800 dans « Largeur », puis appuie sur Entrée. Toutes les pièces de bois sont recalculées.',
+    fait: (a, { projet: p }) => autre(a, p, (x, y) => x.meuble.taille.some((t, k) => t !== y.meuble.taille[k])) },
+  { titre: 'Déplace-le', onglet: 'amenagement', choisir: true, cibles: ['.vue .toile'],
+    texte: 'Fais-le glisser dans le van : il se colle aux parois et aux autres meubles. S’il gêne ou ne rentre pas, l’application le dit dans la colonne de droite.',
+    fait: (a, { projet: p }) => autre(a, p, (x, y) => x.pos.some((t, k) => t !== y.pos[k])) },
+  { titre: 'Crée tes propres meubles', onglet: 'amenagement', cibles: ['[data-guide=creer]'],
+    texte: 'Si aucun meuble prêt ne te convient, ce bouton ouvre l’atelier : tu y assembles tes panneaux et tes barres, pièce par pièce. Tu l’essaieras plus tard.' },
+  { titre: 'Mesure ton vrai van', onglet: 'amenagement', cibles: ['.mesurer'],
+    texte: 'Les cotes des véhicules sont en partie estimées. Avant d’acheter ou de couper du bois, relève les tiennes avec ce bouton : il te guide mesure par mesure.' },
+  { titre: 'Passe au bois', onglet: 'amenagement', cibles: ['[data-guide=onglet-decoupe]'], enchaine: true,
+    texte: 'Clique sur « Bois et découpe » pour voir ce qu’il faut acheter et comment le couper.',
+    fait: (_, { onglet }) => onglet === 'decoupe' },
+  { titre: 'Tes courses et tes plans', onglet: 'decoupe', cibles: ['.debit > .panneau'],
+    texte: 'La liste de courses est ici, avec des prix indicatifs que tu peux changer. À côté, les plans montrent où couper chaque panneau en perdant le moins de bois. Tout s’exporte en PDF.' },
+  { titre: 'Passe au montage', onglet: 'decoupe', cibles: ['[data-guide=onglet-notice]'], enchaine: true,
+    texte: 'Clique sur « Montage » : chaque meuble a sa notice, étape par étape.',
+    fait: (_, { onglet }) => onglet === 'notice' },
+  { titre: 'À toi de jouer', onglet: 'notice',
+    texte: 'Tu as vu tout le parcours. Crée ton projet avec ton van, ou continue à modifier cet exemple. Le bouton « Guide », en haut, reste là si tu as un doute.' },
+]
+
+export interface EtapeProjet {
+  id: string
+  titre: string
+  texte: string
+  cible: string
+  onglet: Onglet
+  /** null : rien ne permet de savoir si c'est fait. */
+  faite: (p: Projet, alertes: number) => boolean | null
+}
+
+/** Le parcours complet, de la page blanche au meuble monté. */
+export const PARCOURS: EtapeProjet[] = [
+  { id: 'van', titre: 'Choisir ton van', onglet: 'amenagement', cible: '.plaque', faite: () => true,
+    texte: 'Un modèle de la liste, tes propres cotes ou un fichier 3D. Tu peux en changer ici.' },
+  { id: 'meubles', titre: 'Placer les meubles', onglet: 'amenagement', cible: '[data-guide=bibliotheque]', faite: (p) => p.instances.length > 0,
+    texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».' },
+  { id: 'verifier', titre: 'Vérifier que tout rentre', onglet: 'amenagement', cible: '.trois > .panneau.droite', faite: (p, alertes) => p.instances.length > 0 && !alertes,
+    texte: 'Cette colonne signale les meubles qui se touchent, dépassent ou ne s’ouvrent pas en entier.' },
+  { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),
+    texte: 'À faire avant d’acheter ou de couper : les cotes de départ sont en partie estimées. Les meubles suivent tes mesures.' },
+  { id: 'decoupe', titre: 'Acheter et couper le bois', onglet: 'decoupe', cible: '[data-guide=onglet-decoupe]', faite: () => null,
+    texte: 'Dans cet onglet : la liste de courses avec des prix indicatifs, et les plans de découpe à emporter en PDF.' },
+  { id: 'montage', titre: 'Monter les meubles', onglet: 'notice', cible: '[data-guide=onglet-notice]', faite: () => null,
+    texte: 'Dans cet onglet : une notice dessinée pour chaque meuble, avec ses pièces, ses vis et ses outils.' },
+]

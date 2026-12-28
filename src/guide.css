@@ -1,0 +1,31 @@
+.guide-cadre { position: fixed; inset: 0 auto auto 0; z-index: 15; pointer-events: none; border: 2px solid var(--sapin); border-radius: 14px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--sapin) 25%, transparent); }
+.guide-carte { position: fixed; inset: 0 auto auto 0; z-index: 16; width: 268px; background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; box-shadow: var(--ombre-forte); padding: 10px 14px 14px; display: grid; gap: 10px; }
+.guide-carte header { display: flex; align-items: center; justify-content: space-between; margin: 0 -6px -6px 0; color: var(--encre2); font-size: 13px; }
+.guide-carte header .icone { width: 28px; height: 28px; }
+.guide-carte h2 { font: 500 21px/1.2 var(--titres); margin-bottom: 6px; }
+.guide-carte .lien { justify-self: start; }
+.guide-carte footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.guide-carte footer button { padding-inline: 11px; }
+.guide-fait { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--sapin); font-weight: 600; }
+.guide-fait svg { width: 16px; height: 16px; }
+
+.guide-fenetre { display: grid; gap: 16px; padding-bottom: 24px !important; overflow-y: auto; min-height: 0; }
+.guide-parcours { list-style: none; display: grid; }
+.guide-parcours li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--trait); }
+.guide-parcours i { width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; background: var(--creux); color: var(--encre2); font-style: normal; font-size: 13px; font-weight: 600; }
+.guide-parcours .faite i { background: var(--sapin-clair); color: var(--sapin); }
+.guide-parcours i svg { width: 16px; height: 16px; }
+.guide-fenetre p { font-size: 13px; color: var(--encre2); }
+.guide-visite { display: flex; align-items: center; gap: 8px; background: var(--creux); border-radius: 12px; padding: 14px 16px; }
+.guide-visite > div { flex: 1; }
+.guide-visite button { white-space: nowrap; }
+
+.accueil section > .sous-titre { font-size: 16px; color: var(--encre2); margin-top: 10px; max-width: 62ch; }
+.departs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 28px; max-width: 900px; }
+.depart { display: grid; grid-template-rows: auto 1fr auto; gap: 14px; justify-items: start; background: var(--carte); border: 1px solid var(--trait); border-radius: 18px; padding: 14px 14px 18px; }
+.depart .apercu { border-radius: 11px; overflow: hidden; }
+.depart > div, .depart > button { margin-inline: 6px; }
+.depart h2 { font: 500 23px/1.2 var(--titres); margin-bottom: 6px; }
+.depart button { padding: 10px 18px; }
+@media (max-height: 720px) { .accueil section:has(.departs) { padding-block: 22px; } .departs { margin-top: 18px; } .departs .apercu { aspect-ratio: 16/8; } }
+@media print { .guide-carte, .guide-cadre { display: none; } }

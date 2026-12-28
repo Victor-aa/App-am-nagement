@@ -251,8 +251,6 @@ h1 { font: 500 36px/1.15 var(--titres); letter-spacing: -.01em; }
 .projets .carte-actions .danger:hover { color: var(--danger); }
 .renommer { display: block; padding-top: 6px; }
 .renommer input { width: 100%; }
-.premier { display: grid; gap: 20px; justify-items: start; margin-top: 14px; max-width: 56ch; font-size: 16px; }
-.premier button { padding: 11px 20px; }
 .nouveau { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 10px; padding: 0 10px 10px; min-height: 0; }
 .nouveau > section { display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 18px; }
 .nouveau > section > header { display: flex; align-items: center; gap: 8px; margin: 0 0 18px -8px; }

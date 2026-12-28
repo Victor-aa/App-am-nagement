@@ -1,10 +1,14 @@
-import { ArrowLeft, Copy, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { creerProjet, dire, dupliquerProjet, ouvrirProjet, renommerProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
+import { ArrowLeft, Copy, FolderOpen, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { creerProjet, dire, dupliquerProjet, ouvrirProjet, projetVide, renommerProjet, supprimerProjet, useEtat, type ProjetRange } from '../etat/etat'
 import { ouvrirFichierProjet } from '../etat/fichiers'
+import { useGuide } from '../etat/guide'
+import { amenagerExemple, estExemple, vehiculeExemple } from '../modele/exemple'
+import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
 import { Apercu } from './Apercu'
 import { nombre } from './commun'
+import { lancerVisite } from './Guide'
 import { GrilleVehicules, nomVehicule } from './Vehicules'
 
 const relatif = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' })
@@ -23,7 +27,8 @@ const essayer = (f: () => Promise<unknown>, echec: string) => void f().catch((e)
 
 export function Accueil() {
   const projets = useEtat((e) => e.projets)
-  const [nouveau, setNouveau] = useState(false)
+  const [nouveau, setNouveau] = useState(useGuide.getState().creer)
+  useEffect(() => useGuide.setState({ creer: false }), [])
   const [renomme, setRenomme] = useState<string | null>(null)
   if (nouveau) return <NouveauProjet retour={() => setNouveau(false)} />
   return (
@@ -35,13 +40,33 @@ export function Accueil() {
           {projets.length > 0 && <button className="principal" onClick={() => setNouveau(true)}><Plus />Nouveau projet</button>}
         </header>
         {projets.length ? <ul className="projets">{projets.map((p) => <Carte key={p.id} p={p} renomme={renomme === p.id} surRenommer={setRenomme} />)}</ul> : (
-          <div className="premier">
-            <p>Choisis ton van, place des meubles prêts ou crée les tiens, puis récupère les quantités de bois et les plans de découpe.</p>
-            <button className="principal" onClick={() => setNouveau(true)}><Plus />Créer mon premier projet</button>
-          </div>
+          <Bienvenue commencer={() => setNouveau(true)} />
         )}
       </section>
     </main>
+  )
+}
+
+/** Premier lancement : découvrir avec l'exemple, ou commencer tout de suite. */
+function Bienvenue({ commencer }: { commencer: () => void }) {
+  const catalogue = useEtat((e) => e.catalogue)
+  const exemple = useMemo(() => { const v = vehiculeExemple(originaux.values()); return v && amenagerExemple(projetVide(v)) }, [])
+  return (
+    <>
+      <p className="sous-titre">Dessine l’aménagement de ton van en 3D, puis récupère la liste de courses, les plans de découpe et la notice de montage de chaque meuble.</p>
+      <div className="departs">
+        {exemple && <div className="depart">
+          <Apercu sujet={exemple} />
+          <div><h2>Découvrir avec un exemple</h2><p>Une visite de quelques minutes dans un van déjà aménagé, que tu modifies au fur et à mesure.</p></div>
+          <button className="principal" onClick={lancerVisite}><Play />Commencer la visite</button>
+        </div>}
+        <div className="depart">
+          <Apercu sujet={catalogue[0]} />
+          <div><h2>Partir de mon van</h2><p>Choisis ton modèle, entre ses cotes ou importe ton fichier 3D, et commence avec un van vide.</p></div>
+          <button onClick={commencer}><Plus />Créer mon premier projet</button>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -83,7 +108,8 @@ function NouveauProjet({ retour }: { retour: () => void }) {
   const creer = () => {
     if (!v || cree) return
     setCree(true)
-    essayer(() => creerProjet(nom?.trim() || propose, v).catch((e) => { setCree(false); throw e }), 'Le projet n’a pas pu être créé. Vérifie l’espace libre sur ton disque.')
+    const premier = useEtat.getState().projets.every((p) => estExemple(p.projet))
+    essayer(() => creerProjet(nom?.trim() || propose, v).then(() => { if (premier) useGuide.setState({ fenetre: true }) }).catch((e) => { setCree(false); throw e }), 'Le projet n’a pas pu être créé. Vérifie l’espace libre sur ton disque.')
   }
   return (
     <main className="nouveau">

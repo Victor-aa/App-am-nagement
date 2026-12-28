@@ -28,7 +28,7 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
 
-const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
+export const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
 export function Amenagement() {
@@ -178,7 +178,7 @@ export function Amenagement() {
         {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
-          {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
+          {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <div className="plaque-pile">
           <button className={v.releve ? 'mesurer fait' : 'mesurer'} onClick={() => setChoixVehicule('mesurer')} title={v.releve ? 'Revoir ou compléter tes mesures' : 'Relever les vraies cotes, avant de couper du bois'}>{v.releve ? <><Check />{toutMesure(v) ? 'Mesuré par toi' : 'Mesures à compléter'}</> : <><Ruler />Mesurer mon van</>}</button>
@@ -235,7 +235,7 @@ function Bibliotheque() {
 
   const carte = (cle: string, m: Meuble, titre: string, perso = false) => (
     <li key={cle}>
-      <button className="carte" draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
+      <button className="carte" data-guide={cle} draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
         <span className="carte-image"><img src={vignette(m, [...projet.materiaux, ...(m.materiauxInclus ?? [])])} alt="" draggable={false} /></span>
         <b>{m.nom}</b>
         <small>{m.taille.map((t) => nombre(t)).join(' × ')}</small>
@@ -247,9 +247,9 @@ function Bibliotheque() {
     </li>
   )
   return (
-    <aside className="panneau">
+    <aside className="panneau" data-guide="bibliotheque">
       <div className="panneau-tete">
-        <button className="principal" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
+        <button className="principal" data-guide="creer" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
         <label className="loupe"><Search /><input type="search" placeholder="Chercher un meuble" aria-label="Chercher un meuble" value={cherche} onChange={(e) => setCherche(e.target.value)} /></label>
       </div>
       <div className="puces filtres" role="group" aria-label="Catégorie">{[null, MIENS, ...categories].map((c) => <button key={c ?? ''} aria-pressed={filtre === c} onClick={() => setFiltre(c)}>{c ?? 'Tout'}</button>)}</div>
@@ -377,7 +377,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         </Section>
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
-        <Section titre="Dimensions">
+        <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
         {mod && mod.params.length > 0 && <Section titre="Options">
