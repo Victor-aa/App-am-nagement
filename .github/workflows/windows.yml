@@ -1,0 +1,43 @@
+name: Installateur Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run windows
+      - name: Installer puis essayer l'application
+        run: |
+          $exe = Get-ChildItem livraison/*-installation.exe | Select-Object -First 1
+          Start-Process -Wait $exe.FullName -ArgumentList '/S', "/D=$env:RUNNER_TEMP\AtelierVan"
+          node tests/essai-windows.mjs "$env:RUNNER_TEMP\AtelierVan\Atelier Van.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai
+          path: essai-*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installateur
+          path: livraison/*-installation.exe
+          compression-level: 0
