@@ -11,6 +11,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Équipements** : électricité, cuisine, eau, chauffage. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
+- **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
@@ -394,6 +394,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         </Section>
         <div className="actions">
           <button className="principal" onClick={() => ouvrirAtelier(m, i.id)}><Hammer />Modifier les pièces dans l’atelier</button>
+          {!equipement && <button onClick={() => useEtat.setState({ onglet: 'notice', selection: i.id })}><BookOpen />Voir sa notice de montage</button>}
           <div className="grille2"><button onClick={() => dupliquerInstance(i.id)}><Copy />Dupliquer</button>
           <button className="danger" onClick={() => supprimerInstance(i.id)}><Trash2 />Supprimer</button></div>
         </div>
