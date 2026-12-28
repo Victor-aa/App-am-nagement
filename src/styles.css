@@ -175,7 +175,7 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .battants [aria-pressed=true] { color: var(--sapin); background: var(--sapin-clair); font-weight: 600; }
 @container (max-width: 650px) {
   .volet-corps { right: auto; left: -4px; }
-  .battants { flex-direction: column; align-items: flex-end; }
+  .battants { flex-direction: column; align-items: flex-end; max-width: none; }
   .battants button { font-size: 13px; padding: 6px 12px; white-space: nowrap; }
   .plaque u, .plaque span:not(.plaque-cotes) { font-size: 12px; }
 }
