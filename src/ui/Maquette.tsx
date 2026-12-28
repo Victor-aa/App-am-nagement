@@ -6,6 +6,7 @@ import { COTES_DE_DEPART, exterieur, limites, SILHOUETTES, vehiculeDepuisCotes, 
 import type { Silhouette, Vehicule } from '../modele/types'
 import { Carrosserie, modeleVehicule } from '../scene/vehicule3d'
 import { liberer, Vue3D } from '../scene/Vue3D'
+import { resumer } from './Mesure'
 import { Choix, Cote, Fenetre, nombre, Texte } from './commun'
 
 type Passages = NonNullable<CotesMaquette['passages']>
@@ -31,12 +32,16 @@ export function FormulaireMaquette({ vehicule, fermer, fini }: { vehicule?: Vehi
   const deduit = 'Déduite de l’intérieur. Corrige-la si tu la connais.'
   const p = c.passages
 
+  /** Les mesures relevées ne valent plus si l'intérieur est changé ici. */
+  const interieur = (x: CotesMaquette) => JSON.stringify([x.longueur, x.largeur, x.largeurHaut, x.hauteur, x.passages])
+  const releve = vehicule?.releve && interieur(vehicule.maquette!) === interieur(c) ? vehicule.releve : undefined
   const valider = async () => {
-    const v = vehiculeDepuisCotes({ ...c, longueurHors: c.longueurHors && e.longueurHors, largeurHors: c.largeurHors && e.largeurHors, hauteurHors: c.hauteurHors && e.hauteurHors }, vehicule?.id)
+    let v = vehiculeDepuisCotes({ ...c, longueurHors: c.longueurHors && e.longueurHors, largeurHors: c.largeurHors && e.largeurHors, hauteurHors: c.hauteurHors && e.hauteurHors }, vehicule?.id)
+    if (releve) v = { ...v, releve, passagesRoue: vehicule!.passagesRoue, chargement: { ...v.chargement, largeur: vehicule!.chargement.largeur, profil: vehicule!.chargement.profil } }
     try {
-      if (vehicule) await corrigerVehicule(v)
-      else await ajouterVehicule(v, null)
-      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.` : `« ${c.nom} » est ajouté à tes véhicules.`)
+      const bilan = vehicule ? await corrigerVehicule(v) : null
+      if (!vehicule) await ajouterVehicule(v, null)
+      dire(vehicule ? `Les cotes de « ${c.nom} » sont à jour.${resumer(bilan)}` : `« ${c.nom} » est ajouté à tes véhicules.`)
       fini(v)
     } catch { dire('Le véhicule n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }
   }
@@ -55,6 +60,7 @@ export function FormulaireMaquette({ vehicule, fermer, fini }: { vehicule?: Vehi
           <Choix nom="Type de véhicule" valeur={c.silhouette} options={(Object.keys(SILHOUETTES) as Silhouette[]).map((s) => ({ v: s, t: `${SILHOUETTES[s].nom} (${SILHOUETTES[s].exemple})` }))} surChange={silhouette} />
           <h4>Intérieur</h4>
           <p className="aide">Mesure l’espace que tu veux aménager, isolation et habillage posés si tu en as.</p>
+          {vehicule?.releve && !releve && <p className="cote-refus">Ces cotes remplaceront les mesures que tu as relevées. Pour les garder, corrige-les plutôt avec « Mesurer mon van ».</p>}
           <Cote nom="Longueur" note="De la cloison ou des sièges aux portes arrière" valeur={c.longueur} min={600} max={6000} surChange={(longueur) => maj({ longueur })} />
           <Cote nom="Largeur en bas" note="D’une paroi à l’autre, hors passages de roue" valeur={c.largeur} min={700} max={2400} surChange={(largeur) => maj({ largeur })} />
           <Cote nom="Largeur en haut" note="Au ras du plafond, souvent plus étroite" valeur={c.largeurHaut} min={500} max={2400} surChange={(largeurHaut) => maj({ largeurHaut })} />

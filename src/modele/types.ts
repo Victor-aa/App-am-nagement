@@ -131,6 +131,20 @@ export interface Chargement {
 
 export interface PassagesRoue { longueur: number; largeur: number; hauteur: number; z: number }
 
+/** Cotes relevées dans le vrai véhicule, telles que mesurées. */
+export interface Releve {
+  /** Valeurs en mm, par clé de mesure ; une mesure absente n'a pas été prise. */
+  valeurs: Record<string, number>
+  /** Hauteurs auxquelles la largeur est relevée, plafond exclu. */
+  hauteurs: number[]
+  /** Isolation et habillage encore à poser, déduits des mesures. */
+  habillage: { parois: number; plancher: number; plafond: number }
+  /** Cotes du véhicule avant le relevé : elles complètent ce qui n'a pas été mesuré. */
+  base: { chargement: Chargement; passagesRoue: PassagesRoue | null }
+  /** Date d'application. */
+  date?: number
+}
+
 export type Silhouette = 'fourgonnette' | 'van' | 'fourgon'
 
 export interface Vehicule {
@@ -156,6 +170,7 @@ export interface Vehicule {
   perso?: boolean
   /** Van dessiné par l'application à partir des cotes saisies : il n'a pas de GLB. */
   maquette?: CotesMaquette
+  releve?: Releve
   /** Ajustements appliqués au GLB importé. */
   ajustement?: { echelle: number; rotX: number; rotY: number; decalage: V3 }
 }
