@@ -1,52 +1,69 @@
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { matriceInstance, matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
 import { mouvements, type Etat } from '../modele/ouvertures'
-import type { Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
+import type { Axe, Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
+import { garnir, meshEquipement } from './garnitures'
+import { matieresBois, TRAME_BOIS } from './matieres'
 
-let texture: THREE.Texture | null = null
-/** Veinage discret, dessiné une fois et partagé par tous les panneaux. */
-function veinage() {
-  if (texture) return texture
-  const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 256
-  const g = c.getContext('2d')!
-  g.fillStyle = '#fff'
-  g.fillRect(0, 0, 512, 256)
-  let s = 7
-  const h = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-  for (let i = 0; i < 90; i++) {
-    g.strokeStyle = `rgba(70,40,10,${0.03 + h() * 0.09})`
-    g.lineWidth = 0.6 + h() * 2.2
-    const y = h() * 256, a = 2 + h() * 5
-    g.beginPath()
-    // Des périodes entières pour que le motif se raccorde bord à bord.
-    const n = 1 + Math.floor(h() * 2), ph = h() * 6
-    for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + Math.sin((x / 512) * Math.PI * 2 * n + ph) * a)
-    g.stroke()
-  }
-  texture = new THREE.CanvasTexture(c)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
-}
-
-const cacheMateriaux = new Map<string, THREE.MeshStandardMaterial>()
-function matiere(couleur: string, bois: boolean) {
-  const cle = couleur + bois
-  let m = cacheMateriaux.get(cle)
-  if (!m) cacheMateriaux.set(cle, (m = new THREE.MeshStandardMaterial({ color: couleur, roughness: bois ? 0.78 : 0.6, map: bois ? veinage() : null })))
-  return m
-}
 const LIGNE = new THREE.LineBasicMaterial({ color: '#2a3331', transparent: true, opacity: 0.5 })
-const SANS_BOIS = /hpl|mdf|alu|melamine16/
 
-/** Géométrie centrée sur la pièce. */
+/** Nombre stable entre 0 et 1, tiré d'un texte : deux pièces voisines ne montrent pas le même morceau de bois. */
+function tirage(t: string) {
+  let h = 2166136261
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619)
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296
+}
+
+/** Section d'une barre : angles adoucis pour le bois, rainures pour un profilé d'aluminium. */
+function section(l: number, h: number, rainures: boolean): THREE.Shape {
+  const s = new THREE.Shape()
+  if (rainures && Math.min(l, h) >= 20) {
+    const cote = (ax: number, ay: number, dx: number, dy: number, n: number) => {
+      // Une rainure de 8 mm au milieu de chaque côté, creusée vers l'intérieur.
+      const m = n / 2, p = Math.min(l, h) * 0.2
+      for (const [t, q] of [[0, 0], [m - 4, 0], [m - 4, p], [m + 4, p], [m + 4, 0]]) s[t || q ? 'lineTo' : s.curves.length ? 'lineTo' : 'moveTo'](ax + dx * t - dy * q, ay + dy * t + dx * q)
+    }
+    cote(-l / 2, -h / 2, 1, 0, l); cote(l / 2, -h / 2, 0, 1, h); cote(l / 2, h / 2, -1, 0, l); cote(-l / 2, h / 2, 0, -1, h)
+    s.closePath()
+    return s
+  }
+  const r = Math.min(3, l / 6, h / 6), x = l / 2, y = h / 2
+  s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y)
+  s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y)
+  return s
+}
+
+function geometrieBarre(p: Piece): THREE.BufferGeometry {
+  const a = p.axe, b = ((a + 1) % 3) as Axe, c = ((a + 2) % 3) as Axe
+  const L = p.taille[a]
+  const g = new THREE.ExtrudeGeometry(section(p.taille[b], p.taille[c], /alu/i.test(p.materiau)), { depth: L, bevelEnabled: false, curveSegments: 3 })
+  const pos = g.getAttribute('position') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute
+  const du = tirage(p.nom), dv = tirage(`${p.nom}v`), q = [0, 0, 0]
+  const cotes = g.groups[1]?.start ?? 0
+  for (let i = 0; i < pos.count; i += 3) {
+    const surCote = i >= cotes
+    // Le fil suit la longueur ; en travers, on suit le côté le plus large du triangle.
+    const etendue = (f: (k: number) => number) => Math.max(f(i), f(i + 1), f(i + 2)) - Math.min(f(i), f(i + 1), f(i + 2))
+    const enX = etendue((k) => pos.getX(k)) > etendue((k) => pos.getY(k))
+    for (let k = i; k < i + 3; k++) {
+      const x = pos.getX(k), y = pos.getY(k), t = pos.getZ(k)
+      if (surCote) uv.setXY(k, du + t / TRAME_BOIS[0], dv + (enX ? x : y + 60) / TRAME_BOIS[1])
+      else uv.setXY(k, du + x / 60, dv + y / 60)
+      q[b] = x; q[c] = y; q[a] = t - L / 2
+      pos.setXYZ(k, q[0], q[1], q[2])
+    }
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Géométrie centrée sur la pièce, à ses cotes exactes. Premier groupe : les faces (ou les bouts d'une barre) ; second : les chants. */
 export function geometriePiece(p: Piece): THREE.BufferGeometry {
-  if (p.genre !== 'panneau') return new THREE.BoxGeometry(...p.taille)
+  if (p.genre === 'equipement') return new THREE.BoxGeometry(...p.taille)
+  if (p.genre === 'barre') return geometrieBarre(p)
   const [au, av] = axesPlan(p.axe)
   const l = p.taille[au], h = p.taille[av], e = p.taille[p.axe]
   const formes = formePanneau(l, h, p.decoupes, p.contour).map(([ext, ...trous]) => {
@@ -54,19 +71,28 @@ export function geometriePiece(p: Piece): THREE.BufferGeometry {
     f.holes.push(...trous.map((t) => new THREE.Path(t.map(([x, y]) => new THREE.Vector2(x, y)))))
     return f
   })
-  const g = new THREE.ExtrudeGeometry(formes, { depth: e, bevelEnabled: false })
+  // Arêtes cassées de 0,8 mm vers l'intérieur : elles accrochent la lumière sans changer les cotes.
+  const b = Math.min(0.8, e * 0.1)
+  const g = new THREE.ExtrudeGeometry(formes, { depth: e - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 })
   const pos = g.getAttribute('position') as THREE.BufferAttribute
   const uv = g.getAttribute('uv') as THREE.BufferAttribute
   const enV = p.fil === 'v' || (p.fil === 'libre' && h > l)
+  const du = tirage(p.nom), dv = tirage(`${p.nom}v`)
+  const surChant = (i: number) => g.groups.some((x) => x.materialIndex === 1 && i >= x.start && i < x.start + x.count)
   const c = [0, 0, 0]
-  for (let i = 0; i < pos.count; i++) {
-    const u = pos.getX(i), v = pos.getY(i), t = pos.getZ(i)
-    c[au] = u - l / 2
-    c[av] = v - h / 2
-    c[p.axe] = t - e / 2
-    pos.setXYZ(i, c[0], c[1], c[2])
-    const [a, b] = enV ? [v, u] : [u, v]
-    uv.setXY(i, a / 900, (b + t) / 420)
+  for (let i = 0; i < pos.count; i += 3) {
+    const chant = surChant(i)
+    const etendue = (f: (k: number) => number) => Math.max(f(i), f(i + 1), f(i + 2)) - Math.min(f(i), f(i + 1), f(i + 2))
+    const enU = chant && etendue((k) => pos.getX(k)) > etendue((k) => pos.getY(k))
+    for (let k = i; k < i + 3; k++) {
+      const u = pos.getX(k), v = pos.getY(k), t = pos.getZ(k) + b
+      if (chant) uv.setXY(k, du + (enU ? u : v) / 400, t / e)
+      else uv.setXY(k, du + (enV ? v : u) / TRAME_BOIS[0], dv + (enV ? u : v) / TRAME_BOIS[1])
+      c[au] = u - l / 2
+      c[av] = v - h / 2
+      c[p.axe] = t - e / 2
+      pos.setXYZ(k, c[0], c[1], c[2])
+    }
   }
   if (p.axe !== 2) {
     // La permutation des axes inverse l'orientation des faces : on la rétablit.
@@ -86,20 +112,33 @@ export function couleurPiece(p: Piece, materiaux: Materiau[]) {
   return p.couleur ?? materiaux.find((m) => m.id === p.materiau)?.couleur ?? '#c9b48c'
 }
 
-export function meshPiece(p: Piece, materiaux: Materiau[]): THREE.Mesh {
-  const g = geometriePiece(p)
-  const mesh = new THREE.Mesh(g, matiere(couleurPiece(p, materiaux), p.genre !== 'equipement' && !SANS_BOIS.test(p.materiau)))
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), LIGNE))
+/** `traits` : arêtes dessinées, pour lire les assemblages dans l'atelier. */
+export function meshPiece(p: Piece, materiaux: Materiau[], traits = true): THREE.Mesh {
+  let mesh: THREE.Mesh
+  if (p.genre === 'equipement') mesh = meshEquipement(p)
+  else {
+    const g = geometriePiece(p)
+    const [face, chant] = matieresBois(materiaux.find((m) => m.id === p.materiau), couleurPiece(p, materiaux), p.genre === 'barre')
+    // Le premier groupe d'une barre est son bout, celui d'un panneau sa face.
+    mesh = new THREE.Mesh(g, p.genre === 'barre' ? [chant, face] : [face, chant])
+    mesh.castShadow = mesh.receiveShadow = true
+  }
+  if (traits) {
+    const boite = new THREE.BoxGeometry(...p.taille)
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(p.genre === 'panneau' ? mesh.geometry : boite, 50), LIGNE))
+    boite.dispose()
+  }
   mesh.matrixAutoUpdate = false
   mesh.matrix.copy(matricePiece(p))
-  mesh.userData.piece = p.id
+  mesh.traverse((o) => { o.userData.piece = p.id })
   return mesh
 }
 
 export function groupeMeuble(m: Meuble, materiaux: Materiau[]) {
   const g = new THREE.Group()
-  for (const p of m.pieces) g.add(meshPiece(p, materiaux))
+  const meshes = new Map(m.pieces.map((p) => [p.id, meshPiece(p, materiaux, false)]))
+  g.add(...meshes.values())
+  garnir(g, m, meshes)
   return g
 }
 
@@ -108,6 +147,7 @@ export function ouvrirGroupe(g: THREE.Object3D, m: Meuble, etat: Etat | undefine
   const mv = mouvements(m, etat)
   const pieces = new Map(m.pieces.map((p) => [p.id, p]))
   for (const mesh of g.children) {
+    mesh.userData.maj?.(mv)
     const p = pieces.get(mesh.userData.piece as string)
     if (!p) continue
     mesh.matrix.copy(matricePiece(p))
@@ -123,6 +163,16 @@ export function placerGroupe(g: THREE.Object3D, i: Instance) {
   g.matrixWorldNeedsUpdate = true
 }
 
+/** Ambiance neutre d'atelier : sans elle, les métaux n'auraient rien à refléter. */
+function ambiance(rendu: THREE.WebGLRenderer, scene: THREE.Scene) {
+  const pmrem = new THREE.PMREMGenerator(rendu)
+  const piece = new RoomEnvironment()
+  scene.environment = pmrem.fromScene(piece, 0.04).texture
+  scene.environmentIntensity = 0.6
+  piece.dispose()
+  pmrem.dispose()
+}
+
 let vignettes: { rendu: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null
 const cacheVignettes = new WeakMap<Meuble, string>()
 /** Petite image d'un meuble pour la bibliothèque. */
@@ -134,7 +184,8 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
     rendu.setSize(200, 150)
     rendu.toneMapping = THREE.NeutralToneMapping
     const scene = new THREE.Scene()
-    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 2.4))
+    ambiance(rendu, scene)
+    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 1))
     const s = new THREE.DirectionalLight('#fff4e2', 2.2)
     s.position.set(-2, 4, 5)
     scene.add(s)
@@ -170,7 +221,8 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     rendu.setSize(900, 675)
     rendu.toneMapping = THREE.NeutralToneMapping
     scene.background = new THREE.Color('#dde4e4')
-    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 2.4))
+    ambiance(rendu, scene)
+    scene.add(new THREE.HemisphereLight('#ffffff', '#9fb0ad', 1))
     const s = new THREE.DirectionalLight('#fff4e2', 2.2)
     s.position.set(...DIRECTIONS[vue]).add(new THREE.Vector3(-1.5, 2, 0))
     scene.add(s)
@@ -197,6 +249,7 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     return rendu.domElement.toDataURL('image/png').split(',')[1]
   } finally {
     liberer1(scene)
+    scene.environment?.dispose()
     rendu.dispose()
     rendu.forceContextLoss()
   }

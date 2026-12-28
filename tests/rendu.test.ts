@@ -1,0 +1,57 @@
+import { Box3, Vector3 } from 'three'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { matricePiece } from '../src/modele/controles'
+import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
+import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
+import { toutOuvert } from '../src/modele/ouvertures'
+import { listeDebit } from '../src/modele/debit'
+import { geometriePiece, groupeMeuble, ouvrirGroupe } from '../src/scene/pieces3d'
+
+// Les textures se dessinent sur un canevas, absent hors du navigateur.
+beforeAll(() => {
+  const ctx = { createImageData: (l: number, h: number) => ({ data: new Uint8ClampedArray(4 * l * h) }), putImageData() {} }
+  ;(globalThis as { document?: unknown }).document ??= { createElement: () => ({ getContext: () => ctx }) }
+})
+
+describe('rendu des meubles', () => {
+  for (const mod of MODELES)
+    it(`${mod.nom} : le dessin garde les cotes exactes et ne change ni le débit ni les achats`, () => {
+      const m = construireMeuble(mod, MATERIAUX_DE_BASE)
+      const avant = JSON.stringify([m, listeDebit([{ meuble: m }])])
+      for (const p of m.pieces) {
+        const g = geometriePiece(p)
+        g.computeBoundingBox()
+        const t = g.boundingBox!.getSize(new Vector3()).toArray()
+        t.forEach((x, a) => expect(x, `${p.nom}, axe ${a}`).toBeCloseTo(p.taille[a], 2))
+        expect(g.boundingBox!.getCenter(new Vector3()).length(), p.nom).toBeLessThan(0.01)
+      }
+      const groupe = groupeMeuble(m, MATERIAUX_DE_BASE)
+      ouvrirGroupe(groupe, m, toutOuvert(m))
+      ouvrirGroupe(groupe, m, {})
+      // Chaque objet cliquable renvoie à une pièce du meuble, ou à rien.
+      const ids = new Set(m.pieces.map((p) => p.id))
+      groupe.traverse((o) => { if (o.userData.piece) expect(ids.has(o.userData.piece)).toBe(true) })
+      for (const p of m.pieces.filter((q) => q.genre === 'equipement')) {
+        const mesh = groupe.children.find((o) => o.userData.piece === p.id)!
+        const b = new Box3().setFromObject(mesh), attendu = new Vector3(...p.taille).multiplyScalar(0.5)
+        const c = new Vector3().applyMatrix4(matricePiece(p))
+        expect(b.min.clone().sub(c).add(attendu).toArray().every((x) => x > -3), p.nom).toBe(true)
+        expect(b.max.clone().sub(c).sub(attendu).toArray().every((x) => x < 3), p.nom).toBe(true)
+      }
+      expect(JSON.stringify([m, listeDebit([{ meuble: m }])])).toBe(avant)
+    })
+
+  it('le robinet rabattable passe sous les lattes quand la cuisine est rentrée', () => {
+    const m = construireMeuble(MODELES.find((x) => x.id === 'peignecuisine')!, MATERIAUX_DE_BASE)
+    const g = groupeMeuble(m, MATERIAUX_DE_BASE)
+    const plan = m.pieces.find((p) => p.nom.startsWith('Plan de travail'))!
+    const lattes = Math.min(...m.pieces.filter((p) => p.nom.startsWith('Latte')).map((p) => p.pos[1]))
+    const haut = () => new Box3().setFromObject(g.children.find((o) => o.userData.piece === plan.id)!).max.y
+    ouvrirGroupe(g, m, {})
+    g.updateMatrixWorld(true)
+    expect(haut()).toBeLessThan(lattes)
+    ouvrirGroupe(g, m, toutOuvert(m))
+    g.updateMatrixWorld(true)
+    expect(haut()).toBeGreaterThan(lattes)
+  })
+})
