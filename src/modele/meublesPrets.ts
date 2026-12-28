@@ -1,4 +1,4 @@
-import type { Axe, ChoixMateriaux, Decoupe, Materiau, Meuble, Piece, Quincaillerie, V3 } from './types'
+import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
 import { nouvelId } from './types'
 
 export interface Parametre { cle: string; nom: string; min: number; max: number; pas: number; defaut: number; unite?: string }
@@ -16,6 +16,8 @@ export interface ModeleMeuble {
   poseHauteur?: number
   /** Pièce maîtresse posée au centre, dans l'axe du véhicule, plutôt que contre une paroi. */
   auCentre?: boolean
+  /** Façade tournée vers les portes arrière du véhicule. */
+  versArriere?: boolean
   materiaux?: Partial<ChoixMateriaux>
   construire: (c: Contexte) => void
 }
@@ -26,6 +28,7 @@ const JEU = 2
 class Contexte {
   pieces: Piece[] = []
   quincaillerie = new Map<string, number>()
+  ouvertures: Ouverture[] = []
   readonly L: number
   readonly H: number
   readonly P: number
@@ -71,6 +74,17 @@ class Contexte {
   equipement(nom: string, taille: V3, pos: V3, couleur: string, poids = 0) {
     this.pieces.push({ id: nouvelId('p'), nom, genre: 'equipement', materiau: '', taille, pos, rot: [0, 0, 0], axe: 1, fil: 'libre', decoupes: [], couleur, poids })
   }
+  /** Identifiants des pièces ajoutées par `f`. */
+  groupe(f: () => void): string[] {
+    const n = this.pieces.length
+    f()
+    return this.pieces.slice(n).map((x) => x.id)
+  }
+  /** L'identifiant suit l'ordre de création : il reste le même quand le meuble est recalculé. */
+  ouverture(nom: string, genre: GenreOuverture, etapes: Etape[]) {
+    const utiles = etapes.filter((e) => e.pieces.length)
+    if (utiles.length) this.ouvertures.push({ id: `${genre}${this.ouvertures.length + 1}`, nom, genre, etapes: utiles })
+  }
   quinc(nom: string, quantite: number) {
     if (quantite > 0) this.quincaillerie.set(nom, (this.quincaillerie.get(nom) ?? 0) + quantite)
   }
@@ -95,17 +109,25 @@ class Contexte {
     for (let i = 0; i < n; i++) this.panneau(n > 1 ? `Étagère ${i + 1}` : 'Étagère', 'structure', 1, [v.x, Math.round(v.y + (i + 1) * pas + i * e), v.z], v.l, v.p - retrait)
     this.quinc('Taquets d’étagère', n * 4)
   }
-  portes(n: number, x: number, y: number, l: number, h: number, relevante = false) {
+  portes(n: number, x: number, y: number, l: number, h: number, relevante = false, nom = 'Porte', premiereADroite = false) {
     const lp = Math.floor((l - JEU * (n + 1)) / n)
-    for (let i = 0; i < n; i++)
-      this.panneau(n > 1 ? `Porte ${i + 1}` : 'Porte', 'facade', 2, [x + JEU + i * (lp + JEU), y + JEU, this.P - this.ep('facade')], lp, h - 2 * JEU)
+    for (let i = 0; i < n; i++) {
+      const titre = n > 1 ? `${nom} ${i + 1}` : nom
+      const x0 = x + JEU + i * (lp + JEU)
+      const pieces = this.groupe(() => this.panneau(titre, 'facade', 2, [x0, y + JEU, this.P - this.ep('facade')], lp, h - 2 * JEU))
+      // Charnières à gauche puis à droite, pour que deux portes voisines s'ouvrent dos à dos.
+      const droite = (i % 2 === 1) !== premiereADroite
+      this.ouverture(titre, 'porte', [relevante
+        ? tourner(pieces, 0, [0, y + h - JEU, this.P], -90)
+        : tourner(pieces, 1, [droite ? x0 + lp : x0, 0, this.P], droite ? 90 : -90)])
+    }
     this.quinc('Charnières invisibles', n * 2)
     if (relevante) this.quinc('Vérins à gaz', n * 2)
     this.quinc('Loquets push-lock', n)
   }
-  tiroirs(nombre: number, x: number, y: number, l: number, h: number, interieur: { x: number; l: number; z: number; p: number }) {
-    // Sous 85 mm de façade, la caisse du tiroir ne rentre plus : on en met moins.
-    const n = Math.max(1, Math.min(nombre, Math.floor(h / 85)))
+  tiroirs(nombre: number, x: number, y: number, l: number, h: number, interieur: { x: number; l: number; z: number; p: number }, base = 'Tiroir', zFacade = this.P) {
+    // Sous 97 mm de façade, la caisse du tiroir ne rentre plus : on en met moins.
+    const n = Math.max(1, Math.min(nombre, Math.floor(h / 97)))
     const e = this.ep('structure')
     const ef = this.ep('fond')
     const hf = Math.floor((h - JEU * (n + 1)) / n)
@@ -114,17 +136,20 @@ class Contexte {
     const pt = Math.floor((interieur.p - 10) / 50) * 50
     for (let i = 0; i < n; i++) {
       const yf = y + JEU + i * (hf + JEU)
-      const nom = n > 1 ? `Tiroir ${i + 1}` : 'Tiroir'
+      const nom = n > 1 ? `${base} ${i + 1}` : base
       const ht = Math.max(50, hf - 45)
       const x0 = interieur.x + GLISSIERE
       const y0 = yf + 22
       const z0 = interieur.z + interieur.p - pt
-      this.panneau(`${nom}, façade`, 'facade', 2, [x + JEU, yf, this.P - this.ep('facade')], l - 2 * JEU, hf)
+      const pieces = this.groupe(() => {
+      this.panneau(`${nom}, façade`, 'facade', 2, [x + JEU, yf, zFacade - this.ep('facade')], l - 2 * JEU, hf)
       this.panneau(`${nom}, côté gauche`, 'structure', 0, [x0, y0 + ef, z0], ht, pt)
       this.panneau(`${nom}, côté droit`, 'structure', 0, [x0 + lt - e, y0 + ef, z0], ht, pt)
       this.panneau(`${nom}, avant`, 'structure', 2, [x0 + e, y0 + ef, z0 + pt - e], lt - 2 * e, ht)
       this.panneau(`${nom}, arrière`, 'structure', 2, [x0 + e, y0 + ef, z0], lt - 2 * e, ht)
       this.panneau(`${nom}, fond`, 'fond', 1, [x0, y0, z0], lt, pt)
+      })
+      this.ouverture(nom, 'tiroir', [glisser(pieces, 2, pt)])
     }
     this.quinc(`Paires de glissières à billes ${pt} mm`, n)
     this.quinc('Loquets push-lock', n)
@@ -132,7 +157,62 @@ class Contexte {
   }
 }
 
+const tourner = (pieces: string[], axe: Axe, pivot: V3, valeur: number, de = 0, a = 1): Etape => ({ pieces, type: 'tourner', axe, pivot, valeur, de, a })
+const glisser = (pieces: string[], axe: Axe, valeur: number, de = 0, a = 1): Etape => ({ pieces, type: 'glisser', axe, pivot: [0, 0, 0], valeur, de, a })
+const poidsMousse = (l: number, h: number, e: number) => Math.round(((l * h * e * 35) / 1e9) * 10) / 10
+
 const p = (cle: string, nom: string, min: number, max: number, defaut: number, pas = 1, unite?: string): Parametre => ({ cle, nom, min, max, defaut, pas, unite })
+
+const coussin = (c: Contexte, nom: string, taille: V3, pos: V3) => {
+  const [e, ...autres] = [...taille].sort((a, b) => a - b)
+  c.equipement(`${nom} ${autres.reverse().map(Math.round).join(' × ')} × ${Math.round(e)} mm`, taille, pos, '#8fa9a4', poidsMousse(...taille))
+}
+
+/** Caisson ouvert vers l'avant, fermé par des tiroirs ou par un panneau. */
+function coffre(c: Contexte, x: number, L: number, P: number, H: number, tiroirs: number, suffixe = '', enLargeur = true, profondeur = 710) {
+  const e = c.ep('structure'), ef = c.ep('facade'), pc = P - ef
+  c.panneau(`Côté gauche${suffixe}`, 'structure', 0, [x, 0, 0], H, pc)
+  c.panneau(`Côté droit${suffixe}`, 'structure', 0, [x + L - e, 0, 0], H, pc)
+  c.panneau(`Dessous${suffixe}`, 'structure', 1, [x + e, 0, 0], L - 2 * e, pc)
+  c.panneau(`Arrière${suffixe}`, 'structure', 2, [x + e, e, 0], L - 2 * e, H - e)
+  c.quinc('Vis 4 × 40 mm', 20)
+  if (!tiroirs) { c.panneau(`Face avant${suffixe}`, 'facade', 2, [x, 0, pc], L, H); return }
+  // Une traverse ferme le haut et porte le sommier ; les tiroirs passent dessous.
+  const ht = H - 60
+  c.panneau(`Traverse avant${suffixe}`, 'facade', 2, [x, ht, pc], L, 60)
+  const n = enLargeur ? Math.max(1, Math.min(tiroirs, Math.floor(L / 250))) : 1
+  const sep = (i: number) => x + Math.round((i * (L - e)) / n)
+  const bord = (i: number) => (i === 0 ? x : i === n ? x + L : sep(i) + Math.round(e / 2))
+  for (let i = 1; i < n; i++) c.panneau(`Séparation ${i}${suffixe}`, 'structure', 0, [sep(i), e, e], H - e, pc - e)
+  // Au-delà de 700 mm, les glissières deviennent rares et chères.
+  const p = Math.min(pc - e, profondeur)
+  for (let i = 0; i < n; i++)
+    c.tiroirs(enLargeur ? 1 : tiroirs, bord(i), 0, bord(i + 1) - bord(i), ht, { x: sep(i) + e, l: sep(i + 1) - sep(i) - e, z: pc - p, p }, (n > 1 ? `Tiroir ${i + 1}` : 'Tiroir') + suffixe, P)
+}
+
+/** Allongement d'un lit peigne : les lattes gardent toujours 150 mm d'appui. */
+const course = (c: Contexte) => Math.max(100, Math.min(c.param('deplie') - c.P, c.P - 150))
+
+/** Sommier dont une latte sur deux coulisse vers l'avant avec sa traverse et ses pieds. Renvoie les pièces mobiles. */
+function sommierPeigne(c: Contexte, hs: number, tiroirs: number): string[] {
+  const latte = c.mat('latte18'), s = c.mat('tasseau45').epaisseur
+  const yl = hs - latte.epaisseur, pb = c.P - s - JEU
+  // Les pieds de la partie mobile passent de chaque côté du coffre.
+  coffre(c, s + JEU, c.L - 2 * (s + JEU), pb, yl, tiroirs)
+  let n = Math.floor((c.L - latte.largeur) / (latte.largeur + 5)) + 1
+  if (n % 2 === 0) n--
+  const x = (i: number) => Math.round((i * (c.L - latte.largeur)) / (n - 1))
+  for (let i = 0; i < n; i += 2) c.barre(`Latte fixe ${i / 2 + 1}`, latte.id, 2, [x(i), yl, 0], pb)
+  const mobiles = c.groupe(() => {
+    for (let i = 1; i < n; i += 2) c.barre(`Latte mobile ${(i + 1) / 2}`, latte.id, 2, [x(i), yl, 0], c.P)
+    c.barre('Traverse mobile', 'tasseau45', 0, [0, yl - s, c.P - s], c.L)
+    c.barre('Pied mobile gauche', 'tasseau45', 1, [0, 0, c.P - s], yl - s)
+    c.barre('Pied mobile droit', 'tasseau45', 1, [c.L - s, 0, c.P - s], yl - s)
+  })
+  c.quinc('Vis 4 × 40 mm', n * 2)
+  c.quinc('Équerres 60 mm', 2)
+  return mobiles
+}
 
 export const MODELES: ModeleMeuble[] = [
   {
@@ -149,7 +229,7 @@ export const MODELES: ModeleMeuble[] = [
       const xd = lg - Math.round(e / 2) + e
       const ld = c.L - e - xd
       c.tiroirs(c.param('tiroirs'), 0, 0, lg, hc, { x: v.x, l: lg - Math.round(e / 2) - v.x, z: v.z, p: v.p })
-      c.portes(1, lg, 0, c.L - lg, hc)
+      c.portes(1, lg, 0, c.L - lg, hc, false, 'Porte', true)
       const el = Math.min(c.param('evierL'), ld - 40), ep = Math.min(c.param('evierP'), c.P - 100)
       const trou = el > 50 && ep > 50
       c.panneau('Plan de travail', 'structure', 1, [0, c.H - e, 0], c.L, c.P,
@@ -197,8 +277,8 @@ export const MODELES: ModeleMeuble[] = [
       const v = c.caisson({ P: c.P - c.ep('facade') })
       const yb = Math.min(c.param('bas'), c.H - 300)
       c.panneau('Étagère basse', 'structure', 1, [v.x, yb, v.z], v.l, v.p)
-      c.portes(1, 0, 0, c.L, yb + Math.round(e / 2))
-      c.portes(1, 0, yb + Math.round(e / 2), c.L, c.H - yb - Math.round(e / 2))
+      c.portes(1, 0, 0, c.L, yb + Math.round(e / 2), false, 'Porte basse')
+      c.portes(1, 0, yb + Math.round(e / 2), c.L, c.H - yb - Math.round(e / 2), false, 'Porte haute')
       c.quinc(`Tringle de penderie ${v.l} mm`, 1)
     },
   },
@@ -231,6 +311,156 @@ export const MODELES: ModeleMeuble[] = [
     },
   },
   {
+    id: 'littiroirs', nom: 'Lit avec tiroirs', categorie: 'Couchage', description: 'Lit fixe, grands tiroirs qui sortent par l’arrière', auCentre: true, versArriere: true,
+    taille: [1200, 480, 1900], min: [600, 330, 1000], max: [2000, 1200, 2200],
+    params: [p('matelas', 'Matelas', 0, 200, 100, 10, 'mm'), p('tiroirs', 'Tiroirs côte à côte', 1, 4, 2), p('profondeur', 'Longueur des tiroirs', 300, 1500, 900, 50, 'mm')],
+    construire(c) {
+      const e = c.ep('structure'), ef = c.ep('facade'), latte = c.mat('latte18'), m = Math.min(c.param('matelas'), c.H - 230)
+      // Chaque tiroir garde au moins 250 mm de large.
+      const n = Math.max(1, Math.min(c.param('tiroirs'), Math.floor(c.L / 250)))
+      const hs = c.H - m, ha = hs - latte.epaisseur, pa = c.P - ef
+      const x = (i: number) => Math.round((i * (c.L - e)) / n)
+      const bord = (i: number) => (i === 0 ? 0 : i === n ? c.L : x(i) + Math.round(e / 2))
+      for (let i = 0; i <= n; i++) c.panneau(`Appui ${i + 1}`, 'structure', 0, [x(i), 0, 0], ha, pa)
+      const pt = Math.min(c.param('profondeur') + 10, pa - 20)
+      for (let i = 0; i < n; i++) c.tiroirs(1, bord(i), 0, bord(i + 1) - bord(i), ha, { x: x(i) + e, l: x(i + 1) - x(i) - e, z: pa - pt, p: pt }, n > 1 ? `Tiroir ${i + 1}` : 'Tiroir')
+      const nb = Math.max(2, Math.floor((c.P + 55) / (latte.largeur + 55)))
+      for (let i = 0; i < nb; i++) c.barre(`Latte ${i + 1}`, latte.id, 0, [0, ha, Math.round((i * (c.P - latte.largeur)) / (nb - 1))], c.L)
+      if (m) c.equipement(`Matelas ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hs, 0], '#c9d4d2', poidsMousse(c.L, c.P, m))
+      c.quinc('Vis 4 × 40 mm', nb * (n + 1))
+      c.quinc('Équerres 60 mm', (n + 1) * 2)
+    },
+  },
+  {
+    id: 'peignelong', nom: 'Lit peigne en longueur', categorie: 'Couchage', description: 'Les lattes coulissent, le bout du matelas se rabat pour allonger le lit', auCentre: true,
+    taille: [1200, 460, 1050], min: [700, 400, 600], max: [1800, 1000, 1400],
+    params: [p('deplie', 'Longueur déplié', 1000, 2200, 1900, 10, 'mm'), p('matelas', 'Matelas', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 3, 2)],
+    construire(c) {
+      const m = Math.min(c.param('matelas'), Math.floor((c.H - 240) / 2))
+      const hs = c.H - 2 * m
+      const w = course(c)
+      const mobiles = sommierPeigne(c, hs, c.param('tiroirs'))
+      coussin(c, 'Matelas fixe', [c.L, m, c.P], [0, hs, 0])
+      const rabat = c.groupe(() => coussin(c, 'Matelas rabattu', [c.L, m, w], [0, hs + m, c.P - w]))
+      c.ouverture('Lit', 'lit', [glisser(mobiles, 2, w, 0, 0.55), tourner(rabat, 0, [0, hs + m, c.P], 180, 0.4, 1)])
+    },
+  },
+  {
+    id: 'peignelarg', nom: 'Lit peigne en largeur, banquette', categorie: 'Couchage', description: 'Banquette le jour ; l’assise coulisse et le dossier complète le matelas',
+    taille: [1900, 950, 650], min: [900, 600, 450], max: [2200, 1300, 1000],
+    params: [p('deplie', 'Largeur déplié', 700, 1600, 1150, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 4, 2)],
+    construire(c) {
+      const m = Math.min(c.param('matelas'), c.H - 480)
+      // Le dossier a la largeur qui manque au lit déplié, et l'assise garde au moins 220 mm de haut.
+      const w = Math.min(course(c), c.H - m - 220)
+      const hs = c.H - m - w
+      const mobiles = sommierPeigne(c, hs, c.param('tiroirs'))
+      coussin(c, 'Coussin d’assise', [c.L, m, c.P], [0, hs, 0])
+      const dossier = c.groupe(() => coussin(c, 'Coussin de dossier', [c.L, w, m], [0, hs + m, 0]))
+      c.ouverture('Lit', 'lit', [
+        glisser(mobiles, 2, w, 0, 0.45), tourner(dossier, 0, [0, hs + m, m], 90, 0.25, 0.6),
+        glisser(dossier, 2, c.P - m, 0.55, 0.9), glisser(dossier, 1, -m, 0.88, 1),
+      ])
+    },
+  },
+  {
+    id: 'litportefeuille', nom: 'Lit pliant à volet', categorie: 'Couchage', description: 'Un volet replié sur le lit s’ouvre et se pose sur ses pieds', auCentre: true,
+    taille: [1200, 470, 950], min: [800, 380, 500], max: [1800, 900, 1200],
+    params: [p('deplie', 'Longueur déplié', 800, 2200, 1900, 10, 'mm'), p('matelas', 'Matelas', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 3, 2)],
+    construire(c) {
+      const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur
+      const m = Math.min(c.param('matelas'), Math.floor((c.H - 2 * e - s - 180) / 2))
+      const hc = c.H - 2 * e - 2 * m - s
+      const w = Math.max(200, Math.min(c.param('deplie') - c.P, c.P))
+      // Volet ouvert, les tiroirs s'arrêtent avant les pieds.
+      coffre(c, 0, c.L, c.P, hc, c.param('tiroirs'), '', true, Math.min(710, w - 70))
+      c.panneau('Plateau fixe', 'structure', 1, [0, hc, 0], c.L, c.P)
+      coussin(c, 'Matelas fixe', [c.L, m, c.P], [0, hc + e, 0])
+      const yp = hc + e + m, yq = yp + m + e, z0 = c.P - w
+      const volet = c.groupe(() => {
+        coussin(c, 'Matelas du volet', [c.L, m, w], [0, yp, z0])
+        c.panneau('Volet', 'structure', 1, [0, yp + m, z0], c.L, w)
+      })
+      // Les pieds sont repliés contre le volet : ils se dressent une fois celui-ci ouvert.
+      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [s, yq, z0 + 10], hc))
+      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - s - hc, yq, z0 + 10 + s + 3], hc))
+      c.ouverture('Lit', 'lit', [
+        tourner(pg, 2, [s, yq, 0], 90, 0.6, 1), tourner(pd, 2, [c.L - s, yq, 0], -90, 0.6, 1),
+        tourner([...volet, ...pg, ...pd], 0, [0, yp, c.P], 180, 0, 0.75),
+      ])
+      c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
+      c.quinc('Charnières de pied repliable', 2)
+      c.quinc('Vis 4 × 40 mm', 12)
+    },
+  },
+  {
+    id: 'litrelevable', nom: 'Lit relevable contre la paroi', categorie: 'Couchage', description: 'Se relève à la verticale contre la paroi, pieds repliables',
+    taille: [1900, 1150, 170], min: [1000, 800, 130], max: [2200, 1900, 250],
+    params: [p('couchage', 'Hauteur du sommier', 250, 900, 400, 10, 'mm')],
+    construire(c) {
+      const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur
+      const hp = Math.min(c.param('couchage'), c.H - 500, Math.floor(c.L / 2) - 60)
+      const largeur = c.H - hp, m = c.P - 2 * s - e, zp = s + m, zq = zp + e
+      for (const [i, x] of [0, Math.round((c.L - s) / 2), c.L - s].entries()) c.barre(`Montant mural ${i + 1}`, 'tasseau27', 1, [x, 0, 0], c.H)
+      c.panneau('Tablette arrière', 'structure', 1, [0, hp - e, s], c.L, m)
+      for (const [i, x] of [0, Math.round((c.L - e) / 2), c.L - e].entries()) c.panneau(`Console ${i + 1}`, 'structure', 0, [x, 0, s], hp - e, m)
+      const lit = c.groupe(() => {
+        c.panneau('Sommier', 'structure', 2, [0, hp, zp], c.L, largeur)
+        coussin(c, 'Matelas', [c.L, largeur, m], [0, hp, s])
+      })
+      const lp = hp - e, yh = c.H - s - 20
+      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [s, yh, zq], lp))
+      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - s - lp, yh, zq], lp))
+      c.ouverture('Lit', 'lit', [
+        tourner(pg, 1, [s, 0, zq], -90, 0.6, 1), tourner(pd, 1, [c.L - s, 0, zq], 90, 0.6, 1),
+        tourner([...lit, ...pg, ...pd], 0, [0, hp, zp], 90, 0, 0.8),
+      ])
+      c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
+      c.quinc('Charnières de pied repliable', 2)
+      c.quinc('Loquets de maintien en position relevée', 2)
+      c.quinc('Vérins à gaz', 2)
+      c.quinc('Vis 4 × 40 mm', 24)
+    },
+  },
+  {
+    id: 'dinette', nom: 'Dînette convertible en lit', categorie: 'Couchage', description: 'Deux banquettes et une table qui descend pour former le lit',
+    taille: [1900, 900, 1100], min: [1500, 750, 900], max: [2200, 1300, 1500],
+    params: [p('assise', 'Profondeur des assises', 400, 800, 550, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs par banquette', 0, 2, 1)],
+    construire(c) {
+      const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur, s4 = c.mat('tasseau45').epaisseur
+      const m = c.param('matelas')
+      // Le creux entre les banquettes est comblé par les deux dossiers.
+      const b = Math.max(Math.min(c.param('assise'), Math.floor((c.L - 400) / 2)), Math.ceil(c.L / 2 - (c.H - m - 230)))
+      const creux = c.L - 2 * b, w = creux / 2
+      const hs = c.H - m - w, hc = hs - e
+      for (const [cote, x] of [['gauche', 0], ['droite', c.L - b]] as [string, number][]) {
+        coffre(c, x, b, c.P, hc, c.param('tiroirs'), ` ${cote}`, false)
+        c.panneau(`Assise ${cote}`, 'structure', 1, [x, hc, 0], b, c.P)
+        coussin(c, `Coussin d’assise ${cote}`, [b, m, c.P], [x, hs, 0])
+        c.barre(`Appui de table ${cote}`, 'tasseau27', 2, [cote === 'gauche' ? b : c.L - b - s, hc - s, 0], c.P)
+      }
+      const dg = c.groupe(() => coussin(c, 'Dossier gauche', [m, w, c.P], [0, hs + m, 0]))
+      const dd = c.groupe(() => coussin(c, 'Dossier droit', [m, w, c.P], [c.L - m, hs + m, 0]))
+      const ht = Math.min(c.H, hs + m + 230, c.P - 100) - e
+      const plateau = c.groupe(() => c.panneau('Table', 'structure', 1, [b + JEU, ht, 0], creux - 2 * JEU, c.P))
+      const arriere: string[] = [], avant: string[] = []
+      const x1 = b + s + 20, x2 = c.L - b - s - 20 - s4
+      for (const [k, x] of [x1, x2].entries()) {
+        const cote = k ? 'droit' : 'gauche', dedans = (k ? -1 : 1) * (s4 + 5)
+        arriere.push(...c.groupe(() => c.barre(`Pied de table arrière ${cote}`, 'tasseau45', 1, [x, 0, 30], ht)))
+        avant.push(...c.groupe(() => c.barre(`Pied de table avant ${cote}`, 'tasseau45', 1, [x + dedans, 0, c.P - 30 - s4], ht)))
+      }
+      c.ouverture('Lit', 'lit', [
+        tourner(arriere, 0, [0, ht, 30 + s4], -90, 0, 0.25), tourner(avant, 0, [0, ht, c.P - 30 - s4], 90, 0, 0.25),
+        glisser([...plateau, ...arriere, ...avant], 1, hc - ht, 0.2, 0.45),
+        tourner(dg, 2, [m, hs + m, 0], -90, 0.45, 0.7), glisser(dg, 0, b - m, 0.65, 0.9), glisser(dg, 1, -m, 0.88, 1),
+        tourner(dd, 2, [c.L - m, hs + m, 0], 90, 0.45, 0.7), glisser(dd, 0, m - b, 0.65, 0.9), glisser(dd, 1, -m, 0.88, 1),
+      ])
+      c.quinc('Charnières de pied repliable', 4)
+      c.quinc('Vis 4 × 40 mm', 32)
+    },
+  },
+  {
     id: 'banquette', nom: 'Banquette coffre', categorie: 'Couchage', description: 'Assise relevable avec rangement dessous',
     taille: [1100, 460, 500], min: [400, 250, 300], max: [2200, 700, 900],
     params: [p('coussin', 'Coussin', 0, 150, 80, 10, 'mm')],
@@ -243,8 +473,11 @@ export const MODELES: ModeleMeuble[] = [
       c.panneau('Dessous', 'structure', 1, [e, 0, f], c.L - 2 * e, c.P - f - e)
       c.panneau('Fond', 'fond', 2, [0, 0, 0], c.L, hc)
       c.panneau('Face avant', 'facade', 2, [0, 0, c.P - e], c.L, hc)
-      c.panneau('Assise', 'structure', 1, [0, hc, 0], c.L, c.P)
-      if (m) c.equipement(`Coussin ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hc + e, 0], '#8fa9a4', Math.round((c.L * c.P * m * 35) / 1e9 * 10) / 10)
+      const assise = c.groupe(() => {
+        c.panneau('Assise', 'structure', 1, [0, hc, 0], c.L, c.P)
+        if (m) c.equipement(`Coussin ${c.L} × ${c.P} × ${m} mm`, [c.L, m, c.P], [0, hc + e, 0], '#8fa9a4', poidsMousse(c.L, c.P, m))
+      })
+      c.ouverture('Assise', 'couvercle', [tourner(assise, 0, [0, c.H, 0], -80)])
       c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
       c.quinc('Vis 4 × 40 mm', 18)
     },
@@ -315,7 +548,7 @@ export const MODELES: ModeleMeuble[] = [
     params: [p('trou', 'Diamètre du trou', 180, 300, 240, 10, 'mm')],
     construire(c) {
       const e = c.ep('structure')
-      const hc = c.H - 2 * e
+      const hc = c.H - e - c.ep('facade')
       c.panneau('Côté gauche', 'structure', 0, [0, 0, e], hc, c.P - 2 * e)
       c.panneau('Côté droit', 'structure', 0, [c.L - e, 0, e], hc, c.P - 2 * e)
       c.panneau('Dessous', 'structure', 1, [e, 0, e], c.L - 2 * e, c.P - 2 * e)
@@ -323,7 +556,8 @@ export const MODELES: ModeleMeuble[] = [
       c.panneau('Face avant', 'facade', 2, [0, 0, c.P - e], c.L, hc)
       const d = Math.min(c.param('trou'), c.L - 80, c.P - 80)
       c.panneau('Assise', 'structure', 1, [0, hc, 0], c.L, c.P, [{ forme: 'rond', u: Math.round(c.L / 2), v: Math.round(c.P / 2), l: d, h: d }])
-      c.panneau('Couvercle', 'facade', 1, [0, c.H - e, 0], c.L, c.P)
+      const couvercle = c.groupe(() => c.panneau('Couvercle', 'facade', 1, [0, c.H - c.ep('facade'), 0], c.L, c.P))
+      c.ouverture('Couvercle', 'couvercle', [tourner(couvercle, 0, [0, c.H, 0], -88)])
       c.quinc('Charnières de couvercle', 4)
       c.quinc('Seau inox', 1)
     },
@@ -360,6 +594,7 @@ export function construireMeuble(
   m.construire(c)
   return {
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
+    ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
     modele: m.id, params, materiaux: choix,
   }
