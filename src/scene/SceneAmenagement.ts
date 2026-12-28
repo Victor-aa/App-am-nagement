@@ -1,0 +1,332 @@
+import * as THREE from 'three'
+import { boitesPassages, largeurA, largeurEntre, matriceInstance } from '../modele/controles'
+import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
+import { cote, cotesBoite } from './cotes'
+import { groupeMeuble, placerGroupe } from './pieces3d'
+import { Poignees } from './Poignees'
+import { Carrosserie, fourgonSimplifie, lireGLB, preparerModele, type ModeCarrosserie } from './vehicule3d'
+import { liberer, Vue3D } from './Vue3D'
+
+const AIMANT = 35
+
+export interface Boite { min: V3; max: V3 }
+
+/** Encombrement d'un meuble posé, rotation comprise. */
+export function boiteInstance(i: Pick<Instance, 'pos' | 'rotY' | 'meuble'>): Boite {
+  const [L, H, P] = i.meuble.taille
+  const a = (i.rotY * Math.PI) / 180
+  const dx = (Math.abs(Math.cos(a)) * L + Math.abs(Math.sin(a)) * P) / 2
+  const dz = (Math.abs(Math.sin(a)) * L + Math.abs(Math.cos(a)) * P) / 2
+  return { min: [i.pos[0] - dx, i.pos[1], i.pos[2] - dz], max: [i.pos[0] + dx, i.pos[1] + H, i.pos[2] + dz] }
+}
+
+function boitesFixes(v: Vehicule): Boite[] {
+  return boitesPassages(v).map(({ centre: c, taille: t }) => ({
+    min: [c[0] - t[0] / 2, 0, c[2] - t[2] / 2], max: [c[0] + t[0] / 2, t[1], c[2] + t[2] / 2],
+  }))
+}
+
+const croise = (a: Boite, b: Boite, axe: Axe) => [0, 1, 2].every((k) => k === axe || (a.min[k] < b.max[k] - 1 && a.max[k] > b.min[k] + 1))
+
+/** Colle un meuble aux parois et aux meubles voisins, et le garde dans le véhicule. */
+export function aimanter(i: Instance, pos: V3, projet: Projet, libre: boolean): V3 {
+  const v = projet.vehicule, c = v.chargement
+  const p: V3 = [...pos]
+  const b = boiteInstance({ ...i, pos: p })
+  const demi: V3 = [(b.max[0] - b.min[0]) / 2, 0, (b.max[2] - b.min[2]) / 2]
+  const larg = largeurEntre(v, p[1], p[1] + i.meuble.taille[1])
+  if (libre) return p.map(Math.round) as V3
+  const voisins = [...projet.instances.filter((x) => x.id !== i.id).map(boiteInstance), ...boitesFixes(v)]
+  for (const a of [0, 2] as Axe[]) {
+    const limite = (a === 0 ? larg : c.longueur) / 2
+    const cibles = [-limite + demi[a], limite - demi[a]]
+    for (const w of voisins) {
+      const large: Boite = { min: b.min.map((x) => x - AIMANT) as V3, max: b.max.map((x) => x + AIMANT) as V3 }
+      if (!croise(large, w, a)) continue
+      cibles.push(w.max[a] + demi[a], w.min[a] - demi[a], w.min[a] + demi[a], w.max[a] - demi[a])
+    }
+    let mieux = AIMANT
+    let val = p[a]
+    for (const t of cibles) if (Math.abs(t - p[a]) < mieux) { mieux = Math.abs(t - p[a]); val = t }
+    p[a] = val
+    if (demi[a] <= limite) p[a] = Math.min(limite - demi[a], Math.max(-limite + demi[a], p[a]))
+  }
+  return p.map((x) => Math.round(x * 10) / 10) as V3
+}
+
+export interface Rappels {
+  selection: (id: string | null) => void
+  deplacer: (id: string, pos: V3) => void
+  /** Renvoie le meuble à la nouvelle taille (l'aperçu et le résultat passent par la même fonction). */
+  redimensionner: (m: Meuble, taille: V3) => Meuble
+  appliquerTaille: (id: string, meuble: Meuble, pos: V3) => void
+  ouvrir: (id: string) => void
+}
+
+export class SceneAmenagement {
+  readonly vue: Vue3D
+  private rappels: Rappels
+  private projet: Projet | null = null
+  private selection: string | null = null
+  private groupes = new Map<string, { meuble: Meuble; materiaux: Materiau[]; groupe: THREE.Group }>()
+  private carrosserie: Carrosserie | null = null
+  private volume = new THREE.Group()
+  private lignes = new THREE.Group()
+  private contour = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#c2410c'))
+  private poignees: Poignees
+  private poigneeHaut: THREE.Mesh
+  private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; pos: V3; vertical: boolean; bouge: boolean } | null = null
+  private clic: { x: number; y: number; id: string | null } | null = null
+  private cleVehicule = ''
+  mode: ModeCarrosserie = 'coupe'
+  avecCotes = true
+
+  constructor(conteneur: HTMLElement, rappels: Rappels) {
+    this.rappels = rappels
+    this.vue = new Vue3D(conteneur)
+    this.poignees = new Poignees(this.vue)
+    this.vue.scene.add(this.volume, this.lignes, this.contour)
+    ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
+    this.contour.visible = false
+    const sol = new THREE.Mesh(new THREE.CircleGeometry(9000, 48), new THREE.MeshStandardMaterial({ color: '#c8d1d1', roughness: 1 }))
+    sol.rotation.x = -Math.PI / 2
+    sol.name = 'sol'
+    sol.receiveShadow = true
+    this.vue.scene.add(sol)
+    this.sol = sol
+
+    this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#0f6a78', depthTest: false, transparent: true }))
+    this.poigneeHaut.renderOrder = 21
+    this.poigneeHaut.visible = false
+    this.vue.scene.add(this.poigneeHaut)
+
+    this.vue.avantRendu.push(() => {
+      const c = this.projet?.vehicule.chargement
+      if (c) this.carrosserie?.suivre(this.vue.camera, new THREE.Vector3(0, c.hauteur / 2, 0))
+      this.poigneeHaut.scale.setScalar(this.vue.mmParPixel(this.poigneeHaut.position) * 9)
+    })
+    this.poignees.surEtirement = (e, fin) => this.etirer(e.axe, e.signe, e.delta, fin)
+    const el = this.vue.rendu.domElement
+    el.addEventListener('pointerdown', this.appui, { capture: true })
+    el.addEventListener('pointermove', this.mouvement)
+    el.addEventListener('pointerup', this.relache)
+    el.addEventListener('dblclick', (e) => { const id = this.instanceSous(e); if (id) this.rappels.ouvrir(id) })
+  }
+  private sol: THREE.Mesh
+
+  /** Charge la carrosserie. `octets` vaut null pour un véhicule sans GLB. */
+  async definirVehicule(v: Vehicule, octets: ArrayBuffer | null) {
+    const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue]))
+    const modele = octets ? preparerModele(await lireGLB(octets), v) : fourgonSimplifie(v)
+    if (this.cleVehicule !== cle || this.vue.detruit) return
+    if (this.carrosserie) { this.vue.scene.remove(this.carrosserie.groupe); liberer(this.carrosserie.groupe) }
+    const { x, y, z } = v.chargement.position
+    const g = new THREE.Group()
+    modele.position.set(-x, -y, -z)
+    g.add(modele)
+    this.carrosserie = new Carrosserie(g, v)
+    this.carrosserie.appliquer(this.mode)
+    this.vue.scene.add(g)
+    this.sol.position.y = -y - 2
+    this.dessinerVolume(v)
+    this.vue.demander()
+  }
+
+  private dessinerVolume(v: Vehicule) {
+    liberer(this.volume)
+    this.volume.clear()
+    const c = v.chargement
+    const plancher = new THREE.Mesh(new THREE.BoxGeometry(largeurA(v, 0), 4, c.longueur), new THREE.MeshStandardMaterial({ color: '#b7bfbd', roughness: 0.9 }))
+    plancher.position.y = -2.5
+    plancher.receiveShadow = true
+    this.volume.add(plancher)
+    const pts: THREE.Vector3[] = []
+    const lz = c.longueur / 2, lx = largeurA(v, 0) / 2
+    for (let x = 0; x < lx; x += 100) for (const s of x ? [1, -1] : [1]) pts.push(new THREE.Vector3(s * x, 0.5, -lz), new THREE.Vector3(s * x, 0.5, lz))
+    for (let z = 0; z <= c.longueur; z += 100) pts.push(new THREE.Vector3(-lx, 0.5, z - lz), new THREE.Vector3(lx, 0.5, z - lz))
+    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#8b9a98', transparent: true, opacity: 0.45 })))
+    for (const b of boitesPassages(v)) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...b.taille), new THREE.MeshStandardMaterial({ color: '#7d8d90', roughness: 0.8, transparent: true, opacity: 0.35 }))
+      m.position.set(...b.centre)
+      this.volume.add(m)
+    }
+    // Gabarit intérieur, utile quand la carrosserie est masquée.
+    const profil = c.profil?.length ? [...c.profil].sort((a, b) => a.hauteur - b.hauteur) : [{ hauteur: 0, largeur: c.largeur }, { hauteur: c.hauteur, largeur: c.largeur }]
+    const g: THREE.Vector3[] = []
+    for (const z of [-lz, lz]) {
+      const tour = [...profil.map((p) => new THREE.Vector3(p.largeur / 2, p.hauteur, z)), ...[...profil].reverse().map((p) => new THREE.Vector3(-p.largeur / 2, p.hauteur, z))]
+      tour.forEach((p, i) => g.push(p, tour[(i + 1) % tour.length]))
+    }
+    const haut = profil[profil.length - 1]
+    for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, -lz), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
+    this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#0f6a78', transparent: true, opacity: 0.5 })))
+    this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
+  }
+
+  definirMode(m: ModeCarrosserie) { this.mode = m; this.carrosserie?.appliquer(m); this.vue.demander() }
+
+  synchroniser(projet: Projet, selection: string | null) {
+    this.projet = projet
+    this.selection = selection
+    const vus = new Set<string>()
+    for (const i of projet.instances) {
+      vus.add(i.id)
+      let g = this.groupes.get(i.id)
+      if (!g || g.meuble !== i.meuble || g.materiaux !== projet.materiaux) {
+        if (g) { this.vue.scene.remove(g.groupe); liberer(g.groupe) }
+        g = { meuble: i.meuble, materiaux: projet.materiaux, groupe: groupeMeuble(i.meuble, projet.materiaux) }
+        g.groupe.userData.instance = i.id
+        this.groupes.set(i.id, g)
+        this.vue.scene.add(g.groupe)
+      }
+      placerGroupe(g.groupe, i)
+    }
+    for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id) }
+    this.habiller(projet.instances.find((i) => i.id === selection) ?? null)
+  }
+
+  /** Contour, poignées et cotes du meuble sélectionné. */
+  private habiller(i: Instance | null) {
+    liberer(this.lignes)
+    this.lignes.clear()
+    this.contour.visible = this.poigneeHaut.visible = !!i
+    if (!i || !this.projet) { this.poignees.montrer(null); this.vue.demander(); return }
+    const m = matriceInstance(i)
+    const t = new THREE.Vector3(...i.meuble.taille)
+    this.contour.box.set(new THREE.Vector3(), t)
+    this.contour.matrixAutoUpdate = false
+    const centre = t.clone().multiplyScalar(0.5)
+    this.contour.matrix.copy(m).multiply(new THREE.Matrix4().makeTranslation(centre)).multiply(new THREE.Matrix4().makeScale(centre.x, centre.y, centre.z))
+    // Box3Helper recalcule sa matrice depuis sa boîte : on la fige sur la nôtre.
+    this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
+    this.poignees.montrer(t, m)
+    this.poigneeHaut.position.set(i.pos[0], i.pos[1] + t.y + 130, i.pos[2])
+    if (this.avecCotes) this.lignes.add(...cotesBoite(t, m, 70), ...this.ecarts(i))
+    this.vue.demander()
+  }
+
+  /** Espace libre jusqu'au premier obstacle dans chaque direction. */
+  private ecarts(i: Instance): THREE.Object3D[] {
+    const v = this.projet!.vehicule, b = boiteInstance(i)
+    const voisins = [...this.projet!.instances.filter((x) => x.id !== i.id).map(boiteInstance), ...boitesFixes(v)]
+    const res: THREE.Object3D[] = []
+    const y = b.min[1] + 12
+    for (const a of [0, 2] as Axe[]) for (const s of [-1, 1]) {
+      const depart = s > 0 ? b.max[a] : b.min[a]
+      let arrivee = (s * (a === 0 ? largeurEntre(v, b.min[1], b.max[1]) : v.chargement.longueur)) / 2
+      for (const w of voisins) {
+        if (!croise(b, w, a)) continue
+        const f = s > 0 ? w.min[a] : w.max[a]
+        if (s * (f - depart) >= -1 && s * (arrivee - f) > 0) arrivee = f
+      }
+      if (s * (arrivee - depart) < 8) continue
+      const p = (x: number) => a === 0 ? new THREE.Vector3(x, y, i.pos[2]) : new THREE.Vector3(i.pos[0], y, x)
+      res.push(cote(p(depart), p(arrivee), new THREE.Vector3(), 'espace'))
+    }
+    if (b.min[1] > 5) res.push(cote(new THREE.Vector3(i.pos[0], 0, i.pos[2]), new THREE.Vector3(i.pos[0], b.min[1], i.pos[2]), new THREE.Vector3(), 'espace'))
+    return res
+  }
+
+  private instanceSous(e: MouseEvent): string | null {
+    const t = this.vue.rayon(e).intersectObjects([...this.groupes.values()].map((g) => g.groupe), true).find((x) => (x.object as THREE.Mesh).isMesh)
+    for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return o.userData.instance
+    return null
+  }
+
+  private appui = (e: PointerEvent) => {
+    if (e.button !== 0 || !this.projet) return
+    const el = this.vue.rendu.domElement
+    if (this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
+    const vertical = this.poigneeHaut.visible && this.vue.rayon(e).intersectObject(this.poigneeHaut).length > 0
+    const id = vertical ? this.selection : this.instanceSous(e)
+    this.clic = { x: e.clientX, y: e.clientY, id }
+    if (!id) return
+    const i = this.projet.instances.find((x) => x.id === id)!
+    this.vue.orbite.enabled = false
+    el.setPointerCapture(e.pointerId)
+    let plan: THREE.Plane
+    const pos = new THREE.Vector3(...i.pos)
+    if (vertical || Math.abs(this.vue.lanceur.ray.direction.y) < 0.12) {
+      const n = this.vue.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+      plan = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos)
+    } else {
+      const t = this.vue.lanceur.intersectObject(this.groupes.get(id)!.groupe, true)[0]
+      plan = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(t?.point.y ?? pos.y))
+    }
+    const p = this.vue.lanceur.ray.intersectPlane(plan, new THREE.Vector3())
+    if (p) this.glisse = { id, plan, ecart: pos.sub(p), pos: i.pos, vertical, bouge: false }
+  }
+
+  private mouvement = (e: PointerEvent) => {
+    if (this.poignees.bouger(e)) return
+    const g = this.glisse
+    if (!g || !this.projet) return
+    if (!g.bouge && this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) return
+    if (!g.bouge) { g.bouge = true; if (this.selection !== g.id) this.rappels.selection(g.id) }
+    const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
+    if (!p) return
+    p.add(g.ecart)
+    const i = this.projet.instances.find((x) => x.id === g.id)
+    if (!i) return
+    if (g.vertical) {
+      let y = Math.max(0, p.y)
+      if (!e.altKey) {
+        const b = boiteInstance(i), h = i.meuble.taille[1], plafond = this.projet.vehicule.chargement.hauteur
+        const cibles = [0, plafond - h, ...this.projet.instances.filter((x) => x.id !== i.id).map(boiteInstance).filter((w) => croise(b, w, 1)).flatMap((w) => [w.max[1], w.min[1] - h])]
+        for (const c of cibles) if (c >= 0 && Math.abs(c - y) < AIMANT) y = c
+      }
+      g.pos = [i.pos[0], Math.round(y), i.pos[2]]
+    } else {
+      // En vue de côté, le plan de glissement est vertical : le meuble garde sa hauteur.
+      g.pos = aimanter(i, [Math.abs(g.plan.normal.x) > 0.9 ? i.pos[0] : p.x, i.pos[1], Math.abs(g.plan.normal.z) > 0.9 ? i.pos[2] : p.z], this.projet, e.altKey)
+    }
+    const provisoire = { ...i, pos: g.pos }
+    placerGroupe(this.groupes.get(g.id)!.groupe, provisoire)
+    this.habiller(provisoire)
+  }
+
+  private relache = (e: PointerEvent) => {
+    if (this.poignees.lacher(e)) return
+    const g = this.glisse
+    this.glisse = null
+    this.vue.orbite.enabled = true
+    if (g?.bouge) this.rappels.deplacer(g.id, g.pos)
+    else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) this.rappels.selection(this.clic.id)
+    this.clic = null
+  }
+
+  private etirer(axe: Axe, signe: 1 | -1, delta: number, fin: boolean) {
+    const i = this.projet?.instances.find((x) => x.id === this.selection)
+    if (!i) return
+    const taille: V3 = [...i.meuble.taille]
+    taille[axe] = Math.max(20, Math.round((taille[axe] + delta) / 5) * 5)
+    const meuble = this.rappels.redimensionner(i.meuble, taille)
+    const ecart = meuble.taille[axe] - i.meuble.taille[axe]
+    // La face opposée reste en place.
+    const pos: V3 = [...i.pos]
+    const a = (i.rotY * Math.PI) / 180
+    if (axe === 0) { pos[0] += (signe * ecart * Math.cos(a)) / 2; pos[2] -= (signe * ecart * Math.sin(a)) / 2 }
+    if (axe === 2) { pos[0] += (signe * ecart * Math.sin(a)) / 2; pos[2] += (signe * ecart * Math.cos(a)) / 2 }
+    if (axe === 1 && signe < 0) pos[1] = Math.max(0, pos[1] - ecart)
+    const net = pos.map((x) => Math.round(x * 10) / 10) as V3
+    if (fin) { this.rappels.appliquerTaille(i.id, meuble, net); return }
+    const provisoire = { ...i, meuble, pos: net }
+    const g = this.groupes.get(i.id)!
+    this.vue.scene.remove(g.groupe)
+    liberer(g.groupe)
+    g.groupe = groupeMeuble(meuble, this.projet!.materiaux)
+    g.groupe.userData.instance = i.id
+    g.meuble = meuble
+    this.vue.scene.add(g.groupe)
+    placerGroupe(g.groupe, provisoire)
+    this.habiller(provisoire)
+  }
+
+  /** Point du plancher sous le pointeur, pour déposer un meuble depuis la bibliothèque. */
+  pointAuSol(e: DragEvent): [number, number] | null {
+    const p = this.vue.rayon(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+    return p ? [p.x, p.z] : null
+  }
+
+  detruire() { this.vue.detruire() }
+}

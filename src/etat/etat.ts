@@ -1,0 +1,361 @@
+import { create } from 'zustand'
+import { MATERIAUX_DE_BASE } from '../modele/materiaux'
+import { controler, largeurEntre } from '../modele/controles'
+import { construireMeuble, modele } from '../modele/meublesPrets'
+import { etirer, recadrer } from '../modele/etirer'
+import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
+import { nouvelId } from '../modele/types'
+import { aimanter } from '../scene/SceneAmenagement'
+import { ecrireJson, lireJson, pont } from '../plateforme'
+
+export type Onglet = 'amenagement' | 'atelier' | 'decoupe'
+
+export interface Atelier {
+  meuble: Meuble
+  /** Meuble posé dans le véhicule que l'on modifie, s'il y en a un. */
+  instance: string | null
+  selection: string[]
+  passe: Meuble[]
+  futur: Meuble[]
+}
+
+export interface Message { id: number; texte: string; erreur: boolean }
+
+interface Etat {
+  pret: boolean
+  onglet: Onglet
+  projet: Projet
+  passe: Projet[]
+  futur: Projet[]
+  modifie: boolean
+  selection: string | null
+  atelier: Atelier | null
+  catalogue: Vehicule[]
+  vehiculesPerso: Vehicule[]
+  meublesPerso: Meuble[]
+  message: Message | null
+}
+
+export const VEHICULE_DE_SECOURS: Vehicule = {
+  id: 'fourgon-l2h2', marque: 'Fourgon', modele: 'générique', variante: 'type L2H2', fichier: null, approximatif: true,
+  dimensions: { longueur: 5413, largeur: 2050, hauteur: 2524 },
+  chargement: { longueur: 3120, largeur: 1870, hauteur: 1932, position: { x: 0, y: 560, z: -1080 } },
+  passagesRoue: { longueur: 850, largeur: 224, hauteur: 320, z: -350 },
+}
+
+export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX_DE_BASE): Projet => ({
+  version: 1, nom: 'Mon aménagement', vehicule, instances: [], materiaux, reglages: { trait: 3, bord: 0 },
+})
+
+export const useEtat = create<Etat>()(() => ({
+  pret: false, onglet: 'amenagement', projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
+  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], message: null,
+}))
+
+const set = useEtat.setState
+const get = useEtat.getState
+
+let minuterie: ReturnType<typeof setTimeout> | undefined
+export function dire(texte: string, erreur = false) {
+  clearTimeout(minuterie)
+  set({ message: { id: Date.now(), texte, erreur } })
+  minuterie = setTimeout(() => set({ message: null }), erreur ? 9000 : 4500)
+}
+
+/* Projet */
+
+export function modifierProjet(f: (p: Projet) => Projet) {
+  const { projet, passe } = get()
+  const n = f(projet)
+  if (n === projet) return
+  set({ projet: n, passe: [...passe.slice(-99), projet], futur: [], modifie: true })
+}
+
+export function annuler() {
+  const { onglet, atelier, projet, passe, futur, selection } = get()
+  if (onglet === 'atelier' && atelier) {
+    const m = atelier.passe.at(-1)
+    if (m) set({ atelier: { ...atelier, meuble: m, passe: atelier.passe.slice(0, -1), futur: [atelier.meuble, ...atelier.futur], selection: atelier.selection.filter((id) => m.pieces.some((p) => p.id === id)) } })
+    return
+  }
+  const p = passe.at(-1)
+  if (p) set({ projet: p, passe: passe.slice(0, -1), futur: [projet, ...futur], modifie: true, selection: p.instances.some((i) => i.id === selection) ? selection : null })
+}
+
+export function retablir() {
+  const { onglet, atelier, projet, passe, futur, selection } = get()
+  if (onglet === 'atelier' && atelier) {
+    const [m, ...reste] = atelier.futur
+    if (m) set({ atelier: { ...atelier, meuble: m, futur: reste, passe: [...atelier.passe, atelier.meuble], selection: atelier.selection.filter((id) => m.pieces.some((p) => p.id === id)) } })
+    return
+  }
+  const [p, ...reste] = futur
+  if (p) set({ projet: p, futur: reste, passe: [...passe, projet], modifie: true, selection: p.instances.some((i) => i.id === selection) ? selection : null })
+}
+
+/** Redimensionne un meuble : le modèle est recalculé s'il y en a un, sinon les pièces sont étirées. */
+export function tailler(m: Meuble, taille: V3): Meuble {
+  const mod = modele(m.modele)
+  return mod ? construireMeuble(mod, get().projet.materiaux, { id: m.id, nom: m.nom, taille, params: m.params, materiaux: m.materiaux }) : etirer(m, taille)
+}
+
+export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux'] }): Meuble {
+  const mod = modele(m.modele)
+  if (!mod) return m
+  return construireMeuble(mod, get().projet.materiaux, {
+    id: m.id, nom: m.nom, taille: m.taille, params: { ...m.params, ...o.params }, materiaux: o.materiaux ?? m.materiaux,
+  })
+}
+
+const majInstance = (id: string, f: (i: Instance) => Instance) =>
+  modifierProjet((p) => ({ ...p, instances: p.instances.map((i) => (i.id === id ? f(i) : i)) }))
+
+export const changerInstance = (id: string, c: Partial<Instance>) => majInstance(id, (i) => ({ ...i, ...c }))
+
+/** Tourne d'un quart de tour, en gardant le meuble à l'intérieur du véhicule. */
+export function tournerInstance(id: string) {
+  const { projet } = get()
+  const i = projet.instances.find((x) => x.id === id)
+  if (!i) return
+  const n = { ...i, rotY: (i.rotY + 90) % 360 }
+  changerInstance(id, { rotY: n.rotY, pos: aimanter(n, i.pos, projet, false) })
+}
+
+/** Ajoute au projet les matériaux d'un meuble venu d'un autre projet. */
+function avecMateriaux(p: Projet, m: Meuble): Projet {
+  const manquants = (m.materiauxInclus ?? []).filter((x) => !p.materiaux.some((y) => y.id === x.id))
+  return manquants.length ? { ...p, materiaux: [...p.materiaux, ...manquants] } : p
+}
+
+/** Première place libre pour un nouveau meuble : dos à une paroi, façade vers l'allée, en partant de l'avant. */
+function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean): { pos: V3; rotY: number } {
+  const v = projet.vehicule, c = v.chargement
+  const [L, H, P] = m.taille
+  const essai = (pos: V3, rotY: number) => {
+    const i: Instance = { id: '?', meuble: m, pos, rotY }
+    return controler([...projet.instances, i], v).every((a) => a.instance !== '?') &&
+      projet.instances.every((x) => !controler([x, i], v).some((a) => a.texte.startsWith('et')))
+  }
+  const larg = largeurEntre(v, y, Math.min(y + H, c.hauteur)) / 2
+  const retrait = v.passagesRoue && y < v.passagesRoue.hauteur ? c.largeur / 2 - v.passagesRoue.largeur : larg
+  if (auCentre) {
+    for (let z = -c.longueur / 2 + P / 2; z <= c.longueur / 2 - P / 2; z += 100) if (essai([0, y, z], 0)) return { pos: [0, y, z], rotY: 0 }
+  } else {
+    for (const mur of [larg, Math.min(larg, retrait)]) for (const s of [1, -1])
+      for (let z = c.longueur / 2 - L / 2; z >= -c.longueur / 2 + L / 2; z -= 50) {
+        const pos: V3 = [s * (mur - P / 2), y, z]
+        const rotY = s > 0 ? 270 : 90
+        if (essai(pos, rotY)) return { pos, rotY }
+      }
+  }
+  return { pos: [0, y, 0], rotY: 0 }
+}
+
+/** Meuble déposé à la souris : dos à la paroi la plus proche, puis aimanté. */
+function placeSousLeCurseur(m: Meuble, projet: Projet, y: number, [x, z]: [number, number], auCentre: boolean) {
+  const rotY = auCentre ? 0 : x > 0 ? 270 : 90
+  return { pos: aimanter({ id: '?', meuble: m, pos: [x, y, z], rotY }, [x, y, z], projet, false), rotY }
+}
+
+export function poserMeuble(m: Meuble, ou?: [number, number]) {
+  const { projet } = get()
+  const id = nouvelId('i')
+  const mod = modele(m.modele)
+  const copie: Meuble = { ...structuredClone(m), id: nouvelId('m'), materiauxInclus: undefined }
+  const plafond = projet.vehicule.chargement.hauteur
+  const y = Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
+  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre) : placeLibre(copie, projet, y, !!mod?.auCentre)
+  modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: copie, ...place }] } })
+  set({ selection: id })
+  return id
+}
+
+export function supprimerInstance(id: string) {
+  modifierProjet((p) => ({ ...p, instances: p.instances.filter((i) => i.id !== id) }))
+  set({ selection: null })
+}
+
+export function dupliquerInstance(id: string) {
+  const i = get().projet.instances.find((x) => x.id === id)
+  if (!i) return
+  const n: Instance = { ...structuredClone(i), id: nouvelId('i'), pos: [i.pos[0], i.pos[1], i.pos[2] + i.meuble.taille[i.rotY % 180 ? 0 : 2]] }
+  n.meuble.id = nouvelId('m')
+  modifierProjet((p) => ({ ...p, instances: [...p.instances, n] }))
+  set({ selection: n.id })
+}
+
+export function changerMateriaux(materiaux: Materiau[]) {
+  modifierProjet((p) => ({ ...p, materiaux }))
+  void ecrireJson('materiaux.json', materiaux)
+}
+
+/** Change un matériau et remet à jour l'épaisseur de toutes les pièces qui l'utilisent. */
+export function changerMateriau(m: Materiau) {
+  const { projet } = get()
+  const ancien = projet.materiaux.find((x) => x.id === m.id)
+  changerMateriaux(projet.materiaux.map((x) => (x.id === m.id ? m : x)))
+  if (!ancien || (ancien.epaisseur === m.epaisseur && ancien.largeur === m.largeur)) return
+  const { projet: p2, passe } = get()
+  set({
+    passe: passe.slice(0, -1).concat(projet),
+    projet: {
+      ...p2,
+      instances: p2.instances.map((i) => i.meuble.pieces.some((q) => q.materiau === m.id)
+        ? { ...i, meuble: i.meuble.modele ? reconstruire(i.meuble, {}) : { ...i.meuble, pieces: i.meuble.pieces.map((q) => (q.materiau === m.id ? avecMateriau(q, m) : q)) } }
+        : i),
+    },
+  })
+}
+
+/* Atelier */
+
+export const meubleVierge = (): Meuble => ({ id: nouvelId('m'), nom: 'Nouveau meuble', categorie: 'Mes meubles', taille: [0, 0, 0], pieces: [], quincaillerie: [] })
+
+export function ouvrirAtelier(meuble: Meuble, instance: string | null = null) {
+  set({ onglet: 'atelier', atelier: { meuble: structuredClone(meuble), instance, selection: [], passe: [], futur: [] } })
+}
+
+/** Toute modification à la main détache le meuble de son modèle. */
+export function modifierAtelier(f: (m: Meuble) => Meuble, selection?: string[]) {
+  const a = get().atelier
+  if (!a) return
+  const n = f(a.meuble)
+  set({ atelier: { ...a, meuble: n, passe: [...a.passe.slice(-99), a.meuble], futur: [], selection: selection ?? a.selection } })
+}
+
+export const detacher = (m: Meuble): Meuble => ({ ...m, modele: undefined, params: undefined, materiaux: undefined })
+
+const encombrement = (m: Meuble): Meuble => {
+  // Les pièces ne sont pas ramenées à l'origine pendant le travail, pour ne pas bouger sous le curseur.
+  const r = recadrer(m).meuble
+  return { ...m, taille: r.taille }
+}
+
+export const modifierPieces = (f: (p: Piece[]) => Piece[], selection?: string[]) =>
+  modifierAtelier((m) => encombrement(detacher({ ...m, pieces: f(m.pieces) })), selection)
+
+export const remplacerPieces = (nouvelles: Piece[]) => modifierPieces((ps) => ps.map((p) => nouvelles.find((n) => n.id === p.id) ?? p))
+
+export const selectionnerPieces = (selection: string[]) => { const a = get().atelier; if (a) set({ atelier: { ...a, selection } }) }
+
+export function avecMateriau(p: Piece, m: Materiau): Piece {
+  const taille: V3 = [...p.taille]
+  if (m.genre === 'panneau') taille[p.axe] = m.epaisseur
+  else {
+    const autres = ([0, 1, 2] as const).filter((a) => a !== p.axe)
+    const [petit, grand] = taille[autres[0]] <= taille[autres[1]] ? autres : [autres[1], autres[0]]
+    taille[petit] = m.epaisseur
+    taille[grand] = m.largeur
+  }
+  return { ...p, materiau: m.id, taille }
+}
+
+const meubleFini = (m: Meuble) => {
+  const utilises = new Set(m.pieces.map((p) => p.materiau))
+  return { ...recadrer(m).meuble, materiauxInclus: get().projet.materiaux.filter((x) => utilises.has(x.id)) }
+}
+
+export async function enregistrerDansBibliotheque() {
+  const a = get().atelier
+  if (!a || !a.meuble.pieces.length) { dire('Ajoute au moins une pièce avant d’enregistrer le meuble.', true); return }
+  const { meublesPerso } = get()
+  const existe = meublesPerso.some((m) => m.id === a.meuble.id)
+  // Un meuble modifié depuis le véhicule ou depuis un modèle devient une nouvelle entrée.
+  const m: Meuble = { ...meubleFini(a.meuble), categorie: 'Mes meubles', id: existe ? a.meuble.id : nouvelId('m') }
+  const liste = existe ? meublesPerso.map((x) => (x.id === m.id ? m : x)) : [...meublesPerso, m]
+  set({ meublesPerso: liste, atelier: a.instance ? a : { ...a, meuble: { ...a.meuble, id: m.id } } })
+  await ecrireJson('meubles.json', liste)
+  dire(`« ${m.nom} » est dans ta bibliothèque.`)
+}
+
+export async function supprimerDeBibliotheque(id: string) {
+  const liste = get().meublesPerso.filter((m) => m.id !== id)
+  set({ meublesPerso: liste })
+  await ecrireJson('meubles.json', liste)
+}
+
+export function validerAtelier() {
+  const a = get().atelier
+  if (!a || !a.meuble.pieces.length) { dire('Ajoute au moins une pièce avant de placer le meuble.', true); return }
+  if (a.instance && get().projet.instances.some((i) => i.id === a.instance)) {
+    majInstance(a.instance, (i) => {
+      const { meuble: m, decalage: d } = recadrer(a.meuble)
+      // Le meuble grandit là où des pièces ont été ajoutées : on compense pour que les autres ne bougent pas.
+      const r = (i.rotY * Math.PI) / 180
+      const dx = d[0] + (m.taille[0] - i.meuble.taille[0]) / 2, dz = d[2] + (m.taille[2] - i.meuble.taille[2]) / 2
+      const pos: V3 = [i.pos[0] + dx * Math.cos(r) + dz * Math.sin(r), Math.max(0, i.pos[1] + d[1]), i.pos[2] - dx * Math.sin(r) + dz * Math.cos(r)]
+      return { ...i, meuble: { ...m, id: i.meuble.id }, pos: pos.map((v) => Math.round(v * 10) / 10) as V3 }
+    })
+    set({ onglet: 'amenagement', atelier: null, selection: a.instance })
+  } else {
+    poserMeuble(meubleFini(a.meuble))
+    set({ onglet: 'amenagement', atelier: null })
+  }
+}
+
+/* Véhicules et fichiers */
+
+const cheminGLB = (id: string) => `vehicules/${id}.glb`
+
+export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
+  if (v.perso) return pont.lire(cheminGLB(v.id))
+  if (!v.fichier) return null
+  const r = await fetch(`./vehicules/${v.fichier}`)
+  if (!r.ok) throw new Error(`Modèle introuvable : ${v.fichier}`)
+  return r.arrayBuffer()
+}
+
+export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({ ...p, vehicule: v }))
+
+/** Cotes corrigées par l'utilisateur, gardées pour les prochains projets. */
+export async function corrigerVehicule(v: Vehicule) {
+  choisirVehicule(v)
+  if (v.perso) {
+    const l = get().vehiculesPerso.map((x) => (x.id === v.id ? v : x))
+    set({ vehiculesPerso: l })
+    await ecrireJson('vehicules.json', l)
+    return
+  }
+  const corrections = await lireJson<Record<string, Vehicule>>('corrections.json', {})
+  corrections[v.id] = v
+  set({ catalogue: get().catalogue.map((x) => (x.id === v.id ? v : x)) })
+  await ecrireJson('corrections.json', corrections)
+}
+
+export async function ajouterVehicule(v: Vehicule, glb: ArrayBuffer) {
+  await pont.ecrire(cheminGLB(v.id), glb)
+  const l = [...get().vehiculesPerso.filter((x) => x.id !== v.id), v]
+  await ecrireJson('vehicules.json', l)
+  set({ vehiculesPerso: l })
+}
+
+export async function supprimerVehicule(id: string) {
+  const l = get().vehiculesPerso.filter((x) => x.id !== id)
+  set({ vehiculesPerso: l })
+  await ecrireJson('vehicules.json', l)
+  await pont.supprimer(cheminGLB(id))
+}
+
+export function ouvrirProjet(p: Projet) {
+  set({ projet: p, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+}
+
+export async function demarrer() {
+  let catalogue: Vehicule[] = []
+  try {
+    const r = await fetch('./vehicules/catalogue.json')
+    catalogue = ((await r.json()) as { vehicules: Vehicule[] }).vehicules
+  } catch (e) { console.error('Catalogue des véhicules illisible', e) }
+  const [corrections, vehiculesPerso, meublesPerso, materiaux, reprise] = await Promise.all([
+    lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
+    lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireJson<Projet | null>('reprise.json', null),
+  ])
+  catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
+  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: reprise ?? projetVide(catalogue[0], materiaux) })
+  let t: ReturnType<typeof setTimeout> | undefined
+  useEtat.subscribe((e, avant) => {
+    if (e.projet === avant.projet) return
+    clearTimeout(t)
+    t = setTimeout(() => void ecrireJson('reprise.json', get().projet), 800)
+  })
+}

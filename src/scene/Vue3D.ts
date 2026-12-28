@@ -1,0 +1,155 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+
+export type NomVue = 'perspective' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
+
+const DIRECTIONS: Record<Exclude<NomVue, 'perspective'>, THREE.Vector3> = {
+  dessus: new THREE.Vector3(0, 1, 0),
+  gauche: new THREE.Vector3(1, 0, 0),
+  droite: new THREE.Vector3(-1, 0, 0),
+  avant: new THREE.Vector3(0, 0, 1),
+  arriere: new THREE.Vector3(0, 0, -1),
+}
+
+/** Fenêtre 3D commune à l'aménagement et à l'atelier. Une unité vaut un millimètre. */
+export class Vue3D {
+  readonly scene = new THREE.Scene()
+  readonly rendu: THREE.WebGLRenderer
+  readonly etiquettes = new CSS2DRenderer()
+  readonly perspective = new THREE.PerspectiveCamera(38, 1, 50, 60000)
+  readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -40000, 60000)
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
+  readonly orbite: OrbitControls
+  readonly lanceur = new THREE.Raycaster()
+  /** Appelé juste avant chaque rendu. */
+  avantRendu: (() => void)[] = []
+  private demande = 0
+  private observateur: ResizeObserver
+  private cible = new THREE.Box3(new THREE.Vector3(-1000, 0, -1000), new THREE.Vector3(1000, 1000, 1000))
+  readonly conteneur: HTMLElement
+  detruit = false
+
+  constructor(conteneur: HTMLElement) {
+    this.conteneur = conteneur
+    this.rendu = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    this.rendu.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.rendu.localClippingEnabled = true
+    this.rendu.toneMapping = THREE.NeutralToneMapping
+    this.rendu.shadowMap.enabled = true
+    this.scene.background = new THREE.Color('#dde4e4')
+    this.scene.fog = null
+    const pmrem = new THREE.PMREMGenerator(this.rendu)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    this.scene.environmentIntensity = 0.55
+    pmrem.dispose()
+    const soleil = new THREE.DirectionalLight('#fff6e8', 2)
+    soleil.position.set(2500, 6000, 3500)
+    soleil.castShadow = true
+    soleil.shadow.mapSize.set(2048, 2048)
+    Object.assign(soleil.shadow.camera, { left: -3500, right: 3500, top: 3500, bottom: -3500, near: 100, far: 14000 })
+    soleil.shadow.normalBias = 6
+    this.scene.add(soleil)
+
+    this.etiquettes.domElement.className = 'etiquettes'
+    conteneur.append(this.rendu.domElement, this.etiquettes.domElement)
+    this.orbite = new OrbitControls(this.camera, this.rendu.domElement)
+    this.orbite.zoomToCursor = true
+    this.orbite.addEventListener('change', () => this.demander())
+    this.observateur = new ResizeObserver(() => this.redimensionner())
+    this.observateur.observe(conteneur)
+    this.redimensionner()
+  }
+
+  demander() {
+    if (this.demande || this.detruit) return
+    this.demande = requestAnimationFrame(() => {
+      this.demande = 0
+      for (const f of this.avantRendu) f()
+      this.rendu.render(this.scene, this.camera)
+      this.etiquettes.render(this.scene, this.camera)
+    })
+  }
+
+  private redimensionner() {
+    const { clientWidth: l, clientHeight: h } = this.conteneur
+    if (!l || !h) return
+    this.rendu.setSize(l, h)
+    this.etiquettes.setSize(l, h)
+    this.perspective.aspect = l / h
+    this.perspective.updateProjectionMatrix()
+    const demi = (this.ortho.top - this.ortho.bottom) / 2
+    this.ortho.left = (-demi * l) / h
+    this.ortho.right = (demi * l) / h
+    this.ortho.updateProjectionMatrix()
+    this.demander()
+  }
+
+  viser(boite: THREE.Box3) { this.cible.copy(boite) }
+
+  regarder(vue: NomVue, depuis = new THREE.Vector3(-1, 0.75, -0.95)) {
+    const centre = this.cible.getCenter(new THREE.Vector3())
+    const taille = this.cible.getSize(new THREE.Vector3())
+    const aspect = this.conteneur.clientWidth / Math.max(1, this.conteneur.clientHeight)
+    if (vue === 'perspective') {
+      this.camera = this.perspective
+      const rayon = taille.length() / 2
+      const fov = (this.perspective.fov * Math.PI) / 360
+      const d = (rayon / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * aspect)))) * 0.98
+      this.camera.position.copy(depuis).normalize().multiplyScalar(d).add(centre)
+    } else {
+      this.camera = this.ortho
+      const dir = DIRECTIONS[vue]
+      const [l, h] = vue === 'dessus' ? [taille.z, taille.x] : vue === 'gauche' || vue === 'droite' ? [taille.z, taille.y] : [taille.x, taille.y]
+      const demi = Math.max(h, l / aspect) * 0.62
+      Object.assign(this.ortho, { top: demi, bottom: -demi, left: -demi * aspect, right: demi * aspect, zoom: 1 })
+      this.camera.position.copy(dir).multiplyScalar(8000).add(centre)
+      // Vue de dessus : l'avant du véhicule à droite de l'écran.
+      if (vue === 'dessus') this.camera.position.x -= 0.8
+    }
+    this.camera.up.set(0, 1, 0)
+    this.camera.lookAt(centre)
+    this.camera.updateProjectionMatrix()
+    this.orbite.object = this.camera
+    this.orbite.target.copy(centre)
+    this.orbite.update()
+    this.demander()
+  }
+
+  /** Rayon partant du pointeur. */
+  rayon(e: PointerEvent | MouseEvent | DragEvent) {
+    const r = this.rendu.domElement.getBoundingClientRect()
+    this.lanceur.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera)
+    return this.lanceur
+  }
+
+  /** Taille d'un pixel, en mm, à la position donnée. */
+  mmParPixel(p: THREE.Vector3) {
+    const h = this.conteneur.clientHeight || 1
+    if (this.camera === this.ortho) return (this.ortho.top - this.ortho.bottom) / this.ortho.zoom / h
+    return (2 * Math.tan((this.perspective.fov * Math.PI) / 360) * this.perspective.position.distanceTo(p)) / h
+  }
+
+  detruire() {
+    this.detruit = true
+    cancelAnimationFrame(this.demande)
+    this.observateur.disconnect()
+    this.orbite.dispose()
+    liberer(this.scene)
+    this.scene.environment?.dispose()
+    this.rendu.dispose()
+    this.rendu.forceContextLoss()
+    this.conteneur.replaceChildren()
+  }
+}
+
+export function liberer(o: THREE.Object3D) {
+  o.traverse((x) => {
+    const m = x as THREE.Mesh
+    m.geometry?.dispose?.()
+    // Les étiquettes HTML ne partent pas toutes seules avec leur parent.
+    const el = (x as unknown as { element?: HTMLElement }).element
+    if (el) el.remove()
+  })
+}

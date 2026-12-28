@@ -1,0 +1,148 @@
+// Toutes les longueurs sont en millimètres.
+// Repère d'un meuble : x = largeur, y = hauteur, z = profondeur (façade vers +z), origine au coin bas arrière gauche.
+// Repère de l'aménagement : origine au centre du plancher de chargement, y vers le haut, +z vers l'avant du véhicule.
+
+export type V3 = [number, number, number]
+export type Axe = 0 | 1 | 2
+
+export type GenreMateriau = 'panneau' | 'barre'
+
+export interface Materiau {
+  id: string
+  nom: string
+  genre: GenreMateriau
+  /** Panneau : épaisseur. Barre : plus petit côté de la section. */
+  epaisseur: number
+  /** Panneau : longueur du format vendu. Barre : longueur vendue. */
+  longueur: number
+  /** Panneau : largeur du format vendu. Barre : grand côté de la section. */
+  largeur: number
+  /** kg/m³ */
+  densite: number
+  /** Prix du panneau entier ou de la barre entière ; null tant que l'utilisateur ne l'a pas saisi. */
+  prix: number | null
+  couleur: string
+  /** Le décor ou le veinage impose l'orientation des pièces. */
+  fil: boolean
+}
+
+export interface Decoupe {
+  id: string
+  forme: 'rect' | 'rond'
+  /** Rectangle : coin bas gauche. Rond : centre. */
+  u: number
+  v: number
+  /** Rectangle : longueur sur u. Rond : diamètre. */
+  l: number
+  h: number
+}
+
+export type GenrePiece = 'panneau' | 'barre' | 'equipement'
+
+export interface Piece {
+  id: string
+  nom: string
+  genre: GenrePiece
+  /** Vide pour un équipement (objet acheté, jamais découpé). */
+  materiau: string
+  taille: V3
+  /** Coin minimal, avant rotation. */
+  pos: V3
+  /** Degrés, autour du centre de la pièce. */
+  rot: V3
+  /** Panneau : axe de l'épaisseur. Barre : axe de la longueur. */
+  axe: Axe
+  /** Sens du veinage dans le plan (u, v) de la pièce. */
+  fil: 'libre' | 'u' | 'v'
+  decoupes: Decoupe[]
+  couleur?: string
+  /** kg, pour un équipement. */
+  poids?: number
+}
+
+export interface Quincaillerie { nom: string; quantite: number }
+
+export interface ChoixMateriaux { structure: string; facade: string; fond: string }
+
+export interface Meuble {
+  id: string
+  nom: string
+  categorie: string
+  taille: V3
+  pieces: Piece[]
+  quincaillerie: Quincaillerie[]
+  /** Présent tant que le meuble suit un modèle paramétrable ; retiré dès qu'une pièce est modifiée à la main. */
+  modele?: string
+  params?: Record<string, number>
+  materiaux?: ChoixMateriaux
+  /** Matériaux emportés avec le meuble quand il va dans la bibliothèque. */
+  materiauxInclus?: Materiau[]
+}
+
+export interface Instance {
+  id: string
+  meuble: Meuble
+  /** Centre de la base du meuble. */
+  pos: V3
+  /** Degrés autour de la verticale. */
+  rotY: number
+}
+
+export interface Chargement {
+  longueur: number
+  largeur: number
+  hauteur: number
+  /** Centre du plancher de chargement dans le repère du GLB (mm). */
+  position: { x: number; y: number; z: number }
+  profil?: { hauteur: number; largeur: number }[]
+}
+
+export interface PassagesRoue { longueur: number; largeur: number; hauteur: number; z: number }
+
+export interface Vehicule {
+  id: string
+  marque: string
+  modele: string
+  variante: string
+  annees?: string
+  fichier: string | null
+  dimensions: { longueur: number; largeur: number; hauteur: number }
+  chargement: Chargement
+  passagesRoue: PassagesRoue | null
+  /** Champs du catalogue, donnés à l'utilisateur pour qu'il sache quoi mesurer. */
+  rang?: number
+  categorie?: string
+  notes?: string | string[]
+  cotes_estimees?: string[]
+  source?: string
+  licence?: string
+  auteur?: string
+  approximatif?: boolean
+  /** Véhicule ajouté par l'utilisateur : le GLB est dans ses données. */
+  perso?: boolean
+  /** Ajustements appliqués au GLB importé. */
+  ajustement?: { echelle: number; rotX: number; rotY: number; decalage: V3 }
+}
+
+export interface Reglages {
+  /** Largeur du trait de scie. */
+  trait: number
+  /** Bande retirée sur chaque bord du panneau. */
+  bord: number
+}
+
+export interface Projet {
+  version: 1
+  nom: string
+  vehicule: Vehicule
+  instances: Instance[]
+  materiaux: Materiau[]
+  reglages: Reglages
+}
+
+let compteur = 0
+export const nouvelId = (prefixe = 'o') =>
+  `${prefixe}${Date.now().toString(36)}${(compteur++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** Axes (u, v) du plan d'un panneau selon l'axe de son épaisseur. */
+export const axesPlan = (axe: Axe): [Axe, Axe] => (axe === 0 ? [2, 1] : axe === 1 ? [0, 2] : [0, 1])

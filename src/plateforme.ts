@@ -1,0 +1,72 @@
+// Accès aux fichiers : pont Electron dans l'application, IndexedDB et téléchargements dans un navigateur.
+
+export interface Pont {
+  lire(nom: string): Promise<ArrayBuffer | null>
+  ecrire(nom: string, octets: ArrayBuffer): Promise<void>
+  supprimer(nom: string): Promise<void>
+  /** Renvoie le nom du fichier choisi, ou null si l'utilisateur annule. */
+  enregistrerSous(nom: string, extension: string, octets: ArrayBuffer): Promise<string | null>
+  pdf(nom: string): Promise<string | null>
+}
+
+declare global { interface Window { pont?: Pont } }
+
+function base(): Promise<IDBDatabase> {
+  return new Promise((ok, ko) => {
+    const r = indexedDB.open('atelier-van', 1)
+    r.onupgradeneeded = () => r.result.createObjectStore('fichiers')
+    r.onsuccess = () => ok(r.result)
+    r.onerror = () => ko(r.error)
+  })
+}
+async function transaction<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await base()
+  return new Promise((ok, ko) => {
+    const r = f(db.transaction('fichiers', mode).objectStore('fichiers'))
+    r.onsuccess = () => { ok(r.result); db.close() }
+    r.onerror = () => { ko(r.error); db.close() }
+  })
+}
+
+const navigateur: Pont = {
+  lire: async (nom) => (await transaction<ArrayBuffer | undefined>('readonly', (s) => s.get(nom))) ?? null,
+  ecrire: async (nom, octets) => { await transaction('readwrite', (s) => s.put(octets, nom)) },
+  supprimer: async (nom) => { await transaction('readwrite', (s) => s.delete(nom)) },
+  enregistrerSous: async (nom, extension, octets) => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([octets]))
+    a.download = `${nom}.${extension}`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+    return a.download
+  },
+  pdf: async () => { window.print(); return null },
+}
+
+export const pont: Pont = window.pont ?? navigateur
+
+export const enOctets = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as ArrayBuffer
+export const enTexte = (o: ArrayBuffer) => new TextDecoder().decode(o)
+
+export async function lireJson<T>(nom: string, defaut: T): Promise<T> {
+  try {
+    const o = await pont.lire(nom)
+    return o ? (JSON.parse(enTexte(o)) as T) : defaut
+  } catch (e) {
+    console.error(`Lecture de ${nom} impossible`, e)
+    return defaut
+  }
+}
+export const ecrireJson = (nom: string, valeur: unknown) => pont.ecrire(nom, enOctets(JSON.stringify(valeur)))
+
+/** Ouvre le sélecteur de fichiers du système. */
+export function choisirFichier(extensions: string): Promise<File | null> {
+  return new Promise((ok) => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.accept = extensions
+    i.onchange = () => ok(i.files?.[0] ?? null)
+    i.oncancel = () => ok(null)
+    i.click()
+  })
+}

@@ -1,0 +1,87 @@
+import { Matrix3, Matrix4, Vector3 } from 'three'
+import { OBB } from 'three/addons/math/OBB.js'
+import type { Instance, Piece, Vehicule } from './types'
+
+const RAD = Math.PI / 180
+const TOLERANCE = 1
+
+export function matriceInstance(i: Instance): Matrix4 {
+  const [L, , P] = i.meuble.taille
+  return new Matrix4().makeTranslation(...i.pos)
+    .multiply(new Matrix4().makeRotationY(i.rotY * RAD))
+    .multiply(new Matrix4().makeTranslation(-L / 2, 0, -P / 2))
+}
+
+export function matricePiece(p: Piece): Matrix4 {
+  const m = new Matrix4().makeTranslation(p.pos[0] + p.taille[0] / 2, p.pos[1] + p.taille[1] / 2, p.pos[2] + p.taille[2] / 2)
+  return m.multiply(new Matrix4().makeRotationX(p.rot[0] * RAD)).multiply(new Matrix4().makeRotationY(p.rot[1] * RAD)).multiply(new Matrix4().makeRotationZ(p.rot[2] * RAD))
+}
+
+function boite(m: Matrix4, taille: [number, number, number]) {
+  const demi = new Vector3(...taille).multiplyScalar(0.5).subScalar(TOLERANCE).max(new Vector3(0.1, 0.1, 0.1))
+  return new OBB(new Vector3().setFromMatrixPosition(m), demi, new Matrix3().setFromMatrix4(m))
+}
+
+const boites = (i: Instance) => {
+  const mi = matriceInstance(i)
+  return i.meuble.pieces.map((p) => boite(mi.clone().multiply(matricePiece(p)), p.taille))
+}
+
+/** Largeur utile à une hauteur donnée (parois inclinées). */
+export function largeurA(v: Vehicule, y: number): number {
+  const pts = [...(v.chargement.profil ?? [])].sort((a, b) => a.hauteur - b.hauteur)
+  if (pts.length < 2) return v.chargement.largeur
+  if (y <= pts[0].hauteur) return pts[0].largeur
+  for (let i = 1; i < pts.length; i++)
+    if (y <= pts[i].hauteur) {
+      const a = pts[i - 1], b = pts[i]
+      return a.largeur + ((b.largeur - a.largeur) * (y - a.hauteur)) / (b.hauteur - a.hauteur || 1)
+    }
+  return pts[pts.length - 1].largeur
+}
+
+/** Largeur utile la plus étroite entre deux hauteurs. */
+export function largeurEntre(v: Vehicule, y0: number, y1: number) {
+  const hs = [y0, y1, ...(v.chargement.profil ?? []).map((p) => p.hauteur).filter((h) => h > y0 && h < y1)]
+  return Math.min(...hs.map((h) => largeurA(v, h)))
+}
+
+export function boitesPassages(v: Vehicule): { centre: [number, number, number]; taille: [number, number, number] }[] {
+  const r = v.passagesRoue
+  if (!r) return []
+  return [-1, 1].map((s) => ({
+    centre: [s * (v.chargement.largeur / 2 - r.largeur / 2), r.hauteur / 2, r.z],
+    taille: [r.largeur, r.hauteur, r.longueur],
+  }))
+}
+
+export interface Alerte { instance: string; texte: string }
+
+export function controler(instances: Instance[], v: Vehicule): Alerte[] {
+  const alertes: Alerte[] = []
+  const obbs = new Map(instances.map((i) => [i.id, boites(i)]))
+  const passages = boitesPassages(v).map((b) => boite(new Matrix4().makeTranslation(...b.centre), b.taille))
+  const c = v.chargement
+  for (const i of instances) {
+    const mi = matriceInstance(i)
+    let haut = 0, long = 0, larg = 0
+    for (const p of i.meuble.pieces) {
+      const mp = mi.clone().multiply(matricePiece(p))
+      for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
+        const q = new Vector3(sx * p.taille[0], sy * p.taille[1], sz * p.taille[2]).applyMatrix4(mp)
+        haut = Math.max(haut, q.y - c.hauteur)
+        long = Math.max(long, Math.abs(q.z) - c.longueur / 2)
+        larg = Math.max(larg, Math.abs(q.x) - largeurA(v, q.y) / 2)
+      }
+    }
+    if (haut > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du plafond de ${Math.round(haut)} mm` })
+    if (long > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse de la zone de chargement de ${Math.round(long)} mm en longueur` })
+    if (larg > TOLERANCE) alertes.push({ instance: i.id, texte: `traverse la paroi de ${Math.round(larg)} mm` })
+    if (obbs.get(i.id)!.some((b) => passages.some((w) => b.intersectsOBB(w)))) alertes.push({ instance: i.id, texte: 'touche un passage de roue' })
+  }
+  for (let a = 0; a < instances.length; a++)
+    for (let b = a + 1; b < instances.length; b++)
+      if (obbs.get(instances[a].id)!.some((x) => obbs.get(instances[b].id)!.some((y) => x.intersectsOBB(y))))
+        alertes.push({ instance: instances[a].id, texte: `et « ${instances[b].meuble.nom} » se chevauchent` })
+  return alertes
+}

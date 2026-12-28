@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  avecMateriau, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
+  tailler, useEtat, validerAtelier,
+} from '../etat/etat'
+import { poidsMeuble, poidsPiece } from '../modele/debit'
+import { recadrer } from '../modele/etirer'
+import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
+import { axesPlan, nouvelId } from '../modele/types'
+import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
+import type { NomVue } from '../scene/Vue3D'
+import { Matrix4 } from 'three'
+import { calculer, Choix, Cote, dansUnChamp, mm, nombre, Section, Texte } from './commun'
+
+const AXES = ['X', 'Y', 'Z']
+const NOMS_AXES = ['Largeur (X)', 'Hauteur (Y)', 'Profondeur (Z)']
+const COULEURS = ['#d1493f', '#3f8f4f', '#3a6fb5']
+const VUES: { v: NomVue; t: string }[] = [{ v: 'perspective', t: '3D' }, { v: 'avant', t: 'Face' }, { v: 'gauche', t: 'Côté' }, { v: 'dessus', t: 'Dessus' }]
+const OUTILS: { v: Outil; t: string; k: string }[] = [{ v: 'deplacer', t: 'Déplacer', k: 'G' }, { v: 'tourner', t: 'Tourner', k: 'R' }, { v: 'taille', t: 'Étirer', k: 'S' }]
+
+type Ajout = 'cote' | 'tablette' | 'facade' | 'barre' | 'equipement'
+const AJOUTS: { v: Ajout; t: string }[] = [
+  { v: 'cote', t: 'Côté' }, { v: 'tablette', t: 'Tablette' }, { v: 'facade', t: 'Façade ou fond' }, { v: 'barre', t: 'Tasseau' }, { v: 'equipement', t: 'Équipement' },
+]
+
+function nouvellePiece(genre: Ajout, m: Meuble, mat: Materiau[]): Piece {
+  const [L, H, P] = m.pieces.length ? m.taille : [600, 700, 400]
+  const panneau = mat.find((x) => x.genre === 'panneau')!, barre = mat.find((x) => x.genre === 'barre') ?? panneau
+  // La nouvelle pièce se place à droite de ce qui existe, sans rien chevaucher.
+  const x = m.pieces.length ? Math.max(...m.pieces.map((p) => p.pos[0] + p.taille[0])) + 40 : 0
+  const commun = { id: nouvelId('p'), rot: [0, 0, 0] as V3, fil: 'libre' as const, decoupes: [], pos: [x, 0, 0] as V3 }
+  const e = panneau.epaisseur
+  switch (genre) {
+    case 'cote': return { ...commun, nom: 'Côté', genre: 'panneau', materiau: panneau.id, taille: [e, H, P], axe: 0 }
+    case 'tablette': return { ...commun, nom: 'Tablette', genre: 'panneau', materiau: panneau.id, taille: [L, e, P], axe: 1 }
+    case 'facade': return { ...commun, nom: 'Façade', genre: 'panneau', materiau: panneau.id, taille: [L, H, e], axe: 2 }
+    case 'barre': return avecMateriau({ ...commun, nom: 'Tasseau', genre: 'barre', materiau: barre.id, taille: [barre.epaisseur, H, barre.largeur], axe: 1 }, barre)
+    case 'equipement': return { ...commun, nom: 'Équipement', genre: 'equipement', materiau: '', taille: [300, 300, 300], axe: 1, couleur: '#6b7c80', poids: 0 }
+  }
+}
+
+interface Saisie { outil: Outil; axe: Axe | null; texte: string }
+
+export function Atelier() {
+  const { projet, atelier } = useEtat()
+  const { meuble, selection, instance } = atelier!
+  const hote = useRef<HTMLDivElement>(null)
+  const scene = useRef<SceneEditeur | null>(null)
+  const [vue, setVue] = useState<NomVue>('perspective')
+  const [outil, setOutil] = useState<Outil>('deplacer')
+  const [cotes, setCotes] = useState(true)
+  const [eclate, setEclate] = useState(0)
+  const [saisie, setSaisie] = useState<Saisie | null>(null)
+  const saisieRef = useRef(saisie)
+  saisieRef.current = saisie
+
+  useEffect(() => {
+    const s = (scene.current = new SceneEditeur(hote.current!, {
+      selection: (id, ajouter) => {
+        const sel = useEtat.getState().atelier?.selection ?? []
+        selectionnerPieces(!id ? [] : ajouter ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id])
+      },
+      modifier: remplacerPieces,
+    }))
+    return () => { scene.current = null; s.detruire() }
+  }, [])
+  useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(meuble, projet.materiaux, selection) } }, [meuble, projet.materiaux, selection, cotes])
+  useEffect(() => { scene.current?.definirOutil(outil) }, [outil])
+  useEffect(() => { scene.current?.definirEclate(eclate) }, [eclate])
+
+  const ajouter = (g: Ajout) => { const p = nouvellePiece(g, meuble, projet.materiaux); modifierPieces((l) => [...l, p], [p.id]) }
+
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (dansUnChamp(e)) return
+      const a = useEtat.getState().atelier
+      if (!a) return
+      const k = e.key.toLowerCase()
+      const s = saisieRef.current
+      if (e.ctrlKey || e.metaKey) {
+        if (k === 'd' && a.selection.length) { e.preventDefault(); dupliquer() }
+        if (k === 'a') { e.preventDefault(); selectionnerPieces(a.meuble.pieces.map((p) => p.id)) }
+        return
+      }
+      const choix = OUTILS.find((o) => o.k.toLowerCase() === k)
+      if (choix && a.selection.length) { setOutil(choix.v); setSaisie({ outil: choix.v, axe: null, texte: '' }); return }
+      if (s) {
+        if ('xyz'.includes(k) && k.length === 1) setSaisie({ ...s, axe: 'xyz'.indexOf(k) as Axe })
+        else if (/^[\d.,+\-*/()]$/.test(e.key)) { e.preventDefault(); setSaisie({ ...s, texte: s.texte + e.key }) }
+        else if (e.key === 'Backspace') setSaisie({ ...s, texte: s.texte.slice(0, -1) })
+        else if (e.key === 'Escape') setSaisie(null)
+        else if (e.key === 'Enter') { e.preventDefault(); appliquerSaisie(s); setSaisie(null) }
+        return
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') supprimer()
+      else if (e.key === 'Escape') selectionnerPieces([])
+    }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [])
+
+  const regarder = (x: NomVue) => { setVue(x); scene.current?.recadrer(x) }
+  const choisies = meuble.pieces.filter((p) => selection.includes(p.id))
+
+  return (
+    <main className="trois">
+      <aside className="panneau">
+        <div className="panneau-tete">
+          <span className="petit">Ajouter une pièce</span>
+          <div className="grille2">{AJOUTS.map((a) => <button key={a.v} onClick={() => ajouter(a.v)}>{a.t}</button>)}</div>
+        </div>
+        <div className="defile">
+          <Section titre={`Pièces (${meuble.pieces.length})`} action={meuble.pieces.length > 0 && <button className="lien" onClick={() => selectionnerPieces(meuble.pieces.map((p) => p.id))}>Tout choisir</button>}>
+            {meuble.pieces.length ? <ul className="liste">{meuble.pieces.map((p) => (
+              <li key={p.id} aria-current={selection.includes(p.id) || undefined}>
+                <button onClick={(e) => selectionnerPieces(e.ctrlKey || e.shiftKey ? (selection.includes(p.id) ? selection.filter((x) => x !== p.id) : [...selection, p.id]) : [p.id])}>
+                  <span>{p.nom}</span><small>{[...p.taille].sort((a, b) => b - a).map(mm).join(' × ')}</small>
+                </button>
+              </li>))}</ul>
+              : <p className="aide">Commence par un côté, puis ajoute les tablettes et la façade. Les pièces se collent bord à bord quand tu les approches.</p>}
+          </Section>
+        </div>
+      </aside>
+      <div className="vue">
+        <div className="toile" ref={hote} />
+        <div className="outils haut">
+          <div className="groupe" role="group" aria-label="Outil">{OUTILS.map((o) => <button key={o.v} aria-pressed={outil === o.v} title={`Touche ${o.k}`} onClick={() => setOutil(o.v)}>{o.t}<kbd>{o.k}</kbd></button>)}</div>
+          <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
+          <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}>Cotes</button>
+            <label className="eclate">Éclater<input type="range" min={0} max={1} step={0.05} value={eclate} onChange={(e) => setEclate(Number(e.target.value))} /></label></div>
+        </div>
+        {saisie && <div className="saisie" role="status">
+          <b>{OUTILS.find((o) => o.v === saisie.outil)!.t}</b>
+          <span>{saisie.axe === null ? 'choisis un axe : X, Y ou Z' : <>sur <i style={{ color: COULEURS[saisie.axe] }}>{AXES[saisie.axe]}</i> {saisie.outil === 'taille' ? 'à' : 'de'} <strong>{saisie.texte || '…'}</strong> {saisie.outil === 'tourner' ? '°' : 'mm'}</>}</span>
+          <small>Entrée pour valider, Échap pour annuler</small>
+        </div>}
+      </div>
+      <aside className="panneau droite">
+        <div className="defile">
+          {choisies.length === 1 ? <InspecteurPiece key={choisies[0].id} p={choisies[0]} materiaux={projet.materiaux} />
+            : choisies.length > 1 ? <Section titre={`${choisies.length} pièces choisies`}>
+              <ActionsPieces />
+            </Section>
+            : <InspecteurAtelier m={meuble} />}
+        </div>
+        <div className="pied">
+          <button className="principal" onClick={validerAtelier}>{instance ? 'Mettre à jour dans le véhicule' : 'Placer dans le véhicule'}</button>
+          <button onClick={() => void enregistrerDansBibliotheque()}>Enregistrer dans ma bibliothèque</button>
+        </div>
+      </aside>
+    </main>
+  )
+}
+
+const selectionActuelle = () => {
+  const a = useEtat.getState().atelier!
+  return a.meuble.pieces.filter((p) => a.selection.includes(p.id))
+}
+
+function dupliquer() {
+  const copies = selectionActuelle().map((p): Piece => ({ ...structuredClone(p), id: nouvelId('p'), pos: [p.pos[0] + (p.axe === 0 ? 100 : 0), p.pos[1] + (p.axe === 1 ? 100 : 0), p.pos[2] + (p.axe === 2 ? 100 : 0)] }))
+  modifierPieces((l) => [...l, ...copies], copies.map((c) => c.id))
+}
+
+/** Copie symétrique par rapport au milieu du meuble, dans la largeur. */
+function miroir() {
+  const { meuble: m } = useEtat.getState().atelier!
+  const g = Math.min(...m.pieces.map((p) => p.pos[0])), d = Math.max(...m.pieces.map((p) => p.pos[0] + p.taille[0]))
+  const copies = selectionActuelle().map((p): Piece => {
+    const [u] = axesPlan(p.axe)
+    return {
+      ...structuredClone(p), id: nouvelId('p'), nom: p.nom.replace(/gauche|droite?/, (x) => (x === 'gauche' ? 'droit' : 'gauche')),
+      pos: [g + d - p.pos[0] - p.taille[0], p.pos[1], p.pos[2]], rot: [p.rot[0], 0 - p.rot[1], 0 - p.rot[2]],
+      decoupes: u === 0 ? p.decoupes.map((o) => ({ ...o, id: nouvelId('d'), u: p.taille[0] - o.u - (o.forme === 'rect' ? o.l : 0) })) : p.decoupes,
+    }
+  })
+  modifierPieces((l) => [...l, ...copies], copies.map((c) => c.id))
+}
+
+function supprimer() {
+  const ids = selectionActuelle().map((p) => p.id)
+  if (ids.length) modifierPieces((l) => l.filter((p) => !ids.includes(p.id)), [])
+}
+
+function appliquerSaisie(s: Saisie) {
+  const v = calculer(s.texte)
+  if (s.axe === null || v === null) return
+  const a = s.axe
+  remplacerPieces(selectionActuelle().map((p) => {
+    if (s.outil === 'deplacer') { const pos: V3 = [...p.pos]; pos[a] += v; return { ...p, pos } }
+    if (s.outil === 'taille') return etirable(p, a) && v >= 1 ? redimensionnerPiece(p, a, v) : p
+    const r = (v * Math.PI) / 180
+    const c = p.pos.map((x, k) => x + p.taille[k] / 2) as V3
+    const rot = a === 0 ? new Matrix4().makeRotationX(r) : a === 1 ? new Matrix4().makeRotationY(r) : new Matrix4().makeRotationZ(r)
+    return tournerPiece(p, new Matrix4().makeTranslation(...c).multiply(rot).multiply(new Matrix4().makeTranslation(-c[0], -c[1], -c[2])))
+  }))
+}
+
+/** L'épaisseur d'un panneau et la section d'une barre viennent du matériau. */
+const etirable = (p: Piece, a: number) => p.genre === 'equipement' || (p.genre === 'panneau' ? a !== p.axe : a === p.axe)
+
+function ActionsPieces() {
+  return <div className="actions">
+    <button onClick={dupliquer}>Dupliquer</button>
+    <button onClick={miroir}>Copie en miroir</button>
+    <button className="danger" onClick={supprimer}>Supprimer</button>
+  </div>
+}
+
+function InspecteurAtelier({ m }: { m: Meuble }) {
+  const { projet } = useEtat()
+  const net = recadrer(m).meuble
+  const maj = (q: Meuble['quincaillerie']) => modifierAtelier((x) => ({ ...x, quincaillerie: q }))
+  return (
+    <>
+      <Section titre="Meuble" action={<button className="lien" onClick={() => ouvrirAtelier(meubleVierge())}>Nouveau</button>}>
+        <Texte nom="Nom" valeur={m.nom} surChange={(nom) => modifierAtelier((x) => ({ ...x, nom }))} />
+      </Section>
+      {m.pieces.length > 0 && <Section titre="Dimensions hors tout">
+        {NOMS_AXES.map((n, a) => <Cote key={n} nom={n} couleur={COULEURS[a]} valeur={net.taille[a]} min={5} max={5000}
+          surChange={(v) => modifierAtelier((x) => { const y = x.modele ? x : recadrer(x).meuble; const t: V3 = [...y.taille]; t[a] = v; return tailler(y, t) }, [])} />)}
+        <p className="aide">Les panneaux s’allongent, les épaisseurs et les assemblages restent en place.</p>
+        <p className="total"><span>Poids estimé</span><b>{nombre(poidsMeuble(m, projet.materiaux), 1)} kg</b></p>
+      </Section>}
+      <Section titre="Quincaillerie">
+        {m.quincaillerie.map((q, k) => <div className="quinc" key={k}>
+          <Texte cache nom="Article" valeur={q.nom} surChange={(nom) => maj(m.quincaillerie.map((x, i) => (i === k ? { ...x, nom } : x)))} />
+          <Cote nom="" valeur={q.quantite} unite="" pas={1} min={0} surChange={(v) => maj(v ? m.quincaillerie.map((x, i) => (i === k ? { ...x, quantite: Math.round(v) } : x)) : m.quincaillerie.filter((_, i) => i !== k))} />
+        </div>)}
+        <button className="lien" onClick={() => maj([...m.quincaillerie, { nom: 'Vis 4 × 40 mm', quantite: 10 }])}>Ajouter un article</button>
+      </Section>
+    </>
+  )
+}
+
+function InspecteurPiece({ p, materiaux }: { p: Piece; materiaux: Materiau[] }) {
+  const maj = (c: Partial<Piece>) => remplacerPieces([{ ...p, ...c }])
+  const [u, v] = axesPlan(p.axe)
+  const majDecoupe = (id: string, c: Partial<Decoupe>) => maj({ decoupes: p.decoupes.map((d) => (d.id === id ? { ...d, ...c } : d)) })
+  const possibles = materiaux.filter((m) => m.genre === (p.genre === 'barre' ? 'barre' : 'panneau'))
+  const n = ['droite', 'haut', 'avant']
+  return (
+    <>
+      <Section titre="Pièce" action={<button className="lien" onClick={() => selectionnerPieces([])}>Fermer</button>}>
+        <Texte nom="Nom" valeur={p.nom} surChange={(nom) => maj({ nom })} />
+        {p.genre !== 'equipement' && <Choix nom="Matériau" valeur={p.materiau} options={possibles.map((m) => ({ v: m.id, t: m.nom }))}
+          surChange={(id) => remplacerPieces([avecMateriau(p, materiaux.find((m) => m.id === id)!)])} />}
+      </Section>
+      <Section titre="Dimensions">
+        {NOMS_AXES.map((nom, a) => <Cote key={nom} nom={nom} couleur={COULEURS[a]} valeur={p.taille[a]} min={5} max={5000} inactif={!etirable(p, a)}
+          surChange={(x) => remplacerPieces([redimensionnerPiece(p, a as Axe, x)])} />)}
+        {p.genre === 'equipement' && <Cote nom="Poids" valeur={p.poids ?? 0} unite="kg" pas={1} min={0} surChange={(poids) => maj({ poids })} />}
+        {p.genre !== 'equipement' && <p className="aide">L’épaisseur vient du matériau. Poids : {nombre(poidsPiece(p, materiaux), 2)} kg.</p>}
+      </Section>
+      <Section titre="Position">
+        {NOMS_AXES.map((nom, a) => <Cote key={nom} nom={nom} couleur={COULEURS[a]} valeur={p.pos[a]} surChange={(x) => { const pos: V3 = [...p.pos]; pos[a] = x; maj({ pos }) }} />)}
+      </Section>
+      <Section titre="Rotation">
+        {AXES.map((nom, a) => <Cote key={nom} nom={`Autour de ${nom}`} couleur={COULEURS[a]} unite="°" pas={5} valeur={p.rot[a]} surChange={(x) => { const rot: V3 = [...p.rot]; rot[a] = x; maj({ rot }) }} />)}
+      </Section>
+      {p.genre === 'panneau' && <>
+        <Section titre="Sens du fil">
+          <Choix nom="Veinage" valeur={p.fil} options={[{ v: 'libre', t: 'Libre, pour perdre moins de bois' }, { v: 'u', t: `Dans les ${mm(p.taille[u])} mm` }, { v: 'v', t: `Dans les ${mm(p.taille[v])} mm` }]} surChange={(fil) => maj({ fil })} />
+        </Section>
+        <Section titre="Découpes et trous">
+          {p.decoupes.map((d) => <div className="decoupe" key={d.id}>
+            <div className="ligne"><b>{d.forme === 'rond' ? 'Trou rond' : 'Découpe rectangulaire'}</b><button className="lien" onClick={() => maj({ decoupes: p.decoupes.filter((x) => x.id !== d.id) })}>Retirer</button></div>
+            {d.forme === 'rond' ? <Cote nom="Diamètre" valeur={d.l} min={2} surChange={(l) => majDecoupe(d.id, { l, h: l })} /> : <>
+              <Cote nom={`Taille sur ${AXES[u]}`} valeur={d.l} min={2} surChange={(l) => majDecoupe(d.id, { l })} />
+              <Cote nom={`Taille sur ${AXES[v]}`} valeur={d.h} min={2} surChange={(h) => majDecoupe(d.id, { h })} /></>}
+            <Cote nom={`Départ sur ${AXES[u]} (vers ${n[u]})`} valeur={d.u} surChange={(x) => majDecoupe(d.id, { u: x })} />
+            <Cote nom={`Départ sur ${AXES[v]} (vers ${n[v]})`} valeur={d.v} surChange={(x) => majDecoupe(d.id, { v: x })} />
+          </div>)}
+          <div className="grille2">
+            <button onClick={() => maj({ decoupes: [...p.decoupes, { id: nouvelId('d'), forme: 'rect', u: Math.round(p.taille[u] / 4), v: Math.round(p.taille[v] / 4), l: Math.round(p.taille[u] / 2), h: Math.round(p.taille[v] / 2) }] })}>Rectangle</button>
+            <button onClick={() => { const l = Math.round(Math.min(60, p.taille[u] / 2, p.taille[v] / 2)); maj({ decoupes: [...p.decoupes, { id: nouvelId('d'), forme: 'rond', u: Math.round(p.taille[u] / 2), v: Math.round(p.taille[v] / 2), l, h: l }] }) }}>Rond</button>
+          </div>
+        </Section>
+      </>}
+      <ActionsPieces />
+    </>
+  )
+}
