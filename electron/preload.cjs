@@ -6,6 +6,16 @@ contextBridge.exposeInMainWorld('pont', {
   supprimer: (nom) => ipcRenderer.invoke('supprimer', nom),
   enregistrerSous: (nom, extension, octets) => ipcRenderer.invoke('enregistrerSous', nom, extension, octets),
   pdf: (nom) => ipcRenderer.invoke('pdf', nom),
+  maj: {
+    etat: () => ipcRenderer.invoke('maj:etat'),
+    chercher: () => ipcRenderer.invoke('maj:chercher'),
+    installer: () => ipcRenderer.invoke('maj:installer'),
+    ecouter: (f) => {
+      const g = (_e, etat) => f(etat)
+      ipcRenderer.on('maj:etat', g)
+      return () => { ipcRenderer.removeListener('maj:etat', g) }
+    },
+  },
   claude: {
     etat: () => ipcRenderer.invoke('claude:etat'),
     relier: () => ipcRenderer.invoke('claude:relier'),

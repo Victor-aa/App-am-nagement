@@ -406,6 +406,9 @@ export function ouvrirProjet(p: Projet) {
   set({ projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
+/** Écrit tout de suite l'aménagement en cours, sans attendre l'enregistrement automatique. */
+export const sauverReprise = () => ecrireJson('reprise.json', get().projet)
+
 export async function demarrer() {
   let catalogue: Vehicule[] = []
   try {
@@ -422,6 +425,6 @@ export async function demarrer() {
   useEtat.subscribe((e, avant) => {
     if (e.projet === avant.projet) return
     clearTimeout(t)
-    t = setTimeout(() => void ecrireJson('reprise.json', get().projet), 800)
+    t = setTimeout(() => void sauverReprise(), 800)
   })
 }
