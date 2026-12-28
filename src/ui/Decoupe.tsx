@@ -12,10 +12,7 @@ import type { Demande, PlanMateriau } from '../optim/plan'
 import { enOctets, pont } from '../plateforme'
 import { ListeCourses, Precautions, PrixArticles, PrixMateriau } from './Courses'
 import { Cote, Fenetre, mm, nombre, Section, Texte } from './commun'
-
-const TEINTES = ['#cfe0d5', '#f2dcc4', '#d3e0ea', '#efe3b8', '#e9d5dc', '#dbe0c2', '#dcd8ea', '#f0d0c4']
-const lettreDe = (repere: string) => repere.replace(/\d+$/, '')
-const teinte = (repere: string) => TEINTES[(lettreDe(repere).charCodeAt(0) - 65 + TEINTES.length) % TEINTES.length]
+import { lettreDe, teinte } from './teintes'
 
 export function Decoupe() {
   const { projet } = useEtat()

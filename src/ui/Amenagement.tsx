@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
@@ -17,6 +17,7 @@ import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
+import { RANGE, ResumePoids } from './Poids'
 import { nomVehicule, Vehicules } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [
@@ -28,7 +29,7 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
 
-const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
+export const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
 export function Amenagement() {
@@ -178,7 +179,7 @@ export function Amenagement() {
         {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
-          {ouvrables && <button aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
+          {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <div className="plaque-pile">
           <button className={v.releve ? 'mesurer fait' : 'mesurer'} onClick={() => setChoixVehicule('mesurer')} title={v.releve ? 'Revoir ou compléter tes mesures' : 'Relever les vraies cotes, avant de couper du bois'}>{v.releve ? <><Check />{toutMesure(v) ? 'Mesuré par toi' : 'Mesures à compléter'}</> : <><Ruler />Mesurer mon van</>}</button>
@@ -235,7 +236,7 @@ function Bibliotheque() {
 
   const carte = (cle: string, m: Meuble, titre: string, perso = false) => (
     <li key={cle}>
-      <button className="carte" draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
+      <button className="carte" data-guide={cle} draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
         <span className="carte-image"><img src={vignette(m, [...projet.materiaux, ...(m.materiauxInclus ?? [])])} alt="" draggable={false} /></span>
         <b>{m.nom}</b>
         <small>{m.taille.map((t) => nombre(t)).join(' × ')}</small>
@@ -247,9 +248,9 @@ function Bibliotheque() {
     </li>
   )
   return (
-    <aside className="panneau">
+    <aside className="panneau" data-guide="bibliotheque">
       <div className="panneau-tete">
-        <button className="principal" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
+        <button className="principal" data-guide="creer" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
         <label className="loupe"><Search /><input type="search" placeholder="Chercher un meuble" aria-label="Chercher un meuble" value={cherche} onChange={(e) => setCherche(e.target.value)} /></label>
       </div>
       <div className="puces filtres" role="group" aria-label="Catégorie">{[null, MIENS, ...categories].map((c) => <button key={c ?? ''} aria-pressed={filtre === c} onClick={() => setFiltre(c)}>{c ?? 'Tout'}</button>)}</div>
@@ -283,9 +284,10 @@ function Resume() {
                 return <li key={i.id}><button onClick={() => useEtat.setState({ selection: i.id })}><span>{i.meuble.nom}</span>{n > 0 && <em className="alerte-puce" title="À vérifier"><TriangleAlert /><span className="invisible">à vérifier</span></em>}<small>{nombre(poidsMeuble(i.meuble, projet.materiaux), 1)} kg</small></button></li>
               })}
             </ul>
-            <p className="total"><span>Poids estimé</span><b>{nombre(poids, 1)} kg</b></p>
+            <p className="total"><span>Poids des meubles</span><b>{nombre(poids, 1)} kg</b></p>
           </>}
         </Section>
+        <ResumePoids />
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
           const nom = projet.instances.find((i) => i.id === a.instance)!.meuble.nom
           return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
@@ -374,10 +376,11 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         <Section titre="Meuble" action={<button className="lien" onClick={() => useEtat.setState({ selection: null })}>Fermer</button>}>
           <Texte nom="Nom" valeur={m.nom} surChange={(nom) => changerInstance(i.id, { meuble: { ...m, nom } })} />
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a, k) => <li key={k}>Ce meuble {a.texte}.</li>)}</ul>}
+          {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
         </Section>
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
-        <Section titre="Dimensions">
+        <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
         {mod && mod.params.length > 0 && <Section titre="Options">
@@ -398,6 +401,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         </Section>
         <div className="actions">
           <button className="principal" onClick={() => ouvrirAtelier(m, i.id)}><Hammer />Modifier les pièces dans l’atelier</button>
+          {!equipement && <button onClick={() => useEtat.setState({ onglet: 'notice', selection: i.id })}><BookOpen />Voir sa notice de montage</button>}
           <div className="grille2"><button onClick={() => dupliquerInstance(i.id)}><Copy />Dupliquer</button>
           <button className="danger" onClick={() => supprimerInstance(i.id)}><Trash2 />Supprimer</button></div>
         </div>

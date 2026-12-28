@@ -1,10 +1,11 @@
 import { create } from 'zustand'
+import { vehiculeExemple } from '../modele/exemple'
 import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele } from '../modele/meublesPrets'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Instance, Materiau, Meuble, Piece, Projet, V3, Vehicule } from '../modele/types'
+import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -12,7 +13,7 @@ import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter, boiteInstance } from '../scene/SceneAmenagement'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
-export type Onglet = 'amenagement' | 'atelier' | 'decoupe'
+export type Onglet = 'amenagement' | 'atelier' | 'decoupe' | 'notice'
 
 export interface Atelier {
   meuble: Meuble
@@ -44,6 +45,8 @@ interface Etat {
   catalogue: Vehicule[]
   vehiculesPerso: Vehicule[]
   meublesPerso: Meuble[]
+  /** Chiffres de carte grise déjà saisis, par véhicule : ils servent à tous les projets. */
+  masses: Record<string, Masses>
   message: Message | null
 }
 
@@ -60,7 +63,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 
 export const useEtat = create<Etat>()(() => ({
   pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
-  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], message: null,
+  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null,
 }))
 
 const set = useEtat.setState
@@ -272,6 +275,20 @@ export function changerPrix(nom: string, prix: number | null) {
   void ecrireJson('prix.json', liste)
 }
 
+/** Réglage du voyage (passagers, eau, bagages) ; undefined revient à la valeur proposée. */
+export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p, poids: propre({ ...p.poids, ...c }) }))
+
+/** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
+export function changerMasses(c: Masses) {
+  const id = get().projet.vehicule.id
+  const masses = { ...get().masses, [id]: propre({ ...get().projet.masses?.[id], ...c }) }
+  set({ masses })
+  modifierProjet((p) => ({ ...p, masses: { ...p.masses, [id]: masses[id] } }))
+  void ecrireJson('masses.json', masses)
+}
+
+const propre = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+
 /** Change un matériau et remet à jour l'épaisseur de toutes les pièces qui l'utilisent. */
 export function changerMateriau(m: Materiau) {
   const { projet } = get()
@@ -437,12 +454,16 @@ export async function supprimerVehicule(id: string) {
   if (!get().projets.some((p) => p.projet.vehicule.id === id) && get().projet.vehicule.id !== id) await pont.supprimer(cheminGLB(id))
 }
 
-/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, et les équipements leurs câbles et fusibles. */
+/** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, leur quincaillerie, et les équipements leurs câbles et fusibles. */
 function mettreAJour(p: Projet): Projet {
   const instances = p.instances.map((i) => {
     const mod = modele(i.meuble.modele)
-    if (!mod || (i.meuble.ouvertures && !mod.id.startsWith('eq'))) return i
-    try { return { ...i, meuble: construireMeuble(mod, p.materiaux, i.meuble) } } catch { return i }
+    if (!mod) return i
+    try {
+      const neuf = construireMeuble(mod, p.materiaux, i.meuble)
+      // Les pièces restent celles du projet ; la quincaillerie suit la notice de montage.
+      return { ...i, meuble: i.meuble.ouvertures && !mod.id.startsWith('eq') ? { ...i.meuble, quincaillerie: neuf.quincaillerie } : neuf }
+    } catch { return i }
   })
   return { ...p, instances }
 }
@@ -466,7 +487,7 @@ export async function sauverProjet() {
 }
 
 function afficher(id: string, p: Projet) {
-  set({ projetId: id, projet: mettreAJour(p), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
+  set({ projetId: id, projet: { ...mettreAJour(p), masses: { ...p.masses, ...get().masses } }, passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
 /** Range un projet nouveau, ou venu d'un fichier, puis l'ouvre. */
@@ -477,8 +498,11 @@ export async function ajouterProjet(p: Projet) {
   afficher(id, p)
 }
 
-export const creerProjet = async (nom: string, vehicule: Vehicule) =>
-  ajouterProjet({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
+/** Projet vide, avec les matériaux et les prix habituels de l'utilisateur. */
+export const nouveauProjet = async (nom: string, vehicule: Vehicule): Promise<Projet> =>
+  ({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
+
+export const creerProjet = async (nom: string, vehicule: Vehicule) => ajouterProjet(await nouveauProjet(nom, vehicule))
 
 export async function ouvrirProjet(id: string) {
   await sauverProjet()
@@ -535,11 +559,14 @@ export async function demarrer() {
     catalogue = ((await r.json()) as { vehicules: Vehicule[] }).vehicules
   } catch (e) { console.error('Catalogue des véhicules illisible', e) }
   for (const v of catalogue) originaux.set(v.id, v)
-  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets] = await Promise.all([
+  const exemple = vehiculeExemple(catalogue)
+  if (exemple) originaux.set(exemple.id, exemple)
+  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
+    lireJson<Record<string, Masses>>('masses.json', {}),
   ])
-  set({ projets })
+  set({ projets, masses })
   try { await reprendreAncien() } catch (e) { console.error('Ancien aménagement non repris', e); dire('Ton ancien aménagement n’a pas pu être repris. Il est intact : relance l’application pour réessayer.', true) }
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
   set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], materiaux) })

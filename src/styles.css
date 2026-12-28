@@ -58,7 +58,7 @@ input::placeholder { color: var(--encre2); }
 .chargement { height: 100%; display: grid; place-items: center; color: var(--encre2); }
 
 .app { height: 100%; display: grid; grid-template-rows: 58px minmax(0, 1fr); }
-.barre { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 0 14px; }
+.barre { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; padding: 0 14px; }
 .barre-gauche, .barre-droite { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .barre-droite { grid-column: 3; justify-content: flex-end; }
 .barre-droite button { white-space: nowrap; }
@@ -251,8 +251,6 @@ h1 { font: 500 36px/1.15 var(--titres); letter-spacing: -.01em; }
 .projets .carte-actions .danger:hover { color: var(--danger); }
 .renommer { display: block; padding-top: 6px; }
 .renommer input { width: 100%; }
-.premier { display: grid; gap: 20px; justify-items: start; margin-top: 14px; max-width: 56ch; font-size: 16px; }
-.premier button { padding: 11px 20px; }
 .nouveau { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 10px; padding: 0 10px 10px; min-height: 0; }
 .nouveau > section { display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 18px; }
 .nouveau > section > header { display: flex; align-items: center; gap: 8px; margin: 0 0 18px -8px; }
@@ -327,7 +325,8 @@ td small { display: block; color: var(--cote); }
   .barre nav button { padding-inline: 11px; }
   .groupe button { padding-inline: 8px; }
 }
-@media (max-width: 1100px) { .sauve { font-size: 0; } }
+/* Fenêtre étroite : les boutons gardent leur icône, leur nom reste lu et montré au survol. */
+@media (max-width: 1240px) { .sauve, .barre-droite .reduit { font-size: 0; gap: 0; } .barre-droite .reduit { padding-inline: 9px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 @page { size: A4 landscape; margin: 11mm; }

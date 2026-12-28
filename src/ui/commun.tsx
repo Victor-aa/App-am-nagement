@@ -108,8 +108,8 @@ export function Choix<T extends string>({ nom, valeur, options, surChange }: { n
   )
 }
 
-export function Section({ titre, children, action }: { titre: string; children: ReactNode; action?: ReactNode }) {
-  return <section className="section"><header><h3>{titre}</h3>{action}</header>{children}</section>
+export function Section({ titre, children, action, guide }: { titre: string; children: ReactNode; action?: ReactNode; /** Nom sous lequel le guide désigne cette section. */ guide?: string }) {
+  return <section className="section" data-guide={guide}><header><h3>{titre}</h3>{action}</header>{children}</section>
 }
 
 export function Fenetre({ titre, children, fermer, large }: { titre: string; children: ReactNode; fermer: () => void; large?: boolean }) {

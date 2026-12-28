@@ -8,13 +8,15 @@ import { Atelier } from './Atelier'
 import { Claude } from './Claude'
 import { dansUnChamp, Texte } from './commun'
 import { Decoupe } from './Decoupe'
+import { BoutonGuide, Guide } from './Guide'
 import { Logo } from './Logo'
 import { MiseAJour } from './MiseAJour'
+import { Notice } from './Notice'
 import { choisirTheme, useTheme } from './theme'
 import { pont } from '../plateforme'
 
 const ONGLETS: { id: Onglet; nom: string }[] = [
-  { id: 'amenagement', nom: 'Véhicule' }, { id: 'atelier', nom: 'Atelier meuble' }, { id: 'decoupe', nom: 'Bois et découpe' },
+  { id: 'amenagement', nom: 'Véhicule' }, { id: 'atelier', nom: 'Atelier meuble' }, { id: 'decoupe', nom: 'Bois et découpe' }, { id: 'notice', nom: 'Montage' },
 ]
 
 const ECHEC = 'Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.'
@@ -62,7 +64,7 @@ export function App() {
           </>}
         </div>
         {projetId && <nav>
-          {ONGLETS.map((o) => <button key={o.id} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}
+          {ONGLETS.map((o) => <button key={o.id} data-guide={`onglet-${o.id}`} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}
         </nav>}
         <div className="barre-droite">
           {projetId && <>
@@ -70,15 +72,18 @@ export function App() {
             <button className="icone" disabled={!peutAnnuler} onClick={annuler} aria-label="Annuler" title="Annuler (Ctrl+Z)"><Undo2 /></button>
             <button className="icone" disabled={!peutRetablir} onClick={retablir} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 /></button>
           </>}
+          <BoutonGuide />
           <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
-          {pont.claude && <button className="discret" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
-          {projetId && <button onClick={() => void exporterProjet()} title="Enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
+          {pont.claude && <button className="discret reduit" title="Claude" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
+          {projetId && <button className="reduit" onClick={() => void exporterProjet()} title="Exporter : enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
         </div>
       </header>
       {!projetId && <Accueil />}
       {projetId && onglet === 'amenagement' && <Amenagement key={projetId} />}
       {projetId && onglet === 'atelier' && atelier && <Atelier />}
       {projetId && onglet === 'decoupe' && <Decoupe />}
+      {projetId && onglet === 'notice' && <Notice />}
+      <Guide quitterAtelier={quitterAtelier} />
       {claude && <Claude fermer={() => setClaude(false)} />}
       {message && <div key={message.id} role="status" className={message.erreur ? 'message erreur' : 'message'}>{message.texte}</div>}
     </div>

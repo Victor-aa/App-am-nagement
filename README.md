@@ -5,13 +5,16 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 ## Utiliser
 
 - **Projets** : l'accueil liste les projets, enregistrés automatiquement. Un nouveau projet part d'un véhicule de la bibliothèque, d'un GLB importé ou de cotes saisies, à partir desquelles l'application dessine le van.
+- **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Mesurer mon van** : une mesure à la fois, avec un schéma, ou sur une fiche PDF à emporter. La maquette, la place des meubles et les découpes suivent les cotes relevées ; l'habillage encore à poser est déduit.
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Équipements** : électricité, cuisine, eau, chauffage. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
+- **Poids et équilibre** : charge comparée au maximum de la carte grise, partage entre l'avant et l'arrière, la gauche et la droite, avec l'eau, les passagers et les bagages. Alerte en cas de dépassement ou de déséquilibre.
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
+- **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
@@ -47,6 +50,8 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
 
 Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
+
+Les masses publiées des véhicules et leurs sources sont dans `src/modele/masses.ts` ; un véhicule absent demande les chiffres de la carte grise.
 
 Toutes les longueurs sont en millimètres. Le format du catalogue est décrit par le type `Vehicule` dans `src/modele/types.ts`.
 Les modèles de véhicules sont des volumes simplifiés, non officiels ; certaines cotes sont estimées (`cotes_estimees`).

@@ -1,0 +1,24 @@
+.jauge { height: 9px; border-radius: 99px; background: var(--creux); overflow: hidden; }
+.jauge i { display: block; height: 100%; border-radius: 99px; background: var(--sapin); }
+.jauge.juste i { background: var(--cote); }
+.jauge.trop i { background: var(--danger); }
+.section[data-guide=poids] .total:first-of-type, .poids .total { border: 0; padding: 0; }
+.total b small { font-size: 13px; font-weight: 400; color: var(--encre2); }
+.equilibre { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; }
+.equilibre dt { color: var(--encre2); }
+.equilibre dd { text-align: right; font-weight: 550; }
+.alertes .grave { color: var(--danger); font-weight: 600; }
+.poids h4:not(:first-child) { margin-top: 12px; }
+.essieux { display: grid; margin-top: 12px; }
+.essieux > :not(summary) { margin-top: 8px; }
+.schema-poids { width: 100%; max-height: 330px; }
+.schema-poids text { fill: var(--encre2); font-family: var(--texte); }
+.schema-poids .fort { fill: var(--encre); font-weight: 650; }
+.schema-poids .roue { fill: var(--encre2); }
+.schema-poids .caisse { fill: var(--carte); stroke: var(--trait-fort); stroke-width: 14; }
+.schema-poids .plancher { fill: var(--creux); }
+.schema-poids .meuble { fill: var(--sapin-clair); stroke: var(--sapin); stroke-width: 9; }
+.schema-poids .toit { fill: none; stroke-dasharray: 40 30; }
+.schema-poids .axe { stroke: var(--trait-fort); stroke-width: 10; stroke-dasharray: 50 40; }
+.schema-poids .centre circle { fill: var(--cote); fill-opacity: .25; }
+.schema-poids .centre circle, .schema-poids .centre path { stroke: var(--cote); stroke-width: 20; }
