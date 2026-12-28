@@ -3,6 +3,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Vehicule } from '../modele/types'
+import { distanceVisible } from './portes3d'
 
 const draco = new DRACOLoader()
 const chargeur = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder)
@@ -75,17 +76,21 @@ export function fourgonSimplifie(v: Vehicule): THREE.Group {
   return g
 }
 
-export type ModeCarrosserie = 'coupe' | 'transparente' | 'pleine' | 'masquee'
+export type ModeCarrosserie = 'pleine' | 'transparente' | 'masquee'
+export type Paroi = 'toit' | 'gauche' | 'droite' | 'arriere'
+export const PAROIS: Paroi[] = ['toit', 'gauche', 'droite', 'arriere']
+
 const JAMAIS_COUPE = /plancher|passages?_de_roue|roues|cabine/i
 const HABILLAGE = /carrosserie|toit|vitrages|plafond|parois|porte/i
+const LOIN = 1e6
 
-/** Rend la carrosserie coupée, transparente, pleine ou masquée. */
+/** Carrosserie dont on retire des parois, comme une maison de poupée. */
 export class Carrosserie {
   readonly groupe: THREE.Group
-  private plans = Array.from({ length: 4 }, () => new THREE.Plane())
+  /** Plans de coupe, dans l'ordre de PAROIS et dans le repère de l'aménagement. */
+  private plans = [new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)].map((n) => new THREE.Plane(n, LOIN))
   private meshes: { mesh: THREE.Mesh; libre: boolean; habillage: boolean; origine: THREE.Material[] }[] = []
   private v: Vehicule
-  private mode: ModeCarrosserie = 'coupe'
 
   constructor(groupe: THREE.Group, v: Vehicule) {
     this.groupe = groupe
@@ -105,16 +110,16 @@ export class Carrosserie {
       mesh.raycast = () => {}
       this.meshes.push({ mesh, libre: JAMAIS_COUPE.test(nom), habillage: !nommes || HABILLAGE.test(nom), origine })
     })
-    this.appliquer(this.mode)
+    this.appliquer('pleine')
   }
 
   appliquer(mode: ModeCarrosserie) {
-    this.mode = mode
     for (const { mesh, libre, habillage, origine } of this.meshes) {
-      mesh.visible = !(mode === 'masquee' && habillage)
+      // Masquée : l'aménagement reste seul, sans roues ni cabine.
+      mesh.visible = mode !== 'masquee'
       const mats = origine.map((o) => {
         const m = o.clone() as THREE.MeshStandardMaterial
-        if (mode === 'coupe' && !libre) m.clippingPlanes = this.plans
+        if (!libre) m.clippingPlanes = this.plans
         if (mode === 'transparente' && habillage) {
           m.transparent = true
           m.opacity = Math.min(m.opacity, 0.22)
@@ -127,21 +132,30 @@ export class Carrosserie {
     }
   }
 
-  /** Ouvre les côtés tournés vers la caméra. Les plans sont dans le repère de l'aménagement. */
-  suivre(camera: THREE.Camera, centre: THREE.Vector3) {
-    if (this.mode !== 'coupe') return
+  /** Distance de la carrosserie opaque sous le rayon : ce qui est derrière n'est pas visible. */
+  distance(lanceur: THREE.Raycaster) {
+    return distanceVisible(this.meshes.filter((m) => m.habillage && !m.origine.some((o) => o.transparent)).map((m) => m.mesh), lanceur)
+  }
+
+  retirer(parois: ReadonlySet<Paroi>) {
     const c = this.v.chargement
     const demi = Math.min(c.largeur, ...(c.profil ?? []).map((p) => p.largeur)) / 2 - 2
     // La zone d'un véhicule importé est réglée à l'œil : on coupe plus large pour toujours voir l'intérieur.
-    const plan = this.v.perso ? Math.min(demi, this.v.dimensions.largeur * 0.36) : demi
-    const d = new THREE.Vector3()
-    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(d).negate().multiplyScalar(1e5)
-    else d.copy(camera.position).sub(centre)
-    const LOIN = 1e6
-    const n = d.clone().normalize()
-    this.plans[0].set(new THREE.Vector3(-1, 0, 0), n.x > 0.12 ? plan : LOIN)
-    this.plans[1].set(new THREE.Vector3(1, 0, 0), n.x < -0.12 ? plan : LOIN)
-    this.plans[2].set(new THREE.Vector3(0, -1, 0), n.y > 0.2 ? c.hauteur - 25 : LOIN)
-    this.plans[3].set(new THREE.Vector3(0, 0, 1), n.z < -0.12 ? c.longueur / 2 - 5 : LOIN)
+    const cote = this.v.perso ? Math.min(demi, this.v.dimensions.largeur * 0.36) : demi
+    const reculs: Record<Paroi, number> = { toit: c.hauteur - 25, gauche: cote, droite: cote, arriere: c.longueur / 2 - 5 }
+    PAROIS.forEach((p, i) => { this.plans[i].constant = parois.has(p) ? reculs[p] : LOIN })
   }
+}
+
+/** Parois placées entre la caméra et l'aménagement. */
+export function paroisGenantes(camera: THREE.Camera, centre: THREE.Vector3): Set<Paroi> {
+  const d = new THREE.Vector3()
+  if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(d).negate()
+  else d.copy(camera.position).sub(centre).normalize()
+  const r = new Set<Paroi>()
+  if (d.y > 0.2) r.add('toit')
+  if (d.x > 0.12) r.add('gauche')
+  if (d.x < -0.12) r.add('droite')
+  if (d.z < -0.12) r.add('arriere')
+  return r
 }

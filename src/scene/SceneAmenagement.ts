@@ -4,8 +4,9 @@ import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../m
 import { cote, cotesBoite } from './cotes'
 import { groupeMeuble, placerGroupe } from './pieces3d'
 import { Poignees } from './Poignees'
-import { Carrosserie, fourgonSimplifie, lireGLB, preparerModele, type ModeCarrosserie } from './vehicule3d'
-import { liberer, Vue3D } from './Vue3D'
+import { Portes, type Porte } from './portes3d'
+import { Carrosserie, fourgonSimplifie, lireGLB, paroisGenantes, preparerModele, type ModeCarrosserie, type Paroi } from './vehicule3d'
+import { liberer, Vue3D, type NomVue } from './Vue3D'
 
 const AIMANT = 35
 
@@ -61,6 +62,10 @@ export interface Rappels {
   redimensionner: (m: Meuble, taille: V3) => Meuble
   appliquerTaille: (id: string, meuble: Meuble, pos: V3) => void
   ouvrir: (id: string) => void
+  /** Parois retirées automatiquement, quand la caméra change de côté. */
+  parois: (p: ReadonlySet<Paroi>) => void
+  portes: (presentes: Porte[]) => void
+  basculerPorte: (p: Porte) => void
 }
 
 export class SceneAmenagement {
@@ -78,7 +83,13 @@ export class SceneAmenagement {
   private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; pos: V3; vertical: boolean; bouge: boolean } | null = null
   private clic: { x: number; y: number; id: string | null } | null = null
   private cleVehicule = ''
-  mode: ModeCarrosserie = 'coupe'
+  private mode: ModeCarrosserie = 'pleine'
+  /** Parois choisies à la main, ou null quand elles s'effacent toutes seules devant la caméra. */
+  private choix: ReadonlySet<Paroi> | null = null
+  private retirees = ''
+  private portes: Portes | null = null
+  private ouvertes: Record<Porte, boolean> = { laterale: false, arriere: false }
+  private interieur = false
   avecCotes = true
 
   constructor(conteneur: HTMLElement, rappels: Rappels) {
@@ -102,7 +113,7 @@ export class SceneAmenagement {
 
     this.vue.avantRendu.push(() => {
       const c = this.projet?.vehicule.chargement
-      if (c) this.carrosserie?.suivre(this.vue.camera, new THREE.Vector3(0, c.hauteur / 2, 0))
+      if (c) this.majParois(new THREE.Vector3(0, c.hauteur / 2, 0))
       this.poigneeHaut.scale.setScalar(this.vue.mmParPixel(this.poigneeHaut.position) * 9)
     })
     this.poignees.surEtirement = (e, fin) => this.etirer(e.axe, e.signe, e.delta, fin)
@@ -110,7 +121,14 @@ export class SceneAmenagement {
     el.addEventListener('pointerdown', this.appui, { capture: true })
     el.addEventListener('pointermove', this.mouvement)
     el.addEventListener('pointerup', this.relache)
-    el.addEventListener('dblclick', (e) => { const id = this.instanceSous(e); if (id) this.rappels.ouvrir(id) })
+    el.addEventListener('dblclick', (e) => {
+      const id = this.instanceSous(e)
+      const devant = this.vue.lanceur.intersectObjects([...this.groupes.values()].map((g) => g.groupe), true)[0]?.distance ?? Infinity
+      const porte = this.mode === 'masquee' ? null : this.portes?.sous(this.vue.lanceur)
+      if (porte && porte.distance < devant) this.rappels.basculerPorte(porte.porte)
+      else if (id) this.rappels.ouvrir(id)
+    })
+    el.addEventListener('wheel', (e) => { if (this.interieur) { e.preventDefault(); this.marcher(-Math.sign(e.deltaY) * 90, 0) } }, { passive: false })
   }
   private sol: THREE.Mesh
 
@@ -119,14 +137,19 @@ export class SceneAmenagement {
     const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue]))
     const modele = octets ? preparerModele(await lireGLB(octets), v) : fourgonSimplifie(v)
     if (this.cleVehicule !== cle || this.vue.detruit) return
+    this.portes?.arreter()
     if (this.carrosserie) { this.vue.scene.remove(this.carrosserie.groupe); liberer(this.carrosserie.groupe) }
     const { x, y, z } = v.chargement.position
     const g = new THREE.Group()
     modele.position.set(-x, -y, -z)
     g.add(modele)
+    this.portes = new Portes(modele, () => this.vue.demander())
     this.carrosserie = new Carrosserie(g, v)
     this.carrosserie.appliquer(this.mode)
     this.vue.scene.add(g)
+    this.retirees = '?'
+    for (const p of this.portes.presentes) this.portes.regler(p, this.ouvertes[p], true)
+    this.rappels.portes(this.portes.presentes)
     this.sol.position.y = -y - 2
     this.dessinerVolume(v)
     this.vue.demander()
@@ -162,6 +185,39 @@ export class SceneAmenagement {
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#0f6a78', transparent: true, opacity: 0.5 })))
     this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
   }
+
+  /** Choisit les parois à retirer ; null les laisse s'effacer devant la caméra. */
+  definirParois(p: ReadonlySet<Paroi> | null) { this.choix = p; this.retirees = '?'; this.vue.demander() }
+
+  private majParois(centre: THREE.Vector3) {
+    const p = this.choix ?? (this.interieur ? new Set<Paroi>() : paroisGenantes(this.vue.camera, centre))
+    const cle = [...p].join()
+    if (cle === this.retirees) return
+    this.retirees = cle
+    this.carrosserie?.retirer(p)
+    this.rappels.parois(p)
+  }
+
+  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.portes?.regler(p, ouverte) }
+
+  regarder(vue: NomVue) {
+    this.interieur = vue === 'interieur'
+    this.retirees = '?'
+    const c = this.projet?.vehicule.chargement
+    if (!this.interieur || !c) { this.vue.regarder(vue); this.habillerSelection(); return }
+    // Debout quand la hauteur le permet, sinon à hauteur d'une personne assise ou accroupie.
+    this.vue.entrer(new THREE.Vector3(0, Math.min(1600, c.hauteur * 0.78), -c.longueur / 2 - 150), new THREE.Vector3(0, -0.16, 1))
+    this.habillerSelection()
+  }
+
+  marcher(avant: number, droite: number) {
+    const c = this.projet?.vehicule.chargement
+    if (!this.interieur || !c) return
+    // On peut reculer derrière les portes arrière et avancer jusqu'aux sièges.
+    this.vue.marcher(avant, droite, new THREE.Box3(new THREE.Vector3(-c.largeur / 2 + 120, 0, -c.longueur / 2 - 1800), new THREE.Vector3(c.largeur / 2 - 120, c.hauteur, c.longueur / 2 + 250)))
+  }
+
+  private habillerSelection() { this.habiller(this.projet?.instances.find((i) => i.id === this.selection) ?? null) }
 
   definirMode(m: ModeCarrosserie) { this.mode = m; this.carrosserie?.appliquer(m); this.vue.demander() }
 
@@ -199,9 +255,10 @@ export class SceneAmenagement {
     this.contour.matrix.copy(m).multiply(new THREE.Matrix4().makeTranslation(centre)).multiply(new THREE.Matrix4().makeScale(centre.x, centre.y, centre.z))
     // Box3Helper recalcule sa matrice depuis sa boîte : on la fige sur la nôtre.
     this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
-    this.poignees.montrer(t, m)
+    this.poignees.montrer(this.interieur ? null : t, m)
+    this.poigneeHaut.visible = !this.interieur
     this.poigneeHaut.position.set(i.pos[0], i.pos[1] + t.y + 130, i.pos[2])
-    if (this.avecCotes) this.lignes.add(...cotesBoite(t, m, 70), ...this.ecarts(i))
+    if (this.avecCotes && !this.interieur) this.lignes.add(...cotesBoite(t, m, 70), ...this.ecarts(i))
     this.vue.demander()
   }
 
@@ -229,6 +286,8 @@ export class SceneAmenagement {
 
   private instanceSous(e: MouseEvent): string | null {
     const t = this.vue.rayon(e).intersectObjects([...this.groupes.values()].map((g) => g.groupe), true).find((x) => (x.object as THREE.Mesh).isMesh)
+    // Un meuble caché derrière la carrosserie ne se laisse pas attraper.
+    if (t && this.mode === 'pleine' && this.carrosserie && this.carrosserie.distance(this.vue.lanceur) < t.distance - 5) return null
     for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return o.userData.instance
     return null
   }
@@ -240,7 +299,8 @@ export class SceneAmenagement {
     const vertical = this.poigneeHaut.visible && this.vue.rayon(e).intersectObject(this.poigneeHaut).length > 0
     const id = vertical ? this.selection : this.instanceSous(e)
     this.clic = { x: e.clientX, y: e.clientY, id }
-    if (!id) return
+    // À l'intérieur, glisser sert à tourner la tête.
+    if (!id || this.interieur) return
     const i = this.projet.instances.find((x) => x.id === id)!
     this.vue.orbite.enabled = false
     el.setPointerCapture(e.pointerId)
@@ -328,5 +388,5 @@ export class SceneAmenagement {
     return p ? [p.x, p.z] : null
   }
 
-  detruire() { this.vue.detruire() }
+  detruire() { this.portes?.arreter(); this.vue.detruire() }
 }

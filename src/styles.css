@@ -104,11 +104,15 @@ h4 { font: 600 16px var(--etroit); margin-top: 8px; }
 .cote { font: 600 14px/1 var(--etroit); padding: 3px 5px; border-radius: 3px; background: #fff; color: var(--cote); box-shadow: 0 0 0 1px #c2410c55; }
 .cote-espace { color: var(--petrole); box-shadow: 0 0 0 1px #0f6a7855; }
 .outils { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
-.groupe { display: flex; align-items: center; background: #fff; border-radius: 6px; padding: 3px; pointer-events: auto; box-shadow: 0 1px 3px #1c2b2c2e; }
+.groupe { gap: 2px; display: flex; align-items: center; background: #fff; border-radius: 6px; padding: 3px; pointer-events: auto; box-shadow: 0 1px 3px #1c2b2c2e; }
 .groupe button { border: 0; background: none; padding: 5px 10px; border-radius: 4px; }
 .groupe button:hover { background: #ebf0ef; }
+.groupe > span { padding: 0 4px 0 9px; color: var(--encre2); font-size: 13px; }
+.groupe button:disabled { pointer-events: none; }
+.astuce { position: absolute; bottom: 16px; left: 50%; translate: -50% 0; background: var(--encre); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; pointer-events: none; }
 .groupe [aria-pressed=true] { background: var(--encre); color: #fff; }
 .groupe [aria-pressed=true]:hover { background: var(--encre); }
+.groupe .auto[aria-pressed=true] { background: #dfe7e6; color: var(--encre); }
 kbd { font: 600 12px var(--etroit); opacity: .6; margin-left: 6px; }
 .eclate { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 .eclate input { width: 90px; padding: 0; accent-color: var(--petrole); }

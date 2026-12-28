@@ -4,6 +4,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 
 ## Utiliser
 
+- **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
 - **Bois et découpe** : quantités à acheter, plans de découpe avec l'ordre des coupes, export PDF et CSV.
