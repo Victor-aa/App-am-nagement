@@ -104,7 +104,11 @@ function ouvrir() {
   })
   f.removeMenu()
   f.once('ready-to-show', () => { if (!process.env.ATELIER_TEST) f.maximize(); f.show() })
-  f.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Aucune page ne s'ouvre dans l'application. Seuls les sites officiels français partent dans le navigateur.
+  f.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/([\w-]+\.)+gouv\.fr\//.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
   f.webContents.on('will-navigate', (e) => e.preventDefault())
   void f.loadURL(`${ORIGINE}/index.html`)
 }
