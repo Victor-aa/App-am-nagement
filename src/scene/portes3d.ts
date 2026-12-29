@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { reste } from './coupe'
 
 export type Porte = 'laterale' | 'arriere'
 const DUREE = 420
@@ -33,7 +34,7 @@ function boite(l: THREE.Mesh[]) {
   return b
 }
 
-/** Distance du premier point visible touché : les parties retirées par un plan de coupe ne comptent pas. */
+/** Distance du premier point visible touché : les parties retirées par la coupe ne comptent pas. */
 export function distanceVisible(l: THREE.Mesh[], lanceur: THREE.Raycaster): number {
   const t: THREE.Intersection[] = []
   let d = Infinity
@@ -42,8 +43,8 @@ export function distanceVisible(l: THREE.Mesh[], lanceur: THREE.Raycaster): numb
     t.length = 0
     // Ces objets ignorent d'ordinaire le pointeur : on appelle le test d'origine.
     THREE.Mesh.prototype.raycast.call(m, lanceur, t)
-    const plans = (Array.isArray(m.material) ? m.material[0] : m.material).clippingPlanes ?? []
-    for (const x of t) if (x.distance < d && plans.every((p) => p.distanceToPoint(x.point) >= 0)) d = x.distance
+    const matiere = Array.isArray(m.material) ? m.material[0] : m.material
+    for (const x of t) if (x.distance < d && reste(matiere, x.point)) d = x.distance
   }
   return d
 }
