@@ -255,7 +255,9 @@ export interface ReglagesElectricite {
   /** Réglages par appareil, voir cleReglage dans electricite.ts. */
   appareils?: Record<string, { watts?: number; heures?: number }>
   /** Appareils ajoutés à la main. */
-  autres?: { id: string; nom: string; watts: number; heures: number }[]
+  autres?: { id: string; nom: string; watts: number; heures: number; /** Voir APPAREILS dans electricite.ts. */ type?: string; /** En 230 V par le convertisseur, ou en 12 V ; absent : inconnu. */ secteur?: boolean }[]
+  /** Équipements de la bibliothèque comptés avant d'être placés dans le van, par clé d'usage. */
+  prevus?: string[]
 }
 
 /** Usage de l'eau et du gaz. Les valeurs absentes sont celles proposées par l'application. */
