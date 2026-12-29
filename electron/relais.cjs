@@ -1,9 +1,10 @@
-// Serveur MCP (stdio) lancé par Claude, avec le programme de l'application en mode Node.
+// Serveur MCP (stdio) lancé par Claude ou par un assistant vocal, avec le programme de l'application en mode Node.
 // Il transmet chaque appel à l'application, et l'ouvre si elle est fermée.
 const net = require('node:net')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
-const { OUTILS, CONSIGNES } = require('./outils.cjs')
+// « --assistant » : outils réduits, pour un assistant vocal qui tourne avec un petit modèle local.
+const { OUTILS, CONSIGNES } = require(process.argv.includes('--assistant') ? './outils-assistant.cjs' : './outils.cjs')
 const { TUYAU, lignes } = require('./tuyau.cjs')
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
