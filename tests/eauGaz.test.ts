@@ -32,6 +32,15 @@ describe('autonomie en eau et gaz', () => {
     expect([dehors.propre.parJour, dehors.usee.parJour]).toEqual([40, 14])
   })
 
+  it('explique le calcul avec les nombres saisis', () => {
+    const douche = (douches: number, passagers: number, l = 5) => { const x = bilan([], { poids: { passagers }, eauGaz: { douches, usages: { douche: { litres: l } } } }).eau.find((y) => y.cle === 'douche')!; return [x.parJour, x.calcul] }
+    expect(douche(7, 1)).toEqual([10, '2 personnes × 1 douche par jour × 5 L'])
+    expect(douche(7, 0)).toEqual([5, '1 personne × 1 douche par jour × 5 L'])
+    expect(douche(14, 0)[1]).toBe('1 personne × 2 douches par jour × 5 L')
+    expect(douche(3, 1, 7)).toEqual([6, '2 personnes × 3 douches par semaine × 7 L, divisé par 7 jours'])
+    expect(douche(0, 1)[1]).toBe('2 personnes × 0 douche par semaine × 5 L')
+  })
+
   it('lit la contenance de chaque modèle de la bibliothèque', () => {
     for (const [id, cle, reserve, fois] of [['eqjerrican', 'litres', 'propre', 1], ['eqeau', 'litres', 'propre', 1], ['eqeausale', 'litres', 'usee', 1], ['eqcartouche', 'gaz', 'gaz', 1], ['eqgaz', 'gaz', 'gaz', 1000]] as const)
       for (const v of modele(id)!.modeles!) expect(bilan([[id, v.params]]).reserves[reserve].quantite, v.nom).toBe(v.params[cle] * fois)

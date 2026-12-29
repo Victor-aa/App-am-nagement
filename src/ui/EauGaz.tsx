@@ -2,7 +2,7 @@ import '../electricite.css'
 import { Droplets, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { changerEauGaz, changerPoids, dire, poserMeuble, useEtat } from '../etat/etat'
-import { bilanEauGaz, reglagesEauGaz, texteJours, type BilanEauGaz, type LigneEau, type LigneGaz, type NomReserve } from '../modele/eauGaz'
+import { bilanEauGaz, reglagesEauGaz, texteJours, textePersonnes, type BilanEauGaz, type LigneEau, type LigneGaz, type NomReserve } from '../modele/eauGaz'
 import { construireMeuble, modele, varianteQuiSuffit } from '../modele/meublesPrets'
 import type { Projet } from '../modele/types'
 import { nouvelId } from '../modele/types'
@@ -22,7 +22,7 @@ function Chiffres({ b }: { b: BilanEauGaz }) {
   const placees = CLES.filter((k) => b.reserves[k].nombre)
   if (!placees.length) return null
   return <>
-    {b.premiere && <p className="total"><span>Tu tiens</span><b>{texteJours(b.reserves[b.premiere].jours)}</b></p>}
+    {b.premiere && <p className="total"><span>{b.personnes > 1 ? 'Vous tenez' : 'Tu tiens'}, à {textePersonnes(b.personnes)}</span><b>{texteJours(b.reserves[b.premiere].jours)}</b></p>}
     <dl className="equilibre">{placees.map((k) => <div key={k} style={{ display: 'contents' }}><dt>{NOMS[k].nom}, {NOMS[k].ecrire(b.reserves[k].quantite)}</dt><dd>{texteJours(b.reserves[k].jours)}</dd></div>)}</dl>
     {b.premiere && placees.length > 1 && <p className="aide">Au bout de ce temps, {NOMS[b.premiere].fin}.</p>}
   </>
@@ -79,19 +79,20 @@ function FenetreEauGaz({ projet, b, fermer }: { projet: Projet; b: BilanEauGaz; 
       <div className="colonnes electricite">
         <div>
           <h4>Ton voyage</h4>
-          <Cote nom="Personnes" valeur={b.personnes} unite="" min={1} max={9} pas={1} note="Le même nombre sert au calcul du poids." surChange={(n) => changerPoids({ passagers: Math.round(n) - 1 })} />
+          <Cote nom="Personnes" valeur={b.personnes} unite="" min={1} max={9} pas={1} note={`Toi compris. ${projet.poids?.passagers === undefined ? '2 au départ : mets 1 si tu voyages sans passager. ' : ''}Le même nombre sert au calcul du poids.`} surChange={(n) => changerPoids({ passagers: Math.round(n) - 1 })} />
           <Cote nom="Douches par personne et par semaine" valeur={r.douches} unite="" min={0} max={21} pas={1} surChange={(douches) => changerEauGaz({ douches })} />
           <Cote nom="Jours à tenir" valeur={r.jours} unite="" min={0.5} max={30} pas={0.5} note="Sans remplir, vider ni changer de bouteille." surChange={(j) => changerEauGaz({ jours: j })} />
 
           <h4>L’eau que tu utilises</h4>
           <div className="conso"><table>
-            <thead><tr><th>Usage</th><th>Quantité</th><th>Va aux eaux usées</th><th className="n">Par jour</th></tr></thead>
+            <thead><tr><th>Usage</th><th>Quantité</th><th>Va aux eaux usées</th><th className="n">Par jour,<br />{textePersonnes(b.personnes)}</th></tr></thead>
             <tbody>{b.eau.map((l) => <tr key={l.cle}>
-              <td>{l.libre ? <Texte cache nom="Nom de l’usage" valeur={l.nom} surChange={(nom) => changerEauGaz({ eauAutres: r.eauAutres.map((a) => (a.id === l.cle ? { ...a, nom } : a)) })} /> : <>{l.nom}<small>{l.note}</small></>}</td>
+              <td>{l.libre ? <Texte cache nom="Nom de l’usage" valeur={l.nom} surChange={(nom) => changerEauGaz({ eauAutres: r.eauAutres.map((a) => (a.id === l.cle ? { ...a, nom } : a)) })} /> : <>{l.nom}<small>{l.calcul!.replace(/ (L|personnes?)(?![a-z])/g, '\u00a0$1')}{l.note && <><br />{l.note}</>}</small></>}</td>
               <td><Cote nom={`Litres, ${l.nom}`} valeur={l.litres} unite="L" min={0} max={200} pas={0.5} surChange={(n) => reglerEau(l, { litres: n })} /></td>
               <td><input type="checkbox" aria-label={`${l.nom} : va aux eaux usées`} checked={l.usee} onChange={(e) => reglerEau(l, { usee: e.target.checked })} /></td>
               <td className="n">{litres(l.parJour)}{l.libre && retirer(l.nom, () => changerEauGaz({ eauAutres: r.eauAutres.filter((a) => a.id !== l.cle) }))}</td>
-            </tr>)}</tbody>
+            </tr>)}
+              <tr><td colSpan={3}><b>Total</b></td><td className="n"><b>{litres(b.reserves.propre.parJour)}</b></td></tr></tbody>
           </table></div>
           <button onClick={() => changerEauGaz({ eauAutres: [...r.eauAutres, { id: nouvelId('w'), nom: 'Autre usage', litres: 2, usee: false }] })}><Plus />Ajouter un usage</button>
 
