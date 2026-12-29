@@ -256,6 +256,18 @@ export interface ReglagesElectricite {
   autres?: { id: string; nom: string; watts: number; heures: number }[]
 }
 
+/** Préparation du dossier d'homologation en camping-car : ce que l'application ne peut pas deviner. */
+export interface ReglagesHomologation {
+  /** Places assises en roulant, conducteur compris : ligne S.1 de la carte grise. */
+  places?: number
+  /** Siège, banquette ou embase tournante ajouté ou modifié, et utilisé en roulant. */
+  sieges?: boolean
+  /** Montant, traverse, cloison de cabine, toit relevable ou suspension modifiés. */
+  structure?: boolean
+  /** Pièces du dossier déjà réunies, par numéro. */
+  pretes?: number[]
+}
+
 export interface Projet {
   version: 1
   nom: string
@@ -269,6 +281,7 @@ export interface Projet {
   electricite?: ReglagesElectricite
   /** Points de la vérification que l'utilisateur a mis de côté, par clé. */
   vus?: string[]
+  homologation?: ReglagesHomologation
   /** Masses saisies, par identifiant de véhicule. */
   masses?: Record<string, Masses>
 }

@@ -223,7 +223,7 @@ export function aerationPlacee(p: Projet): { haute: number; basse: number; malPl
   return r
 }
 
-const FLAMME = /^(réchaud|plaque de cuisson)/i, RESERVE = /^(bouteille|cartouche) de gaz/i, CHAUFFAGE = /^chauffage/i
+export const FLAMME = /^(réchaud|plaque de cuisson)/i, RESERVE = /^(bouteille|cartouche) de gaz/i, CHAUFFAGE = /^chauffage/i
 
 function gazEtAir(p: Projet): Constat[] {
   const res: Constat[] = [], l = instancesReelles(p), v = p.vehicule
@@ -336,7 +336,7 @@ let dernier: { p: Projet; l: Constat[] } | null = null
 function memeProjet(a: Projet, b: Projet) {
   if (a === b) return true
   const memes = <T extends object>(x: T, y: T, sauf: (keyof T)[]) => ([...new Set([...Object.keys(x), ...Object.keys(y)])] as (keyof T)[]).every((k) => sauf.includes(k) || x[k] === y[k])
-  return memes(a, b, ['instances', 'vus', 'nom', 'prix']) && a.instances.length === b.instances.length && a.instances.every((i, k) => i === b.instances[k] || memes(i, b.instances[k], ['ouvert']))
+  return memes(a, b, ['instances', 'vus', 'nom', 'prix', 'homologation']) && a.instances.length === b.instances.length && a.instances.every((i, k) => i === b.instances[k] || memes(i, b.instances[k], ['ouvert']))
 }
 
 /** Tous les constats du projet, les plus graves d'abord. */
