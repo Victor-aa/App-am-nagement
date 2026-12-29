@@ -1,9 +1,10 @@
 import '../notice.css'
-import { FileDown, Printer, TriangleAlert } from 'lucide-react'
+import { FileDown, Printer, TriangleAlert, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { dire, useEtat } from '../etat/etat'
 import { nomFichier } from '../etat/fichiers'
 import { adaptation, instancesReelles } from '../modele/adaptation'
+import { cablage } from '../modele/cablage'
 import { accorder, listeDebit, type Ligne } from '../modele/debit'
 import { notice, seMonte, vissage, type EtapeNotice, type Notice as Montage } from '../modele/notice'
 import type { Instance, Materiau, Piece, Quincaillerie } from '../modele/types'
@@ -12,6 +13,7 @@ import { pont } from '../plateforme'
 import { dessinerNotice, FORMAT, type Dessin } from '../scene/dessins'
 import { mm, Section } from './commun'
 import { Precautions } from './Courses'
+import { SchemaElectrique } from './Schema'
 import { lettreDe, teinte } from './teintes'
 
 const lettre = (n: Montage) => lettreDe(n.lignes[0].repere)
@@ -20,32 +22,36 @@ const Repere = ({ r }: { r: string }) => <i className="repere" style={{ backgrou
 const avecReperes = (t: string, connus: Set<string>): ReactNode => t.split(/\b([A-Z]+\d+)\b/).map((x, k) => (k % 2 && connus.has(x) ? <b key={k}>{x}</b> : x))
 
 export function Notice() {
-  const { projet, selection } = useEtat()
+  const { projet, selection, schema } = useEtat()
   const [tous, setTous] = useState(false)
   const [prets, setPrets] = useState<ReadonlySet<string>>(new Set())
   const reelles = useMemo(() => instancesReelles(projet), [projet.instances, projet.vehicule])
   const meubles = reelles.flatMap((i, rang) => (seMonte(i.meuble) ? [{ i, rang }] : []))
   const appareils = reelles.filter((i) => !seMonte(i.meuble))
+  const cables = useMemo(() => cablage(projet), [projet])
+  const electrique = !!cables && (schema || !meubles.length)
   const choisi = meubles.find((x) => x.i.id === selection) ?? meubles[0]
-  const montres = tous ? meubles : choisi ? [choisi] : []
+  const montres = electrique ? [] : tous ? meubles : choisi ? [choisi] : []
   const pret = useCallback((id: string, oui: boolean) => setPrets((s) => { const n = new Set(s); if (oui) n.add(id); else n.delete(id); return n }), [])
-  const complet = montres.length > 0 && montres.every((x) => prets.has(x.i.id))
-  const titre = `${nomFichier(projet.nom)} - montage${tous || !choisi ? '' : ` ${nomFichier(choisi.i.meuble.nom)}`}`
+  const complet = electrique || montres.length > 0 && montres.every((x) => prets.has(x.i.id))
+  const titre = electrique ? `${nomFichier(projet.nom)} - schéma électrique` : `${nomFichier(projet.nom)} - montage${tous || !choisi ? '' : ` ${nomFichier(choisi.i.meuble.nom)}`}`
 
-  if (!meubles.length) return <main className="debit notice"><div className="vide pleine"><h2>Rien à monter pour l’instant</h2>
-    <p>Place un meuble dans ton véhicule : sa notice de montage apparaît ici.</p></div></main>
+  if (!meubles.length && !cables) return <main className="debit notice"><div className="vide pleine"><h2>Rien à monter pour l’instant</h2>
+    <p>Place un meuble dans ton véhicule : sa notice de montage apparaît ici. Le schéma électrique vient avec le premier appareil électrique.</p></div></main>
   return (
     <main className="debit notice">
       <aside className="panneau">
         <div className="defile">
-          <Section titre="Meubles à monter">
+          {cables && <Section titre="Électricité"><ul className="liste"><li aria-current={electrique || undefined}>
+            <button onClick={() => useEtat.setState({ schema: true })}><Zap /><span>Schéma électrique</span></button></li></ul></Section>}
+          {meubles.length > 0 && <Section titre="Meubles à monter">
             <ul className="liste">
-              {meubles.map(({ i, rang }) => <li key={i.id} aria-current={(!tous && i.id === choisi.i.id) || undefined}>
-                <button onClick={() => { setTous(false); useEtat.setState({ selection: i.id }) }}><LettreDe rang={rang} i={i} /><span>{i.meuble.nom}</span></button></li>)}
-              {meubles.length > 1 && <li aria-current={tous || undefined}><button onClick={() => setTous(true)}><span>Tous les meubles à la suite</span></button></li>}
+              {meubles.map(({ i, rang }) => <li key={i.id} aria-current={(!electrique && !tous && i.id === choisi.i.id) || undefined}>
+                <button onClick={() => { setTous(false); useEtat.setState({ selection: i.id, schema: false }) }}><LettreDe rang={rang} i={i} /><span>{i.meuble.nom}</span></button></li>)}
+              {meubles.length > 1 && <li aria-current={(!electrique && tous) || undefined}><button onClick={() => { setTous(true); useEtat.setState({ schema: false }) }}><span>Tous les meubles à la suite</span></button></li>}
             </ul>
             <p className="aide">Les repères, comme A1 ou B3, sont ceux des plans de découpe.</p>
-          </Section>
+          </Section>}
           {appareils.length > 0 && <Section titre="Sans notice"><p className="aide">{[...new Set(appareils.map((i) => i.meuble.nom))].join(', ')} : suis la notice du fabricant.</p></Section>}
           <div className="actions">
             <button className="principal" disabled={!complet} onClick={() => void pont.pdf(titre).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />Exporter en PDF</button>
@@ -54,6 +60,7 @@ export function Notice() {
         </div>
       </aside>
       <div className="feuilles">
+        {electrique && <SchemaElectrique c={cables} />}
         {montres.map(({ i, rang }) => <Document key={i.id} i={i} rang={rang} origine={projet.instances[rang]} pret={pret} />)}
       </div>
     </main>

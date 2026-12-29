@@ -51,6 +51,8 @@ interface Etat {
   /** Chiffres de carte grise déjà saisis, par véhicule : ils servent à tous les projets. */
   masses: Record<string, Masses>
   message: Message | null
+  /** L'onglet Montage montre le schéma électrique plutôt qu'un meuble. */
+  schema: boolean
 }
 
 export const VEHICULE_DE_SECOURS: Vehicule = {
@@ -66,7 +68,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 
 export const useEtat = create<Etat>()(() => ({
   pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
-  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null,
+  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null, schema: false,
 }))
 
 const set = useEtat.setState

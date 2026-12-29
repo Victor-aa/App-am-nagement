@@ -1,0 +1,51 @@
+.schema-cadre { overflow-x: auto; }
+.feuille .schema-elec { min-width: 860px; display: block; }
+.schema-elec text { font-size: 16px; fill: #24211c; }
+.schema-elec .boite rect { fill: #fbfaf7; stroke: #6d675c; stroke-width: 1.5; }
+.schema-elec .boite text { text-anchor: middle; font-weight: 600; }
+.schema-elec .boite .second { font-weight: 400; fill: #5d574c; font-size: 14px; }
+.schema-elec .absent rect { fill: #fdf1ea; stroke: #a8481f; stroke-width: 2; stroke-dasharray: 7 5; }
+.schema-elec .absent .second { fill: #a8481f; font-weight: 600; }
+.schema-elec .plus, .schema-elec .moins, .schema-elec .secteur { fill: none; stroke-width: 3.2; }
+.schema-elec .plus { stroke: #c02a22; }
+.schema-elec .moins { stroke: #24211c; stroke-width: 2.4; }
+.schema-elec .secteur { stroke: #2a62a8; stroke-width: 4; stroke-dasharray: 10 4; }
+.schema-elec .barre-plus { fill: #c02a22; }
+.schema-elec .barre-moins { fill: #24211c; }
+.schema-elec .nom-barre { font-weight: 700; text-anchor: middle; font-size: 18px; }
+.schema-elec .rouge { fill: #c02a22; }
+.schema-elec .noir { fill: #24211c; }
+.schema-elec .fusible rect { fill: #fff; stroke: #c02a22; stroke-width: 2; }
+.schema-elec .fusible path { stroke: #c02a22; stroke-width: 2; }
+.schema-elec .fusible text { text-anchor: middle; font-weight: 700; font-size: 14px; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.schema-elec .rond { fill: #2c5f4c; }
+.schema-elec .numero-fil { fill: #fff; font-weight: 700; font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+.schema-elec .cable { font-size: 14px; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.schema-elec .coupe { fill: #fff; stroke: #24211c; stroke-width: 2; }
+.schema-legende { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--encre2); }
+.schema-legende span { display: flex; align-items: center; gap: 7px; }
+.feuille .schema-legende svg { width: 28px; height: 16px; flex: none; }
+/* À l'écran, ce qui manque se lit avant le dessin ; imprimé, le dessin reste sur la première page. */
+.schema-doc .doc-titre { order: -2; }
+.schema-doc .a-corriger { order: -1; }
+.fils td { vertical-align: baseline; }
+.fils small { color: var(--encre2); }
+.fils .court { color: var(--cote); }
+.fils .numero-ligne { display: inline-block; min-width: 24px; text-align: center; font-weight: 700; border-radius: 99px; background: #2c5f4c; color: #fff; font-size: 12.5px; padding: 2px 6px; }
+.etapes-elec { display: grid; gap: 7px; padding-left: 20px; list-style: decimal; }
+.a-ajouter { display: grid; gap: 9px; margin-top: 8px; }
+.a-ajouter li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.a-ajouter span { flex: 1 1 260px; }
+
+@media print {
+  .schema-doc .doc-titre h1 { font-size: 24px; }
+  .schema-doc .doc-titre { margin-bottom: 3mm; }
+  .schema-doc.document .feuille.feuille { break-before: auto; border-radius: 0; margin-top: 5mm; }
+  .schema-doc .alerte-bloc { margin-top: 4mm; padding: 9px 13px; font-size: 11.5px; break-inside: avoid; }
+  .schema-doc .a-ajouter button { display: none; }
+  .schema-doc .schema-cadre { overflow: visible; }
+  .schema-doc .feuille .schema-elec { min-width: 0; max-height: 116mm; }
+  .schema-doc.document .feuille.feuille.saut { break-before: page; margin-top: 0; }
+  .schema-doc.document .a-corriger ~ .feuille.feuille.saut { break-before: auto; margin-top: 5mm; }
+  .schema-doc .garde { break-inside: avoid; }
+}

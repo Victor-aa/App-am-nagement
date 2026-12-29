@@ -67,7 +67,7 @@ export interface LigneConso {
   /** Ajouté à la main, sans équipement placé dans le van. */
   libre?: boolean
 }
-export interface AlerteElectrique { grave: boolean; texte: string }
+export interface AlerteElectrique { grave: boolean; texte: string; /** Touche au branchement : elle est reprise à côté du schéma électrique. */ branchement?: boolean }
 
 export interface BilanElectrique {
   lignes: LigneConso[]
@@ -150,22 +150,22 @@ export function bilanElectrique(p: Projet): BilanElectrique {
   const conseilBatterie = dizaine((conso * r.jours) / VOLTS / (r.utile / 100))
 
   const alertes: AlerteElectrique[] = []
-  const alerter = (grave: boolean, texte: string) => alertes.push({ grave, texte })
+  const alerter = (grave: boolean, texte: string, branchement = false) => alertes.push({ grave, texte, ...(branchement && { branchement }) })
   if (conso > 0 && !ah) alerter(false, 'Aucune batterie n’est placée dans le van : ajoutes-en une pour alimenter tes appareils.')
   if (ah && jours(batterie.utiles, conso - soleil - route) < 1) alerter(true, 'La batterie se vide en moins d’une journée.')
   const admis = somme(/^régulateur solaire.*?(\d+\/\d+)/i, (m) => REGULATEURS[m[1]] ?? 0), regulateurs = nombre(/^régulateur solaire/i)
   if (panneaux && !regulateurs) alerter(true, 'Il manque un régulateur solaire : un panneau ne se branche jamais directement sur la batterie.')
-  else if (admis && panneaux > admis) alerter(true, `Le régulateur solaire admet ${admis} W, pour ${panneaux} W de panneaux. Choisis un modèle plus puissant dans ses options.`)
+  else if (admis && panneaux > admis) alerter(true, `Le régulateur solaire admet ${admis} W, pour ${panneaux} W de panneaux. Choisis un modèle plus puissant dans ses options.`, true)
   if (panneaux && !ah) alerter(false, 'Le panneau solaire n’a pas de batterie à charger.')
   const convertisseur = Math.max(0, ...liste.map(([nom]) => Number(/^convertisseur.*?(\d+) ?W\b/i.exec(nom)?.[1] ?? 0)))
   if (nombre(/^prise 230 ?V/i) && !convertisseur) alerter(true, 'Une prise 230 V ne marche qu’avec un convertisseur 230 V branché sur la batterie : ajoutes-en un.')
   if (nombre(/^prise allume-cigare/i) < p.instances.filter((i) => i.meuble.modele === 'eqglaciere' && i.meuble.params?.branchement === 1).length)
     alerter(false, 'La glacière se branche sur une prise allume-cigare 12 V : ajoutes-en une, ou choisis « Câble direct » dans ses options.')
   const secteur = lignes.find((l) => l.cle === 'secteur')
-  if (secteur && convertisseur && secteur.watts > convertisseur) alerter(true, `Tes appareils en 230 V demandent ${secteur.watts} W : le convertisseur s’arrête à ${convertisseur} W.`)
+  if (secteur && convertisseur && secteur.watts > convertisseur) alerter(true, `Tes appareils en 230 V demandent ${secteur.watts} W : le convertisseur s’arrête à ${convertisseur} W.`, true)
   const amperes = (lignes.reduce((s, l) => s + (l.cle === 'secteur' ? 0 : l.nombre * l.watts), 0) + Math.max(convertisseur, secteur?.watts ?? 0) / RENDEMENT_CONVERTISSEUR) / 12
   const admisBatterie = somme(BATTERIE, (m) => amperesBatterie(Number(m[1] ?? 100)))
-  if (ah && amperes > admisBatterie) alerter(true, `Tout allumé en même temps, il passerait environ ${Math.round(amperes)} A. Le câble et le fusible de batterie de la liste de courses sont comptés pour ${admisBatterie} A : à faire recalculer.`)
+  if (ah && amperes > admisBatterie) alerter(true, `Tout allumé en même temps, il passerait environ ${Math.round(amperes)} A. Le câble et le fusible de batterie de la liste de courses sont comptés pour ${admisBatterie} A : à faire recalculer.`, true)
 
   return {
     lignes, conso, batterie, panneaux, soleil, route, alertes, conseilPanneaux, conseilBatterie,
