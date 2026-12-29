@@ -6,7 +6,7 @@ import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/con
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Couche, Habillage, Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Couche, Habillage, Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesEauGaz, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -322,6 +322,9 @@ export const mettreDeCote = (cle: string, oui: boolean) => modifierProjet((p) =>
   const vus = (p.vus ?? []).filter((x) => x !== cle)
   return { ...p, vus: oui ? [...vus, cle] : vus }
 })
+
+/** Réglage de l'eau et du gaz ; undefined revient à la valeur proposée. */
+export const changerEauGaz = (c: ReglagesEauGaz) => modifierProjet((p) => ({ ...p, eauGaz: propre({ ...p.eauGaz, ...c }) }))
 
 /** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
 export function changerMasses(c: Masses) {

@@ -18,6 +18,7 @@ import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
+import { ResumeEauGaz } from './EauGaz'
 import { ResumeElectricite } from './Electricite'
 import { ResumeHabillage } from './Habillage'
 import { Photos } from './Photos'
@@ -308,6 +309,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeVerification mesurer={mesurer} />
         <ResumePoids />
         <ResumeElectricite />
+        <ResumeEauGaz />
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>

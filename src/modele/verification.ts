@@ -2,6 +2,7 @@
 import { instancesReelles, paroiEstimee } from './adaptation'
 import { auMoment, couchages, pointsPieces } from './comparaison'
 import { controler, largeurA } from './controles'
+import { bilanEauGaz } from './eauGaz'
 import { bilanElectrique } from './electricite'
 import { toutMesure } from './mesures'
 import { controlerOuvertures, mouvements } from './ouvertures'
@@ -304,6 +305,14 @@ function eau(p: Projet): Constat[] {
   return res
 }
 
+/** Réserves mal choisies ou trop courtes ; leur absence est déjà signalée par eau et gazEtAir. */
+function reservesEauGaz(p: Projet): Constat[] {
+  return bilanEauGaz(p).alertes.filter((a) => !/\|absente?$/.test(a.cle)).map((a) => ({
+    cle: `reserve|${a.cle}`, theme: a.cle.startsWith('gaz') ? 'gaz' : 'eau', niveau: a.grave ? 'attention' : 'conseil', texte: a.texte,
+    ...(a.cle === 'gaz|plaque' && { ajouter: ['eqgaz'] }), ...(!a.grave && { estime: 'Consommations estimées tant que tu ne les as pas réglées, dans « Eau et gaz ».' }),
+  }))
+}
+
 const repris = (theme: Theme, l: { grave: boolean; texte: string }[], estime?: string): Constat[] =>
   l.map((a) => ({ cle: `${theme}|${sansNombre(a.texte)}`, theme, niveau: a.grave ? 'grave' : 'attention', texte: a.texte, estime }))
 
@@ -316,7 +325,7 @@ function poids(p: Projet): Constat[] {
 const solidite = (p: Projet): Constat[] => verifierSolidite(p).map((c) => ({ ...c, texte: `${nomDe(p.instances, c.instance!)} : ${c.texte}` }))
 
 /** Contrôles réunis dans la liste. Pour en ajouter un : une fonction `(p: Projet) => Constat[]`, et une ligne ici. */
-export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), poids]
+export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, reservesEauGaz, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), poids]
 
 const ORDRE: Record<Niveau, number> = { grave: 0, attention: 1, conseil: 2 }
 let dernier: { p: Projet; l: Constat[] } | null = null

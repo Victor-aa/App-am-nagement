@@ -249,6 +249,13 @@ await page.locator('dialog .total', { hasText: /40\d Wh/ }).waitFor()
 await page.screenshot({ path: 'essai-electricite.png' })
 await page.locator('dialog button', { hasText: 'Ajouter un panneau' }).click()
 await page.locator('.message', { hasText: 'Panneau solaire et régulateur' }).waitFor()
+await page.keyboard.press('Escape')
+await page.locator('[data-guide=eaugaz] button').click()
+await page.locator('dialog .cote-champ', { hasText: 'Jours à tenir' }).locator('input').fill('2')
+await page.keyboard.press('Enter')
+await page.screenshot({ path: 'essai-eau-gaz.png' })
+await page.locator('dialog button', { hasText: 'Ajouter un réservoir d’eau propre' }).click()
+await page.locator('.message', { hasText: 'eau propre' }).waitFor()
 await app.close()
 if (process.platform === 'win32') {
   // Application fermée : le relais l'ouvre par l'Explorateur, avec le vrai dossier personnel.
