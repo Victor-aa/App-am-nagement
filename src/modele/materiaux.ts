@@ -20,5 +20,13 @@ export const MATERIAUX_DE_BASE: Materiau[] = [
   barre('tasseau27', 'Tasseau sapin 27 × 27 mm', 27, 27, 2400, 450, '#e8c78e'),
   barre('tasseau45', 'Chevron sapin 45 × 45 mm', 45, 45, 2400, 450, '#e2bd80'),
   barre('latte18', 'Latte sapin 18 × 70 mm', 18, 70, 2400, 450, '#ecd09c'),
+  barre('latte27', 'Latte sapin 27 × 70 mm', 27, 70, 2400, 450, '#e9ca93'),
+  barre('montant95', 'Montant sapin 45 × 95 mm', 45, 95, 5400, 450, '#dfb97a'),
   barre('alu30', 'Profilé aluminium 30 × 30 mm', 30, 30, 2000, 900, '#aeb8bb'),
 ]
+
+/** Ajoute les matériaux de base arrivés après l'enregistrement de cette liste. */
+export const completerMateriaux = (l: Materiau[]): Materiau[] => {
+  const manquants = MATERIAUX_DE_BASE.filter((m) => !l.some((x) => x.id === m.id))
+  return manquants.length ? [...l, ...manquants] : l
+}

@@ -12,6 +12,7 @@ import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
 import type { NomVue } from '../scene/Vue3D'
+import { SoliditeMeuble } from './Solidite'
 import { Matrix4 } from 'three'
 import { calculer, Choix, Cote, cotesPermises, dansUnChamp, mm, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 
@@ -277,6 +278,7 @@ function InspecteurAtelier({ m }: { m: Meuble }) {
         <p className="aide">Les panneaux s’allongent, les épaisseurs et les assemblages restent en place.</p>
         <p className="total"><span>Poids estimé</span><b>{nombre(poidsMeuble(m, projet.materiaux), 1)} kg</b></p>
       </Section>}
+      <SoliditeMeuble m={m} materiaux={projet.materiaux} />
       <Section titre="Quincaillerie">
         {m.quincaillerie.map((q, k) => <div className="quinc" key={k}>
           <Texte cache nom="Article" valeur={q.nom} surChange={(nom) => maj(m.quincaillerie.map((x, i) => (i === k ? { ...x, nom } : x)))} />

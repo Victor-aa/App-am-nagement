@@ -77,7 +77,7 @@ function FenetreVerification({ projet, l, mesurer, fermer }: { projet: Projet; l
           <ul className="verif-liste">{flous.map((f) => <li key={f.texte}><span>{insecables(f.texte)}</span>
             {f.quoi === 'mesurer' && <span className="verif-actions"><button className="lien" onClick={() => { fermer(); mesurer() }}>Mesurer mon van</button></span>}</li>)}</ul>
         </section>}
-        <p className="aide">L’application contrôle la place des meubles, les ouvertures, les portes du van, les passages, l’aération, la cuisson, l’eau, l’électricité et le poids. Elle ne voit pas la qualité du montage ni les fuites : fais contrôler une installation de gaz par un professionnel avant de t’en servir.</p>
+        <p className="aide">L’application contrôle la place des meubles, les ouvertures, les portes du van, les passages, la solidité des planches, l’aération, la cuisson, l’eau, l’électricité et le poids. Elle ne voit pas la qualité du montage, la fixation au van ni les fuites : fais contrôler une installation de gaz par un professionnel avant de t’en servir.</p>
       </div>
       <footer><button className="principal" onClick={fermer}>Terminé</button></footer>
     </Fenetre>

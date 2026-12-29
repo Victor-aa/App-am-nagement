@@ -7,6 +7,7 @@ import { recadrer } from '../modele/etirer'
 import { toutMesure } from '../modele/mesures'
 import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
+import { constatsMeuble, soliditeMeuble } from '../modele/solidite'
 import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
 import { approximations, verifier } from '../modele/verification'
@@ -106,6 +107,9 @@ function electricitePourClaude() {
   }
 }
 
+/** Planches et lattes trop faibles. */
+const solidite = (m: Meuble) => { const l = materiauxDe(m); return constatsMeuble(m, l, soliditeMeuble(m, l)).map((c) => `${c.texte} ${c.aide ?? ''}`.trim()) }
+
 function verificationPourClaude() {
   const p = get().projet
   return {
@@ -166,7 +170,7 @@ async function ranger(m: Meuble, a: Args, controles: string[]): Promise<ReponseC
     Object.assign(r, { id_vehicule: id, position: i.pos, rotation: i.rotY, problemes_de_placement: alertes() })
   }
   dire(`Claude a créé « ${m.nom} »${destination === 'bibliotheque' ? ' dans ta bibliothèque' : destination === 'vehicule' ? ' dans ton véhicule' : ' dans ton véhicule et ta bibliothèque'}.`)
-  return { texte: json({ ...r, anomalies: controles }), image: image(m) }
+  return { texte: json({ ...r, anomalies: controles, solidite_estimee: solidite(m) }), image: image(m) }
 }
 
 const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaude>> = {
@@ -289,7 +293,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
     return {
       texte: json({
         nom: m.nom, taille: m.taille, modifie_dans: t.ou, ...(t.ou === 'vehicule' && { problemes_de_placement: alertes() }),
-        anomalies: [...limites(taille, m), ...notes, ...(m.modele ? [] : anomalies(m.pieces))],
+        anomalies: [...limites(taille, m), ...notes, ...(m.modele ? [] : anomalies(m.pieces))], solidite_estimee: solidite(m),
       }),
       image: image(m),
     }

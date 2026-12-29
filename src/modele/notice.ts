@@ -294,7 +294,7 @@ class Montage {
 
 /* Textes */
 
-const SOLIDITE = 'Atelier Van ne calcule pas la solidité : les sections de bois, les portées et le nombre de vis sont des choix courants, pas une garantie.'
+const SOLIDITE = 'Atelier Van estime si les planches et les lattes plient trop, mais ne vérifie ni les vis, ni les pieds, ni les ferrures : ce n’est pas une garantie.'
 const BORDS = [['à gauche', 'à droite'], ['en bas', 'en haut'], ['à l’arrière', 'à l’avant']]
 const DEPUIS = ['du bord gauche', 'du bas', 'de l’arrière']
 
@@ -633,7 +633,7 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
   const f = creer('fixation')
   f.deja = m.pieces.map((p) => p.id)
   f.consignes.push('Présente le meuble à sa place, puis fixe-le à la structure métallique du van (montants, traverses, points d’arrimage), jamais seulement à la tôle ou à un habillage.', 'Avant chaque perçage, regarde ce qu’il y a derrière et dessous : câbles, réservoir, conduites de frein, airbags. Traite le métal percé contre la rouille.')
-  f.alertes.push(`Atelier Van ne calcule ni la solidité ni les fixations. Au freinage ou dans un choc, un meuble mal tenu devient un projectile : fais valider le nombre, la taille et la place des fixations par un professionnel.`)
+  f.alertes.push(`Atelier Van ne calcule pas les fixations. Au freinage ou dans un choc, un meuble mal tenu devient un projectile : fais valider le nombre, la taille et la place des fixations par un professionnel.`)
   etapes.push(f)
 
   /* Perçages et découpes à préparer à plat. */
