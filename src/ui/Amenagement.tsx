@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
-  adapterInstance, changerInstance, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, remplacerEquipement,
 } from '../etat/etat'
@@ -19,6 +19,7 @@ import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeElectricite } from './Electricite'
+import { InspecteurPersonnage, ResumePersonnages } from './Personnages'
 import { ResumeHabillage } from './Habillage'
 import { ResumeHomologation } from './Homologation'
 import { Photos } from './Photos'
@@ -65,6 +66,8 @@ export function Amenagement() {
     const s = (scene.current = new SceneAmenagement(hote.current!, {
       selection: (id) => useEtat.setState({ selection: id }),
       deplacer: (id, pos) => changerInstance(id, { pos }),
+      deplacerPersonnage: (id, pos) => changerPersonnage(id, { pos }),
+      absent: () => dire('Le personnage n’a pas pu être dessiné. Relance l’application pour réessayer.', true),
       redimensionner: (m, taille) => {
         const n = tailler(m, taille)
         const a = taille.findIndex((t, k) => t !== m.taille[k] && t !== n.taille[k])
@@ -119,8 +122,17 @@ export function Amenagement() {
       }
       const { selection: id, projet: p } = useEtat.getState()
       const i = p.instances.find((x) => x.id === id)
-      if (!i) return
       const pas = e.shiftKey ? 1 : 10
+      const q = p.personnages?.find((x) => x.id === id)
+      if (q) {
+        const [dx, dz] = { ArrowUp: [0, pas], ArrowDown: [0, -pas], ArrowLeft: [pas, 0], ArrowRight: [-pas, 0] }[e.key] ?? [0, 0]
+        if (dx || dz) { e.preventDefault(); changerPersonnage(q.id, { pos: [q.pos[0] + dx, q.pos[1], q.pos[2] + dz] }) }
+        else if (e.key === 'Delete' || e.key === 'Backspace') supprimerPersonnage(q.id)
+        else if (e.key === 'Escape') useEtat.setState({ selection: null })
+        else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) changerPersonnage(q.id, { rotY: (q.rotY + 90) % 360 })
+        return
+      }
+      if (!i) return
       const decaler = (dx: number, dy: number, dz: number) => { e.preventDefault(); changerInstance(i.id, { pos: [i.pos[0] + dx, Math.max(0, i.pos[1] + dy), i.pos[2] + dz] }) }
       if (e.key === 'Delete' || e.key === 'Backspace') supprimerInstance(i.id)
       else if (e.key === 'Escape') useEtat.setState({ selection: null })
@@ -164,6 +176,7 @@ export function Amenagement() {
   }
   const basculerParoi = (p: Paroi) => { const s = new Set(choix ?? autos); if (!s.delete(p)) s.add(p); setChoix(s) }
   const instance = projet.instances.find((i) => i.id === selection)
+  const personnage = projet.personnages?.find((p) => p.id === selection)
   const ouvrables = projet.instances.some((i) => i.meuble.ouvertures?.length)
   const unOuvert = projet.instances.some((i) => i.meuble.ouvertures?.some((o) => estOuvert(i, o)))
 
@@ -207,7 +220,7 @@ export function Amenagement() {
           </button>
         </div>
       </div>
-      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
+      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : personnage ? <InspecteurPersonnage key={personnage.id} p={personnage} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
       {photos && <Photos fermer={() => setPhotos(false)} />}
       {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
     </main>
@@ -305,6 +318,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
             <p className="total"><span>Poids des meubles</span><b>{nombre(poids, 1)} kg</b></p>
           </>}
         </Section>
+        <ResumePersonnages />
         <ResumeHabillage />
         <ResumeVerification mesurer={mesurer} />
         <ResumePoids />
