@@ -5,11 +5,11 @@ import type { Projet, ReglagesEauGaz } from './types'
 /** Valeurs de départ, à ajuster par l'utilisateur. Repères relevés en décembre 2026 :
  *  - environ 10 litres par jour et par personne sans douche, 10 à 15 de plus avec (https://syskb.com/eau-van-reservoir-pompe-filtration/) ;
  *  - boire au moins 1,5 à 2 litres par jour (Anses). Le partage entre les usages et le nombre de douches sont estimés. */
-const USAGES = [
-  { cle: 'boire', nom: 'Boisson et cuisine', litres: 3, usee: false, note: 'Par personne. Davantage s’il fait chaud.' },
-  { cle: 'vaisselle', nom: 'Vaisselle', litres: 4, usee: true, note: 'Par personne.' },
-  { cle: 'toilette', nom: 'Toilette et mains', litres: 3, usee: true, note: 'Par personne.' },
-  { cle: 'douche', nom: 'Douche', litres: 10, usee: true, note: 'Pour une douche courte. Décoche si tu te douches dehors.' },
+const USAGES: { cle: string; nom: string; litres: number; usee: boolean; note?: string }[] = [
+  { cle: 'boire', nom: 'Boisson et cuisine', litres: 3, usee: false, note: 'Davantage s’il fait chaud.' },
+  { cle: 'vaisselle', nom: 'Vaisselle', litres: 4, usee: true },
+  { cle: 'toilette', nom: 'Toilette et mains', litres: 3, usee: true },
+  { cle: 'douche', nom: 'Douche', litres: 10, usee: true, note: 'Décoche si tu te douches dehors.' },
 ]
 const DOUCHES = 3
 
@@ -26,6 +26,8 @@ export interface LigneEau {
   /** Cette eau finit dans le réservoir d'eaux usées. */
   usee: boolean
   parJour: number
+  /** D'où vient `parJour`, en clair ; absent pour une ligne ajoutée à la main. */
+  calcul?: string
   note?: string
   libre?: boolean
 }
@@ -56,6 +58,16 @@ export function reglagesEauGaz(p: Projet) {
   return { jours: 3, douches: douchette ? DOUCHES : 0, usages: {}, eauAutres: [], cuisson: {}, gazAutres: [], ...p.eauGaz } satisfies ReglagesEauGaz
 }
 
+export const textePersonnes = (n: number) => `${n} personne${n > 1 ? 's' : ''}`
+
+/** « 2 personnes × 1 douche par jour × 5 L » : les nombres que l'utilisateur a saisis, dans l'ordre du calcul. */
+function calcul(personnes: number, parFois: number, douches?: number) {
+  const debut = textePersonnes(personnes), fin = `${parFois.toLocaleString('fr-FR')} L`
+  if (douches === undefined) return `${debut} × ${fin}`
+  const parJour = douches % 7 === 0 && douches > 0, n = parJour ? douches / 7 : douches, compte = `${n.toLocaleString('fr-FR')} douche${n >= 2 ? 's' : ''}`
+  return parJour ? `${debut} × ${compte} par jour × ${fin}` : `${debut} × ${compte} par semaine × ${fin}${douches ? ', divisé par 7 jours' : ''}`
+}
+
 /** Arrondi vers le bas : on n'annonce jamais plus que ce que la réserve tient. */
 export function texteJours(n: number) {
   if (n === Infinity) return 'ne se vide pas'
@@ -80,7 +92,7 @@ export function bilanEauGaz(p: Projet): BilanEauGaz {
   const eau: LigneEau[] = [
     ...USAGES.map((u): LigneEau => {
       const litres = usages[u.cle]?.litres ?? u.litres
-      return { ...u, litres, usee: usages[u.cle]?.usee ?? u.usee, parJour: litres * personnes * (u.cle === 'douche' ? r.douches / 7 : 1) }
+      return { ...u, litres, usee: usages[u.cle]?.usee ?? u.usee, parJour: litres * personnes * (u.cle === 'douche' ? r.douches / 7 : 1), calcul: calcul(personnes, litres, u.cle === 'douche' ? r.douches : undefined) }
     }),
     ...r.eauAutres.map((a): LigneEau => ({ cle: a.id, nom: a.nom, litres: a.litres, usee: a.usee, parJour: a.litres, libre: true })),
   ]
