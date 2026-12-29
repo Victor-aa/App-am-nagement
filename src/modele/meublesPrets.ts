@@ -3,7 +3,13 @@ import { nouvelId } from './types'
 import { EQUIPEMENTS } from './equipements'
 import { seMonte, visDe } from './notice'
 
-export interface Parametre { cle: string; nom: string; min: number; max: number; pas: number; defaut: number; unite?: string; /** Noms des valeurs, à partir de `min`, quand l'option est un choix. */ choix?: string[] }
+export interface Parametre { cle: string; nom: string; min: number; max: number; pas: number; defaut: number; unite?: string; /** Noms des valeurs, à partir de `min`, quand l'option est un choix. */ choix?: string[]
+  /** Contenance en litres : part du volume extérieur. Elle suit la taille quand l'appareil est redimensionné. */
+  volume?: number
+  /** Valeur des projets enregistrés avant l'arrivée de l'option. */
+  ancien?: number }
+/** Modèle vendu d'un équipement, avec ses vraies cotes. */
+export interface Variante { nom: string; taille: V3; params: Record<string, number> }
 
 type V3Texte = [string, string, string]
 export interface Limite { axe: Axe; min?: number; max?: number; raison: string }
@@ -23,6 +29,9 @@ export interface ModeleMeuble {
   /** Limites qui dépendent des autres cotes du meuble. */
   limites?: (c: Contexte) => Limite[]
   params: Parametre[]
+  /** Modèles vendus, et l'option qui les classe du plus petit au plus grand. */
+  modeles?: Variante[]
+  mesure?: string
   /** Hauteur de pose par défaut au-dessus du plancher. */
   poseHauteur?: number
   /** Pièce maîtresse posée au centre, dans l'axe du véhicule, plutôt que contre une paroi. */
@@ -748,12 +757,38 @@ export function optionsLimitees(meuble: Meuble, materiaux: Materiau[]): OptionLi
 }
 
 /** Reconstruit un meuble prêt à partir de son modèle, de sa taille et de ses options. */
+/** Modèle vendu qui a exactement cette taille et ces options. */
+export const varianteDe = (m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'params'>) =>
+  m.modeles?.find((v) => v.taille.every((t, a) => t === meuble.taille[a]) && Object.entries(v.params).every(([k, x]) => meuble.params?.[k] === x))
+
+/** Plus petit modèle vendu qui suffit, dans la forme demandée ; le plus grand si aucun ne suffit. */
+export function varianteQuiSuffit(m: ModeleMeuble, params: Record<string, number>): Variante | undefined {
+  const defaut = Object.fromEntries(m.params.map((p) => [p.cle, p.defaut])), voulu = { ...defaut, ...params }
+  const l = (m.modeles ?? []).filter((v) => Object.entries(v.params).every(([k, x]) => k === 'poids' || k === m.mesure || voulu[k] === x))
+  if (!m.mesure) return l[0]
+  const n = m.mesure, tri = l.sort((a, b) => a.params[n] - b.params[n])
+  return tri.find((v) => v.params[n] >= voulu[n]) ?? tri[tri.length - 1]
+}
+
+/** Options et taille après un changement d'option : un appareil resté à la taille d'un modèle vendu prend celle du modèle qui convient. */
+export function suivreModele(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'params'>, change: Record<string, number>): { taille: V3; params: Record<string, number> } {
+  const params = { ...meuble.params, ...change }, cles = Object.keys(change).filter((k) => change[k] !== meuble.params?.[k])
+  const suit = cles.some((k) => k !== 'poids' && m.modeles?.[0] && k in m.modeles[0].params)
+  const actuel = varianteDe(m, meuble) ?? m.modeles?.find((v) => v.taille.every((t, a) => t === meuble.taille[a]))
+  const v = suit && actuel ? varianteQuiSuffit(m, params) : undefined
+  // Une capacité saisie est gardée telle quelle ; une autre forme amène sa propre contenance.
+  return v ? { taille: v.taille, params: { ...params, ...v.params, ...change } } : { taille: meuble.taille, params }
+}
+
 export function construireMeuble(
   m: ModeleMeuble, materiaux: Materiau[],
   o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux } = {},
 ): Meuble {
-  const taille = (o.taille ?? m.taille).map((t, i) => Math.round(borner(t, m.min[i], m.max[i]))) as V3
-  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? q.defaut, q.min, q.max)]))
+  // Sans taille demandée, un équipement prend celle du modèle vendu qui convient à ses options.
+  const v = !o.taille && o.params ? varianteQuiSuffit(m, o.params) : undefined
+  const taille = (o.taille ?? v?.taille ?? m.taille).map((t, i) => Math.round(borner(t, m.min[i], m.max[i]))) as V3
+  const absent = (q: Parametre) => (o.taille && o.params ? q.volume ? Math.round((q.volume * o.taille[0] * o.taille[1] * o.taille[2]) / 1e6) : q.ancien : undefined) ?? v?.params[q.cle] ?? q.defaut
+  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? absent(q), q.min, q.max)]))
   const choix = { ...CHOIX_DEFAUT, ...m.materiaux, ...o.materiaux }
   for (const l of m.limites?.(contexte(m, materiaux, taille, params, choix)) ?? [])
     if (l.min !== undefined) taille[l.axe] = Math.round(borner(Math.ceil(l.min), taille[l.axe], m.max[l.axe]))

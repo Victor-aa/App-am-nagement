@@ -77,6 +77,11 @@ describe('autonomie électrique', () => {
   it('prévient de ce qui manque ou ne va pas ensemble', () => {
     expect(textes([])).toBe('')
     expect(textes(['eqfrigo'])).toContain('Aucune batterie')
+    expect(textes(['eqbatterie', 'eqprise230'])).toContain('convertisseur')
+    expect(textes(['eqbatterie', 'eqprise230', 'eqconvertisseur'])).toBe('')
+    expect(textes(['eqbatterie', 'eqglaciere'])).toContain('allume-cigare')
+    expect(textes(['eqbatterie', 'eqglaciere', 'eqallumecigare'])).toBe('')
+    expect(textes(['eqbatterie', ['eqglaciere', { branchement: 0 }]])).toBe('')
     expect(textes(['eqbatterie', 'eqsolaire'])).toContain('Il manque un régulateur')
     expect(textes(['eqbatterie', 'eqsolaire', 'eqmppt'])).toBe('')
     expect(textes(['eqbatterie', ['eqsolaire', { puissance: 300 }], 'eqmppt'])).toContain('admet 220 W, pour 300 W')

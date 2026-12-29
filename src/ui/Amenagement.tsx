@@ -5,11 +5,12 @@ import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../m
 import {
   adapterInstance, changerInstance, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
+  choisirModele, remplacerEquipement,
 } from '../etat/etat'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
-import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, Projet, V3 } from '../modele/types'
 import { vignette } from '../scene/pieces3d'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
@@ -235,12 +236,12 @@ function Bibliotheque() {
   const categories = [...new Set(MODELES.map((m) => m.categorie))]
   const miens = meublesPerso.filter((m) => garde(m.nom))
 
-  const carte = (cle: string, m: Meuble, titre: string, perso = false) => (
+  const carte = (cle: string, m: Meuble, titre: string, perso = false, tailles = 0) => (
     <li key={cle}>
       <button className="carte" data-guide={cle} draggable title={titre} onDragStart={(e) => e.dataTransfer.setData('text/meuble', cle)} onClick={() => poserMeuble(m)}>
         <span className="carte-image"><img src={vignette(m, [...projet.materiaux, ...(m.materiauxInclus ?? [])])} alt="" draggable={false} /></span>
         <b>{m.nom}</b>
-        <small>{m.taille.map((t) => nombre(t)).join(' × ')}</small>
+        <small>{m.taille.map((t) => nombre(t)).join(' × ')}{tailles > 1 && <><br />{tailles} modèles au choix</>}</small>
       </button>
       {perso && <div className="carte-actions">
         <button className="lien" onClick={() => ouvrirAtelier(m)}>Modifier</button>
@@ -262,7 +263,7 @@ function Bibliotheque() {
         </Section>}
         {categories.filter((c) => !filtre || filtre === c).map((c) => {
           const l = prets.filter((x) => x.mod.categorie === c && garde(x.mod.nom))
-          return l.length > 0 && <Section key={c} titre={c}><ul className="cartes">{l.map((x) => carte(x.mod.id, x.meuble, x.mod.description))}</ul></Section>
+          return l.length > 0 && <Section key={c} titre={c}><ul className="cartes">{l.map((x) => carte(x.mod.id, x.meuble, x.mod.description, false, x.mod.modeles?.length))}</ul></Section>
         })}
       </div>
     </aside>
@@ -372,6 +373,8 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   const position = (a: number, v: number) => { const pos: V3 = [...i.pos]; pos[a] = v; changerInstance(i.id, { pos }) }
   const panneaux = projet.materiaux.filter((x) => x.genre === 'panneau')
   const equipement = m.pieces.every((p) => p.genre === 'equipement')
+  const vendu = mod && varianteDe(mod, m)
+  const option = (cle: string, v: number) => { const n = reconstruire(m, { params: { [cle]: v } }); if (equipement) remplacerEquipement(i, n); else changerInstance(i.id, { meuble: n }) }
   return (
     <aside className="panneau droite">
       <div className="defile">
@@ -386,9 +389,11 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
         {mod && mod.params.length > 0 && <Section titre="Options">
+          {mod.modeles && <Choix nom="Modèle" valeur={String(mod.modeles.indexOf(vendu!))} options={[...(vendu ? [] : [{ v: '-1', t: 'À mes cotes' }]), ...mod.modeles.map((v, k) => ({ v: String(k), t: v.nom }))]}
+            surChange={(k) => { if (k !== '-1') remplacerEquipement(i, choisirModele(m, mod.modeles![Number(k)])) }} />}
           {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))}
-            surChange={(v) => changerInstance(i.id, { meuble: reconstruire(m, { params: { [q.cle]: Number(v) } }) })} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
-            surChange={(v) => changerInstance(i.id, { meuble: reconstruire(m, { params: { [q.cle]: q.unite ? v : Math.round(v) } }) })} />)}
+            surChange={(v) => option(q.cle, Number(v))} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
+            surChange={(v) => option(q.cle, q.unite ? v : Math.round(v))} />)}
         </Section>}
         {mod && !equipement && <Section titre="Matériaux">
           {ROLES.map((r) => <Choix key={r.cle} nom={r.nom} valeur={m.materiaux![r.cle]} options={panneaux.map((x) => ({ v: x.id, t: x.nom }))}

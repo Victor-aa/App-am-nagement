@@ -1,4 +1,5 @@
 // Autonomie électrique : ce que les appareils consomment par jour, ce que tient la batterie, ce que rapportent le soleil et la route.
+import { amperesBatterie } from './equipements'
 import type { Projet, ReglagesElectricite } from './types'
 
 /** Soleil reçu à plat, kWh par m² et par jour, de janvier à décembre : moyennes 2001 à 2025, NASA POWER, relevées en décembre 2026
@@ -18,8 +19,6 @@ const saisonDe = (mois: number): Saison => (mois <= 3 || mois >= 11 ? 'froid' : 
 /** Tension d'une batterie lithium LiFePO4. */
 const VOLTS = 12.8
 const RENDEMENT_CONVERTISSEUR = 0.85
-/** Courant pour lequel le câble et le fusible de la batterie sont comptés dans equipements.ts. */
-const AMPERES_BATTERIE = 100
 const AMPERES_ROUTE = 30, AMPERES_BORNE = 15
 /** Puissance de panneaux admise par chaque régulateur, en 12 V. */
 const REGULATEURS: Record<string, number> = { '75/15': 220, '100/20': 290, '100/30': 440 }
@@ -38,6 +37,8 @@ interface Usage {
   /** Passe par le convertisseur, qui en perd une partie. */
   secteur?: boolean
   note?: string
+  /** Part de la durée selon le modèle, lue dans son nom. */
+  part?: (nom: string) => number
 }
 
 /** Valeurs de départ, estimées. Glacière : 0,77 Ah par heure à 32 °C (Dometic CFX5 35). Chauffage : 10 à 30 W (fiches Autoterm Air 2D et
@@ -46,7 +47,7 @@ const USAGES: Usage[] = [
   { cle: 'frigo', nom: 'Réfrigérateur', motif: /^(réfrigérateur|frigo)/i, watts: 45, heures: 8, note: 'Il s’arrête quand il est froid : compte plus par forte chaleur.' },
   { cle: 'glaciere', nom: 'Glacière', motif: /^glacière/i, watts: 45, heures: 5, note: 'Elle s’arrête quand elle est froide.' },
   { cle: 'chauffage', nom: 'Chauffage', motif: /^chauffage/i, watts: 20, heures: { froid: 10, doux: 4, chaud: 0 }, note: 'Le ventilateur seul : la chaleur vient du gazole. Un réglage par saison.' },
-  { cle: 'chauffeeau', nom: 'Chauffe-eau', motif: /^chauffe-eau/i, watts: 200, heures: 2, note: '2 h : environ un ballon de 10 litres chauffé.' },
+  { cle: 'chauffeeau', nom: 'Chauffe-eau', motif: /^chauffe-eau/i, watts: 200, heures: 2, note: '2 h : environ un ballon de 10 litres chauffé.', part: (nom) => Number(/(\d+) litres/.exec(nom)?.[1] ?? 10) / 10 },
   { cle: 'spot', nom: 'Spot LED', motif: /^spot led/i, watts: 3, heures: { froid: 5, doux: 4, chaud: 3 }, note: 'Un réglage par saison.' },
   { cle: 'usb', nom: 'Prise USB', motif: /^prise usb/i, watts: 10, heures: 3, note: 'Environ deux téléphones par jour.' },
   { cle: 'pompe', nom: 'Pompe à eau', motif: /^(pompe à eau|robinet.* et pompe)/i, watts: 60, heures: 0.1, unique: true, note: '0,1 h : six minutes d’eau.' },
@@ -118,7 +119,8 @@ function consommation(p: Projet, liste: [string, number][], mois: number): Ligne
     const trouves = liste.reduce((s, [nom, n]) => s + (u.motif.test(nom) ? n : 0), 0)
     if (!trouves) return []
     const s = r.appareils[cleReglage(u.cle, mois)] ?? {}, nombre = u.unique ? 1 : trouves
-    const watts = s.watts ?? u.watts, heures = s.heures ?? (typeof u.heures === 'object' ? u.heures[saisonDe(mois)] : u.heures)
+    const part = u.part ? liste.reduce((x, [nom, n]) => x + (u.motif.test(nom) ? n * u.part!(nom) : 0), 0) / trouves : 1
+    const watts = s.watts ?? u.watts, heures = s.heures ?? Math.round((typeof u.heures === 'object' ? u.heures[saisonDe(mois)] : u.heures) * part * 10) / 10
     return [{ cle: u.cle, nom: u.nom, nombre, watts, heures, wh: (nombre * watts * heures) / (u.secteur ? RENDEMENT_CONVERTISSEUR : 1), estime: s.watts === undefined || s.heures === undefined, note: u.note }]
   })
   return [...lignes, ...r.autres.map((a): LigneConso => ({ cle: a.id, nom: a.nom, nombre: 1, watts: a.watts, heures: a.heures, wh: a.watts * a.heures, estime: false, libre: true }))]
@@ -140,8 +142,8 @@ export function bilanElectrique(p: Projet): BilanElectrique {
   const panneaux = somme(/^panneau solaire.*?(\d+) ?W\b/i, (m) => Number(m[1]))
   /** Heures de plein soleil utilisables par jour : 1 kWh/m² fait donner à un panneau sa puissance pendant une heure. */
   const heures = REGIONS[r.region].soleil.map((s) => (s * r.rendement) / 100)
-  const chargeurs = nombre(/^chargeur en roulant/i), bornes = nombre(/^chargeur secteur/i)
-  const wattsRoute = chargeurs * AMPERES_ROUTE * VOLTS, wattsBorne = bornes * AMPERES_BORNE * VOLTS
+  const chargeurs = nombre(/^chargeur en roulant/i), borne = somme(/^chargeur secteur(?:.*?(\d+) A$)?/i, (m) => Number(m[1] ?? AMPERES_BORNE))
+  const wattsRoute = chargeurs * AMPERES_ROUTE * VOLTS, wattsBorne = borne * VOLTS
   const soleil = panneaux * heures[r.mois - 1], route = wattsRoute * r.route
 
   const conseilPanneaux = dizaine(Math.max(0, conso - route) / heures[r.mois - 1])
@@ -153,13 +155,17 @@ export function bilanElectrique(p: Projet): BilanElectrique {
   if (ah && jours(batterie.utiles, conso - soleil - route) < 1) alerter(true, 'La batterie se vide en moins d’une journée.')
   const admis = somme(/^régulateur solaire.*?(\d+\/\d+)/i, (m) => REGULATEURS[m[1]] ?? 0), regulateurs = nombre(/^régulateur solaire/i)
   if (panneaux && !regulateurs) alerter(true, 'Il manque un régulateur solaire : un panneau ne se branche jamais directement sur la batterie.')
-  else if (admis && panneaux > admis) alerter(true, `Le régulateur solaire admet ${admis} W, pour ${panneaux} W de panneaux. Règle la puissance dans ses options.`)
+  else if (admis && panneaux > admis) alerter(true, `Le régulateur solaire admet ${admis} W, pour ${panneaux} W de panneaux. Choisis un modèle plus puissant dans ses options.`)
   if (panneaux && !ah) alerter(false, 'Le panneau solaire n’a pas de batterie à charger.')
   const convertisseur = Math.max(0, ...liste.map(([nom]) => Number(/^convertisseur.*?(\d+) ?W\b/i.exec(nom)?.[1] ?? 0)))
+  if (nombre(/^prise 230 ?V/i) && !convertisseur) alerter(true, 'Une prise 230 V ne marche qu’avec un convertisseur 230 V branché sur la batterie : ajoutes-en un.')
+  if (nombre(/^prise allume-cigare/i) < p.instances.filter((i) => i.meuble.modele === 'eqglaciere' && i.meuble.params?.branchement === 1).length)
+    alerter(false, 'La glacière se branche sur une prise allume-cigare 12 V : ajoutes-en une, ou choisis « Câble direct » dans ses options.')
   const secteur = lignes.find((l) => l.cle === 'secteur')
   if (secteur && convertisseur && secteur.watts > convertisseur) alerter(true, `Tes appareils en 230 V demandent ${secteur.watts} W : le convertisseur s’arrête à ${convertisseur} W.`)
   const amperes = (lignes.reduce((s, l) => s + (l.cle === 'secteur' ? 0 : l.nombre * l.watts), 0) + Math.max(convertisseur, secteur?.watts ?? 0) / RENDEMENT_CONVERTISSEUR) / 12
-  if (ah && amperes > AMPERES_BATTERIE) alerter(true, `Tout allumé en même temps, il passerait environ ${Math.round(amperes)} A. Le câble et le fusible de batterie de la liste de courses sont comptés pour ${AMPERES_BATTERIE} A : à faire recalculer.`)
+  const admisBatterie = somme(BATTERIE, (m) => amperesBatterie(Number(m[1] ?? 100)))
+  if (ah && amperes > admisBatterie) alerter(true, `Tout allumé en même temps, il passerait environ ${Math.round(amperes)} A. Le câble et le fusible de batterie de la liste de courses sont comptés pour ${admisBatterie} A : à faire recalculer.`)
 
   return {
     lignes, conso, batterie, panneaux, soleil, route, alertes, conseilPanneaux, conseilBatterie,

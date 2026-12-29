@@ -6,12 +6,13 @@ import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
 import { toutOuvert } from '../src/modele/ouvertures'
 import { listeDebit } from '../src/modele/debit'
+import { dessinerAppareil } from '../src/scene/appareils'
 import { dessinerPrise } from '../src/scene/prises'
 import { geometriePiece, groupeMeuble, ouvrirGroupe } from '../src/scene/pieces3d'
 
 // Les textures se dessinent sur un canevas, absent hors du navigateur.
 beforeAll(() => {
-  const ctx = { createImageData: (l: number, h: number) => ({ data: new Uint8ClampedArray(4 * l * h) }), putImageData() {} }
+  const ctx = new Proxy({}, { get: (_, c) => (c === 'createImageData' ? (l: number, h: number) => ({ data: new Uint8ClampedArray(4 * l * h) }) : () => ({ addColorStop() {} })), set: () => true })
   ;(globalThis as { document?: unknown }).document ??= { createElement: () => ({ getContext: () => ctx }) }
 })
 
@@ -65,4 +66,15 @@ describe('rendu des meubles', () => {
     }
     expect(dessinerPrise({ nom: 'Kit prise extérieure', taille: [80, 80, 45] } as unknown as Piece)).toBeNull()
   })
+
+  for (const mod of MODELES.filter((m) => m.id.startsWith('eq')))
+    it(`${mod.nom} : chaque modèle vendu a un dessin réaliste, à ses vraies cotes`, () => {
+      for (const v of mod.modeles ?? [{ nom: mod.nom, taille: mod.taille, params: {} }]) {
+        const [p] = construireMeuble(mod, MATERIAUX_DE_BASE, v).pieces, o = dessinerAppareil(p)
+        expect(o, v.nom).not.toBeNull()
+        const b = new Box3().setFromObject(o!)
+        b.min.toArray().forEach((x, a) => expect(Math.abs(x + p.taille[a] / 2), `${v.nom}, axe ${a}, ${x} pour ${-p.taille[a] / 2}`).toBeLessThan(4))
+        b.max.toArray().forEach((x, a) => expect(Math.abs(x - p.taille[a] / 2), `${v.nom}, axe ${a}, ${x} pour ${p.taille[a] / 2}`).toBeLessThan(4))
+      }
+    })
 })

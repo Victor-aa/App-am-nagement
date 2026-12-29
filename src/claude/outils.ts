@@ -1,5 +1,5 @@
 // Exécute dans l'application les demandes de Claude. La description des outils est dans electron/outils.cjs.
-import { atelierEnCours, changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
+import { atelierEnCours, choisirModele, changerInstance, changerMateriaux, detacher, dire, ouvrirProjet, poserMeuble, supprimerInstance, tailler, reconstruire, useEtat } from '../etat/etat'
 import { instancesReelles } from '../modele/adaptation'
 import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
@@ -52,9 +52,14 @@ function lireChoix(v: unknown): Partial<ChoixMateriaux> {
 function lireOptions(v: unknown, mod: ModeleMeuble): Record<string, number> {
   const o = (v ?? {}) as Record<string, number>
   for (const [k, x] of Object.entries(o))
-    if (!mod.params.some((p) => p.cle === k) || !Number.isFinite(x)) throw new Error(`Option « ${k} » refusée ; choix : ${mod.params.map((p) => p.cle).join(', ') || 'aucune'}`)
-  return o
+    if (k === 'modele' && mod.modeles) { if (!mod.modeles[x]) throw new Error(`Modèle vendu inconnu ; choix : ${mod.modeles.map((v, n) => `${n} : ${v.nom}`).join(', ')}`) }
+    else if (!mod.params.some((p) => p.cle === k) || !Number.isFinite(x)) throw new Error(`Option « ${k} » refusée ; choix : ${mod.params.map((p) => p.cle).join(', ') || 'aucune'}`)
+  if (!mod.modeles || o.modele === undefined) return o
+  const { modele: n, ...reste } = o
+  return { ...mod.modeles[n].params, ...reste }
 }
+/** Modèle vendu choisi par son numéro dans les options. */
+const vendu = (v: unknown, mod: ModeleMeuble | undefined) => mod?.modeles?.[(v as Record<string, number> | undefined)?.modele ?? -1]
 
 const exigerProjet = () => {
   if (!get().projetId) throw new Error('Aucun projet n’est ouvert : demande à l’utilisateur lequel ouvrir (voir_amenagement les liste), puis appelle ouvrir_projet. Sans projet, tu peux créer dans la bibliothèque.')
@@ -194,6 +199,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
   lister_modeles: () => ({ texte: json(MODELES.map((m) => ({
     id: m.id, nom: m.nom, description: m.description, taille: m.taille, min: m.min, max: m.max,
     options: m.params.map((p) => ({ cle: p.cle, nom: p.nom, min: p.min, max: p.max, defaut: p.defaut, unite: p.unite, choix: p.choix?.map((t, k) => `${p.min + k} : ${t}`) })),
+    ...(m.modeles && { modeles_vendus: { usage: 'options.modele = numéro : donne la vraie taille, le poids et la contenance', choix: m.modeles.map((v, k) => `${k} : ${v.nom}, ${v.taille.join(' × ')} mm, ${v.params.poids} kg`) } }),
   }))) }),
 
   lire_meuble(a) {
@@ -232,7 +238,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
   creer_depuis_modele(a) {
     const mod = modele(chaine(a, 'modele'))
     if (!mod) throw new Error(`Modèle inconnu ; choix : ${MODELES.map((m) => m.id).join(', ')}`)
-    const taille = triplet(a, 'taille')
+    const taille = triplet(a, 'taille') ?? vendu(a.options, mod)?.taille
     const base = construireMeuble(mod, get().projet.materiaux)
     const m = construireMeuble(mod, get().projet.materiaux, {
       nom: a.nom === undefined ? undefined : chaine(a, 'nom'), taille, params: lireOptions(a.options, mod), materiaux: { ...base.materiaux!, ...lireChoix(a.materiaux) },
@@ -255,6 +261,8 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       notes.push(...s.notes)
       m = recadrer(detacher({ ...m, pieces, ouvertures: s.ouvertures })).meuble
     } else if (a.ouvertures !== undefined) m = detacher({ ...m, ouvertures: lireOuvertures(a.ouvertures, m.pieces) })
+    const choisi = vendu(a.options, mod)
+    if (choisi) m = choisirModele(m, choisi)
     if (mod && (a.options !== undefined || a.materiaux !== undefined)) m = reconstruire(m, { params: lireOptions(a.options, mod), materiaux: { ...m.materiaux!, ...lireChoix(a.materiaux) } })
     if (taille) {
       if (taille.some((x) => x < 5)) throw new Error('« taille » est trop petite.')
