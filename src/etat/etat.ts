@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { vehiculeExemple } from '../modele/exemple'
-import { MATERIAUX_DE_BASE } from '../modele/materiaux'
+import { completerMateriaux, MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
@@ -514,13 +514,15 @@ export async function supprimerVehicule(id: string) {
 }
 
 /** Les meubles prêts d'un projet plus ancien reçoivent leurs portes et tiroirs mobiles, leur quincaillerie, et les équipements leurs câbles et fusibles. */
-function mettreAJour(p: Projet): Projet {
+function mettreAJour(range: Projet): Projet {
+  const p = { ...range, materiaux: completerMateriaux(range.materiaux) }
   const instances = p.instances.map((i) => {
     const mod = modele(i.meuble.modele)
     if (!mod) return i
     try {
       const neuf = construireMeuble(mod, p.materiaux, i.meuble)
-      // Les pièces restent celles du projet ; la quincaillerie suit la notice de montage.
+      // Les pièces restent celles du projet ; la quincaillerie suit la notice de montage, sauf si le modèle a depuis gagné ou perdu des pièces.
+      if (i.meuble.ouvertures && !mod.id.startsWith('eq') && i.meuble.pieces.length !== neuf.pieces.length) return i
       return { ...i, meuble: i.meuble.ouvertures && !mod.id.startsWith('eq') ? { ...i.meuble, quincaillerie: neuf.quincaillerie } : neuf }
     } catch { return i }
   })
@@ -562,7 +564,7 @@ export async function ajouterProjet(p: Projet) {
 
 /** Projet vide, avec les matériaux et les prix habituels de l'utilisateur. */
 export const nouveauProjet = async (nom: string, vehicule: Vehicule): Promise<Projet> =>
-  ({ ...projetVide(vehicule, await lireJson('materiaux.json', MATERIAUX_DE_BASE)), nom, prix: await lireJson('prix.json', {}) })
+  ({ ...projetVide(vehicule, completerMateriaux(await lireJson('materiaux.json', MATERIAUX_DE_BASE))), nom, prix: await lireJson('prix.json', {}) })
 
 export const creerProjet = async (nom: string, vehicule: Vehicule) => ajouterProjet(await nouveauProjet(nom, vehicule))
 
@@ -575,7 +577,7 @@ export async function ouvrirProjet(id: string) {
 
 export async function allerAccueil() {
   await sauverProjet()
-  const materiaux = await lireJson('materiaux.json', MATERIAUX_DE_BASE)
+  const materiaux = completerMateriaux(await lireJson('materiaux.json', MATERIAUX_DE_BASE))
   set({ projetId: null, projet: projetVide(VEHICULE_DE_SECOURS, materiaux), passe: [], futur: [], selection: null, atelier: null, onglet: 'amenagement', modifie: false })
 }
 
@@ -631,7 +633,7 @@ export async function demarrer() {
   set({ projets, masses })
   try { await reprendreAncien() } catch (e) { console.error('Ancien aménagement non repris', e); dire('Ton ancien aménagement n’a pas pu être repris. Il est intact : relance l’application pour réessayer.', true) }
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
-  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], materiaux) })
+  set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], completerMateriaux(materiaux)) })
   let t: ReturnType<typeof setTimeout> | undefined
   useEtat.subscribe((e, avant) => {
     if (e.projet === avant.projet || !e.projetId || e.projetId !== avant.projetId) return

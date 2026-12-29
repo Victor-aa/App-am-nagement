@@ -21,6 +21,7 @@ import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section,
 import { ResumeElectricite } from './Electricite'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
+import { SoliditeInstance, SoliditeProjet } from './Solidite'
 import { nomVehicule, Vehicules } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [
@@ -302,6 +303,7 @@ function Resume() {
             <p className="total"><span>Poids des meubles</span><b>{nombre(poids, 1)} kg</b></p>
           </>}
         </Section>
+        <SoliditeProjet />
         <ResumePoids />
         <ResumeElectricite />
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
@@ -396,6 +398,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a, k) => <li key={k}>Ce meuble {a.texte}.</li>)}</ul>}
           {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
         </Section>
+        {!equipement && <SoliditeInstance id={i.id} />}
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         <Section titre="Dimensions" guide="dimensions">
