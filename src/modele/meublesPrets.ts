@@ -216,30 +216,46 @@ const coussin = (c: Contexte, nom: string, taille: V3, pos: V3) => {
 }
 
 /** Caisson ouvert vers l'avant, fermé par des tiroirs ou par un panneau. */
-function coffre(c: Contexte, x: number, L: number, P: number, H: number, tiroirs: number, suffixe = '', enLargeur = true, profondeur = 710) {
+function coffre(c: Contexte, x: number, L: number, P: number, H: number, tiroirs: number, suffixe = '', enLargeur = true, profondeur = 710, bandeau = 60) {
   const e = c.ep('structure'), ef = c.ep('facade'), pc = P - ef
   c.panneau(`Côté gauche${suffixe}`, 'structure', 0, [x, 0, 0], H, pc)
   c.panneau(`Côté droit${suffixe}`, 'structure', 0, [x + L - e, 0, 0], H, pc)
   c.panneau(`Dessous${suffixe}`, 'structure', 1, [x + e, 0, 0], L - 2 * e, pc)
   c.panneau(`Arrière${suffixe}`, 'structure', 2, [x + e, e, 0], L - 2 * e, H - e)
-  if (!tiroirs) { c.panneau(`Face avant${suffixe}`, 'facade', 2, [x, 0, pc], L, H); return }
+  const ht = H - bandeau
+  // Un sommier profond plierait en son milieu : une traverse le porte, au-dessus des tiroirs.
+  const milieu = (i: number, x0: number, l: number) => { if (bandeau > 60 && pc > 800) c.panneau(`Traverse du milieu${i ? ` ${i}` : ''}${suffixe}`, 'structure', 2, [x0, ht, Math.round((pc - e) / 2)], l, bandeau) }
+  if (!tiroirs) { milieu(0, x + e, L - 2 * e); c.panneau(`Face avant${suffixe}`, 'facade', 2, [x, 0, pc], L, H); return }
   // Une traverse ferme le haut et porte le sommier ; les tiroirs passent dessous.
-  const ht = H - 60
-  c.panneau(`Traverse avant${suffixe}`, 'facade', 2, [x, ht, pc], L, 60)
+  c.panneau(`Traverse avant${suffixe}`, 'facade', 2, [x, ht, pc], L, bandeau)
   const n = enLargeur ? c.jusqua('tiroirs', Math.max(1, Math.floor(L / 250)), 'chaque tiroir garde au moins 250 mm de large') : 1
   const sep = (i: number) => x + Math.round((i * (L - e)) / n)
   const bord = (i: number) => (i === 0 ? x : i === n ? x + L : sep(i) + Math.round(e / 2))
   for (let i = 1; i < n; i++) c.panneau(`Séparation ${i}${suffixe}`, 'structure', 0, [sep(i), e, e], H - e, pc - e)
+  for (let i = 0; i < n; i++) milieu(n > 1 ? i + 1 : 0, sep(i) + e, sep(i + 1) - sep(i) - e)
   // Au-delà de 700 mm, les glissières deviennent rares et chères.
   const p = Math.min(pc - e, profondeur)
   for (let i = 0; i < n; i++)
     c.tiroirs(enLargeur ? 1 : tiroirs, bord(i), 0, bord(i + 1) - bord(i), ht, { x: sep(i) + e, l: sep(i + 1) - sep(i) - e, z: pc - p, p }, (n > 1 ? `Tiroir ${i + 1}` : 'Tiroir') + suffixe, P)
 }
 
+/** La traverse mobile porte seule le bord du lit, d'un pied à l'autre : un chevron posé sur chant. Plié, elle cache le haut du coffre. */
+const TRAVERSE = 'montant95'
+const hauteurTraverse = (c: Contexte) => c.mat(TRAVERSE).largeur
+/** Une latte sur deux s'arrête en route : celles d'un lit peigne portent deux fois plus que dans un lit ordinaire. */
+const LATTE_PEIGNE = 'latte27'
+
+/** Lattes vissées à plat sous un plateau qui se replie. */
+const RENFORT = 'latte27'
+/** Charnière d'un pied repliable : ouvert, il se dresse entre elle et le renfort voisin. */
+const BORD_PIED = 100
+/** Places des renforts sur une longueur : deux aux bords, d'autres entre eux si elle est grande. */
+const rives = (l: number, n = 3): [number, number][] => { const k = l > 800 ? n : 2; return Array.from({ length: k }, (_, i) => [i + 1, Math.round(((l - 70) * i) / (k - 1))]) }
+
 /** Coffre ordinaire d'un lit peigne : les pieds de la partie mobile passent de chaque côté. */
 const coffreSimple = (c: Contexte) => (pb: number, yl: number) => {
   const x = c.mat('tasseau45').epaisseur + JEU
-  coffre(c, x, c.L - 2 * x, pb, yl, c.param('tiroirs'))
+  coffre(c, x, c.L - 2 * x, pb, yl, c.param('tiroirs'), '', true, 710, hauteurTraverse(c) + JEU)
 }
 
 /** Banquette le jour, lit la nuit : le dossier complète l'assise. `hc` est la hauteur gardée sous le coussin. */
@@ -265,7 +281,7 @@ const course = (c: Contexte) => Math.max(100, c.jusqua('deplie', 2 * c.P - 150, 
  * Le reste du coffre garde des tiroirs côté couloir. `pb` est la face du coffre, `yl` le dessous des lattes.
  */
 function coffreCuisine(c: Contexte, pb: number, yl: number) {
-  const e = c.ep('structure'), f = c.ep('facade'), m = Math.max(e, f)
+  const e = c.ep('structure'), f = c.ep('facade'), m = Math.max(e, f), bandeau = hauteurTraverse(c) + JEU
   const GLISSIERE = 19, RECHAUD = 95, x0 = c.mat('tasseau45').epaisseur + JEU, xf = c.L - f
   const z0 = c.jusqua('recul', pb - 400, 'le coffre doit garder 400 mm de profondeur pour la cuisine')
   const lt = Math.floor(c.jusqua('cuisine', Math.floor((xf - x0 - e - 20) / 50) * 50, 'le tiroir doit tenir dans la longueur du lit') / 50) * 50
@@ -275,16 +291,18 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
   if (xk - x0 < 280) xk = x0
   const zi = z0 + e, pi = pb - m - zi
   c.panneau('Long côté, paroi', 'structure', 2, [x0, 0, z0], xf - x0, yl)
-  c.panneau('Long côté, couloir', 'structure', 2, [xk, 0, pb - e], xf - xk, yl)
+  // La séparation reçoit à la fois le long côté et la traverse du rangement, chacun sur la moitié de son chant.
+  const moitie = xk > x0 ? Math.round(e / 2) : 0
+  c.panneau('Long côté, couloir', 'structure', 2, [xk + moitie, 0, pb - e], xf - xk - moitie, yl)
   c.panneau('Séparation', 'structure', 0, [xk, 0, zi], yl, pi)
   c.panneau('Dessous de la cuisine', 'structure', 1, [xk + e, 0, zi], xf - xk - e, pb - e - zi)
   if (xk > x0) {
     c.panneau('Bout avant', 'structure', 0, [x0, 0, zi], yl, pi)
     c.panneau('Dessous du rangement', 'structure', 1, [x0 + e, 0, zi], xk - x0 - e, pi)
     if (n) {
-      c.panneau('Traverse du rangement', 'facade', 2, [x0, yl - 60, pb - f], xk - x0, 60)
-      c.tiroirs(n, x0, 0, xk - x0, yl - 60, { x: x0 + e, l: xk - x0 - e, z: zi, p: pi }, 'Tiroir', pb)
-    } else c.panneau('Face du rangement', 'facade', 2, [x0, 0, pb - f], xk - x0, yl)
+      c.panneau('Traverse du rangement', 'facade', 2, [x0, yl - bandeau, pb - f], xk - x0 + moitie, bandeau)
+      c.tiroirs(n, x0, 0, xk - x0, yl - bandeau, { x: x0 + e, l: xk - x0 - e, z: zi, p: pi }, 'Tiroir', pb)
+    } else c.panneau('Face du rangement', 'facade', 2, [x0, 0, pb - f], xk - x0 + moitie, yl)
   }
 
   // Le tiroir : réchaud au bout, évier ensuite, puis un bac ouvert pour les jerricans.
@@ -320,7 +338,7 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
 
 /** Sommier dont une latte sur deux coulisse vers l'avant avec sa traverse et ses pieds. Renvoie les pièces mobiles. */
 function sommierPeigne(c: Contexte, hs: number, faireCoffre: (pb: number, yl: number) => void): string[] {
-  const latte = c.mat('latte18'), s = c.mat('tasseau45').epaisseur
+  const latte = c.mat(LATTE_PEIGNE), s = c.mat('tasseau45').epaisseur, ht = hauteurTraverse(c)
   const yl = hs - latte.epaisseur, pb = c.P - s - JEU
   faireCoffre(pb, yl)
   let n = Math.floor((c.L - latte.largeur) / (latte.largeur + 5)) + 1
@@ -329,9 +347,9 @@ function sommierPeigne(c: Contexte, hs: number, faireCoffre: (pb: number, yl: nu
   for (let i = 0; i < n; i += 2) c.barre(`Latte fixe ${i / 2 + 1}`, latte.id, 2, [x(i), yl, 0], pb)
   const mobiles = c.groupe(() => {
     for (let i = 1; i < n; i += 2) c.barre(`Latte mobile ${(i + 1) / 2}`, latte.id, 2, [x(i), yl, 0], c.P)
-    c.barre('Traverse mobile', 'tasseau45', 0, [0, yl - s, c.P - s], c.L)
-    c.barre('Pied mobile gauche', 'tasseau45', 1, [0, 0, c.P - s], yl - s)
-    c.barre('Pied mobile droit', 'tasseau45', 1, [c.L - s, 0, c.P - s], yl - s)
+    c.barre('Traverse mobile', TRAVERSE, 0, [0, yl - ht, c.P - s], c.L, 2)
+    c.barre('Pied mobile gauche', 'tasseau45', 1, [0, 0, c.P - s], yl - ht)
+    c.barre('Pied mobile droit', 'tasseau45', 1, [c.L - s, 0, c.P - s], yl - ht)
   })
   c.quinc('Équerres 60 mm', 2)
   return mobiles
@@ -449,6 +467,7 @@ export const MODELES: ModeleMeuble[] = [
     id: 'littiroirs', nom: 'Lit avec tiroirs', categorie: 'Couchage', description: 'Lit fixe, grands tiroirs qui sortent par l’arrière', auCentre: true, versArriere: true,
     taille: [1200, 480, 1900], min: [300, 270, 400], max: [2000, 1200, 2200],
     raisons: ['en dessous, un tiroir ne rentre plus', 'il faut la place d’un tiroir, des lattes et du matelas', 'en dessous, les tiroirs sont trop courts'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('matelas', 'Matelas', 0, 200, 100, 10, 'mm'), p('tiroirs', 'Tiroirs côte à côte', 1, 4, 2), p('profondeur', 'Longueur des tiroirs', 300, 1500, 900, 50, 'mm')],
     construire(c) {
       const e = c.ep('structure'), ef = c.ep('facade'), latte = c.mat('latte18'), m = c.jusqua('matelas', c.H - 230, 'il faut la place des tiroirs dessous')
@@ -470,6 +489,7 @@ export const MODELES: ModeleMeuble[] = [
     id: 'peignelong', nom: 'Lit peigne en longueur', categorie: 'Couchage', description: 'Les lattes coulissent, le bout du matelas se rabat pour allonger le lit', auCentre: true,
     taille: [1200, 460, 1050], min: [400, 320, 400], max: [1800, 1000, 1400],
     raisons: ['en dessous, le coffre ne rentre plus entre les pieds', 'il faut la place du coffre et du matelas plié en deux', 'les lattes doivent garder 150 mm d’appui une fois tirées'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('deplie', 'Longueur déplié', 1000, 2200, 1900, 10, 'mm'), p('matelas', 'Matelas', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 3, 2)],
     construire(c) {
       const m = c.jusqua('matelas', Math.floor((c.H - 240) / 2), 'plié en deux, il doit tenir au-dessus du coffre')
@@ -485,6 +505,7 @@ export const MODELES: ModeleMeuble[] = [
     id: 'peignelarg', nom: 'Lit peigne en largeur, banquette', categorie: 'Couchage', description: 'Banquette le jour ; l’assise coulisse et le dossier complète le matelas',
     taille: [1900, 950, 650], min: [500, 540, 350], max: [2200, 1300, 1000],
     raisons: ['en dessous, le coffre ne rentre plus entre les pieds', 'il faut la place de l’assise, du coussin et du dossier', 'les lattes doivent garder 150 mm d’appui une fois tirées'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('deplie', 'Largeur déplié', 700, 1600, 1150, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 4, 2)],
     construire(c) { banquettePeigne(c, 220, coffreSimple(c)) },
   },
@@ -493,6 +514,7 @@ export const MODELES: ModeleMeuble[] = [
     description: 'Banquette et couloir le jour, lit en largeur la nuit ; la cuisine sort par les portes arrière dans un grand tiroir',
     taille: [1900, 1030, 650], min: [1000, 680, 480], max: [2200, 1400, 1000],
     raisons: ['en dessous, la cuisine ne rentre plus dans la longueur du lit', 'il faut la place de la cuisine, du coussin et du dossier', 'en dessous, le réchaud ne rentre plus dans le tiroir'],
+    materiaux: { fond: 'peuplier10' },
     params: [
       { ...p('sortie', 'Sortie de la cuisine', 0, 1, 1), choix: ['À gauche du meuble', 'À droite du meuble'] },
       p('deplie', 'Largeur déplié', 700, 1600, 1150, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'),
@@ -508,13 +530,14 @@ export const MODELES: ModeleMeuble[] = [
     id: 'litportefeuille', nom: 'Lit pliant à volet', categorie: 'Couchage', description: 'Un volet replié sur le lit s’ouvre et se pose sur ses pieds', auCentre: true,
     taille: [1200, 470, 950], min: [500, 340, 350], max: [1800, 900, 1200],
     raisons: ['en dessous, les pieds repliés dépassent', 'il faut la place du coffre et du matelas plié en deux', 'en dessous, le volet et ses pieds ne rentrent plus'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('deplie', 'Longueur déplié', 800, 2200, 1900, 10, 'mm'), p('matelas', 'Matelas', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs', 0, 3, 2)],
     limites(c) {
       // Les pieds repliés ont la hauteur du coffre et se couchent dans la largeur du volet.
       const s = c.mat('tasseau27').epaisseur, reste = 2 * c.ep('structure') + 2 * c.param('matelas') + s
       return [
-        { axe: 0, min: c.H - reste + 2 * s, raison: 'à cette hauteur, les pieds repliés dépasseraient' },
-        { axe: 1, max: c.L + reste - 2 * s, raison: 'à cette largeur, les pieds repliés dépasseraient' },
+        { axe: 0, min: c.H - reste + 2 * BORD_PIED, raison: 'à cette hauteur, les pieds repliés dépasseraient' },
+        { axe: 1, max: c.L + reste - 2 * BORD_PIED, raison: 'à cette largeur, les pieds repliés dépasseraient' },
       ]
     },
     construire(c) {
@@ -530,16 +553,22 @@ export const MODELES: ModeleMeuble[] = [
       const volet = c.groupe(() => {
         coussin(c, 'Matelas du volet', [c.L, m, w], [0, yp, z0])
         c.panneau('Volet', 'structure', 1, [0, yp + m, z0], c.L, w)
+        // Repliées à côté des pieds, ces lattes ne prennent pas de hauteur ; ouvert, elles empêchent le volet de plier.
+        const debut = (x: number) => (x === 0 || x + 70 === c.L || (x === Math.round((c.L - 70) / 2) && BORD_PIED + hc <= x - 3) ? z0 : z0 + 10 + 3 * (s + 3))
+        for (const [i, x] of rives(c.L, 5)) c.barre(`Renfort du volet ${i}`, RENFORT, 2, [x, yq, debut(x)], c.P - debut(x))
       })
       // Les pieds sont repliés contre le volet : ils se dressent une fois celui-ci ouvert.
-      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [s, yq, z0 + 10], hc))
-      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - s - hc, yq, z0 + 10 + s + 3], hc))
+      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [BORD_PIED, yq, z0 + 10], hc))
+      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - BORD_PIED - hc, yq, z0 + 10 + s + 3], hc))
+      // Entre deux pieds trop écartés, le volet plierait.
+      const xc = Math.round((c.L - 70) / 2) + BORD_PIED, centre = c.L > 800 && BORD_PIED + hc <= xc - BORD_PIED - 3
+      const pc = c.groupe(() => { if (centre) c.barre('Pied central', 'tasseau27', 0, [xc, yq, z0 + 10 + 2 * (s + 3)], hc) })
       c.ouverture('Lit', 'lit', [
-        tourner(pg, 2, [s, yq, 0], 90, 0.6, 1), tourner(pd, 2, [c.L - s, yq, 0], -90, 0.6, 1),
-        tourner([...volet, ...pg, ...pd], 0, [0, yp, c.P], 180, 0, 0.75),
+        tourner(pg, 2, [BORD_PIED, yq, 0], 90, 0.6, 1), tourner(pd, 2, [c.L - BORD_PIED, yq, 0], -90, 0.6, 1), tourner(pc, 2, [xc, yq, 0], 90, 0.6, 1),
+        tourner([...volet, ...pg, ...pd, ...pc], 0, [0, yp, c.P], 180, 0, 0.75),
       ])
       c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
-      c.quinc('Charnières de pied repliable', 2)
+      c.quinc('Charnières de pied repliable', centre ? 3 : 2)
     },
   },
   {
@@ -549,24 +578,33 @@ export const MODELES: ModeleMeuble[] = [
     params: [p('couchage', 'Hauteur du sommier', 250, 900, 400, 10, 'mm')],
     construire(c) {
       const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur
-      const hp = c.jusqua('couchage', Math.min(c.H - 500, Math.floor(c.L / 2) - 60), 'il faut garder 500 mm de couchage et la place des pieds repliés')
+      const hp = c.jusqua('couchage', Math.min(c.H - 500, Math.floor(c.L / 2) - 140), 'il faut garder 500 mm de couchage et la place des pieds repliés')
       const largeur = c.H - hp, m = c.P - 2 * s - e, zp = s + m, zq = zp + e
       for (const [i, x] of [0, Math.round((c.L - s) / 2), c.L - s].entries()) c.barre(`Montant mural ${i + 1}`, 'tasseau27', 1, [x, 0, 0], c.H)
       c.panneau('Tablette arrière', 'structure', 1, [0, hp - e, s], c.L, m)
       for (const [i, x] of [0, Math.round((c.L - e) / 2), c.L - e].entries()) c.panneau(`Console ${i + 1}`, 'structure', 0, [x, 0, s], hp - e, m)
+      // Le bord de la tablette porte les charnières, donc une moitié du lit.
+      const consoles = [0, Math.round((c.L - e) / 2), c.L - e]
+      if (m >= e + 25) for (const i of [0, 1]) c.panneau(`Bandeau ${i + 1}`, 'structure', 2, [consoles[i] + e, hp - e - 80, s + m - e], consoles[i + 1] - consoles[i] - e, 80)
+      const lp = hp - e, yh = c.H - 70 - s - 3
+      const xc = Math.round((c.L - 70) / 2) + BORD_PIED, centre = c.L > 800
       const lit = c.groupe(() => {
         c.panneau('Sommier', 'structure', 2, [0, hp, zp], c.L, largeur)
         coussin(c, 'Matelas', [c.L, largeur, m], [0, hp, s])
+        c.barre('Renfort du bord', RENFORT, 0, [0, c.H - 70, zq], c.L, 2)
+        // Les pieds repliés passent entre les renforts du bord et du milieu ; les autres s'arrêtent avant eux.
+        const l = rives(c.L, 5), h = c.H - 70 - hp
+        for (const [i, x] of l) c.barre(`Renfort du sommier ${i}`, RENFORT, 1, [x, hp, zq], i === 1 || i === l.length || i * 2 === l.length + 1 ? h : h - 2 * (s + 3) - 3, 2)
       })
-      const lp = hp - e, yh = c.H - s - 20
-      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [s, yh, zq], lp))
-      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - s - lp, yh, zq], lp))
+      const pg = c.groupe(() => c.barre('Pied gauche', 'tasseau27', 0, [BORD_PIED, yh, zq], lp))
+      const pd = c.groupe(() => c.barre('Pied droit', 'tasseau27', 0, [c.L - BORD_PIED - lp, yh, zq], lp))
+      const pc = c.groupe(() => { if (centre) c.barre('Pied central', 'tasseau27', 0, [xc, yh - s - 3, zq], lp) })
       c.ouverture('Lit', 'lit', [
-        tourner(pg, 1, [s, 0, zq], -90, 0.6, 1), tourner(pd, 1, [c.L - s, 0, zq], 90, 0.6, 1),
-        tourner([...lit, ...pg, ...pd], 0, [0, hp, zp], 90, 0, 0.8),
+        tourner(pg, 1, [BORD_PIED, 0, zq], -90, 0.6, 1), tourner(pd, 1, [c.L - BORD_PIED, 0, zq], 90, 0.6, 1), tourner(pc, 1, [xc, 0, zq], -90, 0.6, 1),
+        tourner([...lit, ...pg, ...pd, ...pc], 0, [0, hp, zp], 90, 0, 0.8),
       ])
       c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
-      c.quinc('Charnières de pied repliable', 2)
+      c.quinc('Charnières de pied repliable', centre ? 3 : 2)
       c.quinc('Loquets de maintien en position relevée', 2)
       c.quinc('Vérins à gaz', 2)
     },
@@ -575,6 +613,7 @@ export const MODELES: ModeleMeuble[] = [
     id: 'dinette', nom: 'Dînette convertible en lit', categorie: 'Couchage', description: 'Deux banquettes et une table qui descend pour former le lit',
     taille: [1900, 900, 1100], min: [1100, 640, 700], max: [2200, 1300, 1500],
     raisons: ['il faut deux assises et la table entre les deux', 'il faut la place des assises et des dossiers qui comblent le lit', 'en dessous, les pieds de la table repliés se touchent'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('assise', 'Profondeur des assises', 400, 800, 550, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'), p('tiroirs', 'Tiroirs par banquette', 0, 2, 1)],
     limites(c) {
       // La table repliée tient entre les pieds : relevée, elle doit rester au-dessus de ses appuis.
@@ -662,6 +701,7 @@ export const MODELES: ModeleMeuble[] = [
     id: 'frigo', nom: 'Meuble pour réfrigérateur', categorie: 'Cuisine', description: 'Niche ventilée et tiroir au-dessus',
     taille: [530, 880, 520], min: [250, 350, 230], max: [900, 1300, 800],
     raisons: ['en dessous, il ne reste plus de place entre les glissières', 'il faut la place de la niche et du tiroir', 'les plus courtes glissières de tiroir courantes font 200 mm'],
+    materiaux: { fond: 'peuplier10' },
     params: [p('nicheH', 'Hauteur de la niche', 300, 900, 560, 5, 'mm')],
     construire(c) {
       const e = c.ep('structure'), ef = c.ep('facade')

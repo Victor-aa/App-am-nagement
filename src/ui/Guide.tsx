@@ -10,7 +10,7 @@ import { A_AJOUTER, PARCOURS, VISITE } from './etapesGuide'
 import { placer, type Rect } from './placement'
 
 const essayer = (f: () => Promise<unknown>) => void f().catch((e) => { console.error(e); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) })
-const AVERTISSEMENT = 'Les cotes, les prix et les poids sont des estimations, et la solidité n’est pas calculée. Mesure avant de couper, et fais vérifier l’électricité et le gaz par un professionnel.'
+const AVERTISSEMENT = 'Les cotes, les prix, les poids et la solidité sont des estimations ; la fixation des meubles au van n’est pas vérifiée. Mesure avant de couper, et fais vérifier l’électricité et le gaz par un professionnel.'
 
 export const lancerVisite = () => essayer(commencerVisite)
 

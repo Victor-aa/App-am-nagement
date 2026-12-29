@@ -23,6 +23,8 @@ const MATERIAUX: Record<string, { prix: number; source: string; note?: string }>
   tasseau27: { prix: 6.19, source: 'https://www.leroymerlin.fr/produits/tasseau-sapin-petits-noeuds-rabote-27-x-27-mm-l-2-4-m-61536020.html' },
   tasseau45: { prix: 13.9, source: TASSEAUX, note: 'relevé en 44 × 44 mm' },
   latte18: { prix: 10.9, source: TASSEAUX, note: 'relevé en 21 × 70 mm' },
+  latte27: { prix: 13.5, source: 'https://www.bricodepot.fr/p/3663602859543/tasseau-en-sapin-du-nord-rabote-l-2-40-m-section-27-x-70-mm' },
+  montant95: { prix: 14.96, source: 'https://www.boisnature-shop.com/bois-dossature-rabote-faces-45-95-mm-sapin-epicea-xml-355_363_395-1893.html', note: 'bois d’ossature, vendu en 5,40 m' },
   alu30: { prix: 56.39, source: 'https://fr.rs-online.com/web/p/tubes-et-profiles-de-structures/7613284' },
 }
 
