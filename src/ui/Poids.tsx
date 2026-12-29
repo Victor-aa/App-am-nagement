@@ -73,7 +73,7 @@ function FenetrePoids({ projet, b, fermer }: { projet: Projet; b: BilanPoids; fe
           <Cote nom="Eau propre, remplissage" valeur={r.eauPropre} unite="%" min={0} max={100} surChange={(eauPropre) => changerPoids({ eauPropre })} />
           <Cote nom="Eaux usées, remplissage" valeur={r.eauUsee} unite="%" min={0} max={100} surChange={(eauUsee) => changerPoids({ eauUsee })} />
           <Cote nom="Bagages posés au sol" valeur={r.affaires} unite="kg" min={0} max={1000} pas={5} note={projet.poids?.affaires === undefined ? 'Valeur de départ, à ajuster' : undefined} surChange={(affaires) => changerPoids({ affaires })} />
-          <Cote nom="Isolation et habillage" valeur={r.habillage} unite="kg" min={0} max={1000} pas={5} note={projet.poids?.habillage === undefined ? 'Estimé à 5 kg par m². Mets 0 si c’est déjà posé et compté à vide.' : undefined} surChange={(habillage) => changerPoids({ habillage })} />
+          <Cote nom="Isolation et habillage" valeur={r.habillage} unite="kg" min={0} max={1000} pas={5} note={projet.poids?.habillage === undefined ? v.habille ? 'D’après les matériaux choisis, sans la colle ni les vis.' : 'Estimé à 5 kg par m². Mets 0 si c’est déjà posé et compté à vide.' : undefined} surChange={(habillage) => changerPoids({ habillage })} />
 
           {rangements.length > 0 && <><h4>Rangé dans les meubles</h4>
             <p className="aide">Vaisselle, provisions, vêtements, outils : c’est souvent ce qu’on oublie.</p>

@@ -2,6 +2,7 @@ import { Ruler, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { ajouterVehicule, choisirVehicule, corrigerVehicule, dire, supprimerVehicule, useEtat } from '../etat/etat'
+import { vehiculeNu } from '../modele/habillage'
 import type { Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { choisirFichier } from '../plateforme'
@@ -65,14 +66,16 @@ export function GrilleVehicules({ choisi, surChoix, surCorriger }: { choisi: str
 
 /** Changer le véhicule du projet ouvert, ou corriger ses cotes. */
 export function Vehicules({ fermer, ouvre = 'choisir' }: { fermer: () => void; ouvre?: 'choisir' | 'corriger' | 'mesurer' }) {
-  const vehicule = useEtat((e) => e.projet.vehicule)
+  const fini = useEtat((e) => e.projet.vehicule)
+  // Les cotes se corrigent sans l'isolation du projet, qui en est déduite ensuite.
+  const vehicule = useMemo(() => vehiculeNu(fini), [fini])
   const [ecran, setEcran] = useState(ouvre)
   const retour = () => (ouvre === 'choisir' ? setEcran('choisir') : fermer())
   const mesurer = () => setEcran('mesurer')
   // Un van déjà mesuré se corrige mesure par mesure, pour ne pas perdre le relevé.
   if (ecran === 'mesurer' || (ecran === 'corriger' && vehicule.releve && !vehicule.maquette)) return <AssistantMesure vehicule={vehicule} fermer={fermer} />
   if (ecran === 'corriger' && vehicule.maquette) return <FormulaireMaquette vehicule={vehicule} fermer={retour} fini={fermer} />
-  if (ecran === 'corriger') return <CorrigerCotes vehicule={vehicule} fermer={retour} fini={fermer} mesurer={mesurer} />
+  if (ecran === 'corriger') return <CorrigerCotes vehicule={vehicule} isole={!!fini.habille} fermer={retour} fini={fermer} mesurer={mesurer} />
   return (
     <Fenetre titre="Changer de véhicule" fermer={fermer} large>
       <GrilleVehicules choisi={vehicule.id} surChoix={(v) => { choisirVehicule(v); fermer() }} surCorriger={() => setEcran('corriger')} />
@@ -108,7 +111,7 @@ const ESTIMEES: Record<string, string> = {
   hauteur_plancher: 'hauteur du plancher',
 }
 
-function CorrigerCotes({ vehicule, fermer, fini, mesurer }: { vehicule: Vehicule; fermer: () => void; fini: () => void; mesurer: () => void }) {
+function CorrigerCotes({ vehicule, isole, fermer, fini, mesurer }: { vehicule: Vehicule; isole: boolean; fermer: () => void; fini: () => void; mesurer: () => void }) {
   const [v, setV] = useState(vehicule)
   const c = v.chargement
   const profil = c.profil ?? []
@@ -116,7 +119,7 @@ function CorrigerCotes({ vehicule, fermer, fini, mesurer }: { vehicule: Vehicule
   const majProfil = (k: number, x: Partial<{ hauteur: number; largeur: number }>) => setV({ ...v, chargement: { ...c, profil: profil.map((p, i) => (i === k ? { ...p, ...x } : p)) } })
   return (
     <Fenetre titre={`Cotes du ${nomVehicule(v)}`} fermer={fermer}>
-      <p className="aide">Mesure l’intérieur de ton véhicule, isolation et habillage posés, puis reporte tes cotes. L’application s’en sert pour coller les meubles aux parois et signaler ce qui ne rentre pas. <button className="lien" onClick={mesurer}>Me guider mesure par mesure</button></p>
+      <p className="aide">{isole ? 'Donne les cotes de ton véhicule avant isolation : celle que tu as choisie dans ce projet en est retirée ensuite.' : 'Mesure l’intérieur de ton véhicule tel qu’il est, puis reporte tes cotes. L’isolation à venir se choisit dans « Isolation et habillage ».'} L’application s’en sert pour coller les meubles aux parois et signaler ce qui ne rentre pas. <button className="lien" onClick={mesurer}>Me guider mesure par mesure</button></p>
       {aMesurer.length > 0 && <p className="aide"><b>À mesurer en priorité, car estimées :</b> {aMesurer.join(', ')}.</p>}
       {v.notes && <p className="aide">{[v.notes].flat().join(' ')}</p>}
       <div className="colonnes">

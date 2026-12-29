@@ -19,6 +19,7 @@ import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeElectricite } from './Electricite'
+import { ResumeHabillage } from './Habillage'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { nomVehicule, Vehicules } from './Vehicules'
@@ -302,6 +303,7 @@ function Resume() {
             <p className="total"><span>Poids des meubles</span><b>{nombre(poids, 1)} kg</b></p>
           </>}
         </Section>
+        <ResumeHabillage />
         <ResumePoids />
         <ResumeElectricite />
         {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {

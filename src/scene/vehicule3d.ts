@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
+import { vehiculeTole } from '../modele/habillage'
+import { dessinerHabillage } from './habillage3d'
 import { ajusterInterieur } from './interieur3d'
 import { dessinerMaquette } from './maquette3d'
 import { grainer } from './grain'
@@ -33,8 +35,14 @@ export function preparerModele(modele: THREE.Object3D, v: Vehicule): THREE.Group
   return g
 }
 
-/** Modèle 3D d'un véhicule, en mm. `octets` vaut null quand il n'a pas de GLB. */
+/** Modèle 3D d'un véhicule, en mm, avec son isolation. `octets` vaut null quand il n'a pas de GLB. */
 export async function modeleVehicule(v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> {
+  const g = await caisse(vehiculeTole(v), octets), habillage = dessinerHabillage(v)
+  if (habillage) { const { x, y, z } = v.chargement.position; habillage.position.set(x, y, z); g.add(habillage) }
+  return g
+}
+
+async function caisse(v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> {
   if (!octets) return v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
   const g = await lireGLB(octets), origine = v.perso ? undefined : originaux.get(v.id)
   if (origine) ajusterInterieur(g, origine, v)
@@ -120,7 +128,7 @@ export class Carrosserie {
     this.groupe = groupe
     this.v = v
     groupe.updateWorldMatrix(true, true)
-    const nommes = (() => { let n = 0; groupe.traverse((o) => { if (HABILLAGE.test(o.name)) n++ }); return n > 1 })()
+    const nommes = (() => { let n = 0; groupe.traverse((o) => { if (HABILLAGE.test(o.name) && !o.name.endsWith('_habillage')) n++ }); return n > 1 })()
     groupe.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
