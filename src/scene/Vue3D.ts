@@ -82,18 +82,17 @@ export class Vue3D {
   private dernier = 0
   private lenteur = 0
   private econome = false
-  private repos: ReturnType<typeof setTimeout> | undefined
-  /** L'ombre des creux suit chaque image ; sur un ordinateur trop lent, elle attend que la vue s'arrête. */
+  /**
+   * L'ombre des creux suit chaque image. Sur un ordinateur trop lent elle est calculée plus grossièrement, mais jamais retirée :
+   * sans elle, la vue s'éclaircissait pendant un mouvement puis s'assombrissait à l'arrêt.
+   */
   private dessiner() {
     const t = performance.now(), ecart = t - this.dernier
     this.dernier = t
     // Seules des images qui se suivent renseignent sur la vitesse.
     if (ecart < 250) this.lenteur += (Math.min(ecart, 60) - this.lenteur) * 0.12
     if (this.lenteur > 32) this.econome = true
-    if (!this.econome) { this.creux.rendre(this.scene, this.camera); return }
-    this.rendu.render(this.scene, this.camera)
-    clearTimeout(this.repos)
-    this.repos = setTimeout(() => { if (!this.detruit) this.creux.poser(this.scene, this.camera) }, 160)
+    this.creux.rendre(this.scene, this.camera, this.econome)
   }
 
   private redimensionner() {
@@ -211,7 +210,6 @@ export class Vue3D {
     this.detruit = true
     this.arreterTheme()
     cancelAnimationFrame(this.demande)
-    clearTimeout(this.repos)
     this.creux.dispose()
     this.observateur.disconnect()
     this.orbite.dispose()
