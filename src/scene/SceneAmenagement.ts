@@ -109,6 +109,11 @@ export class SceneAmenagement {
   constructor(conteneur: HTMLElement, rappels?: Rappels) {
     this.rappels = rappels ?? MUETS
     this.vue = new Vue3D(conteneur)
+    // On peut reculer derrière les portes arrière et avancer jusqu'aux sièges.
+    this.vue.limites = () => {
+      const c = this.projet?.vehicule.chargement
+      return c ? new THREE.Box3(new THREE.Vector3(-c.largeur / 2 + 120, 100, -c.longueur / 2 - 1800), new THREE.Vector3(c.largeur / 2 - 120, c.hauteur, c.longueur / 2 + 250)) : null
+    }
     this.poignees = new Poignees(this.vue)
     this.vue.scene.add(this.volume, this.lignes, this.contour)
     ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
@@ -276,10 +281,7 @@ export class SceneAmenagement {
   }
 
   marcher(avant: number, droite: number) {
-    const c = this.projet?.vehicule.chargement
-    if (!this.interieur || !c) return
-    // On peut reculer derrière les portes arrière et avancer jusqu'aux sièges.
-    this.vue.marcher(avant, droite, new THREE.Box3(new THREE.Vector3(-c.largeur / 2 + 120, 0, -c.longueur / 2 - 1800), new THREE.Vector3(c.largeur / 2 - 120, c.hauteur, c.longueur / 2 + 250)))
+    if (this.interieur && this.projet) this.vue.marcher(avant, droite)
   }
 
   private habillerSelection() { this.habiller(this.projet?.instances.find((i) => i.id === this.selection) ?? null) }

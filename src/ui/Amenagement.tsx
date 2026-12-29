@@ -1,4 +1,4 @@
-import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
@@ -51,6 +51,7 @@ export function Amenagement() {
   const [cotes, setCotes] = useState(true)
   const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
   const [photos, setPhotos] = useState(false)
+  const [main, setMain] = useState(false)
   const v = projet.vehicule
 
   useEffect(() => {
@@ -100,6 +101,7 @@ export function Amenagement() {
   useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(projet, selection) } }, [projet, selection, cotes])
 
   useEffect(() => { scene.current?.definirParois(choix) }, [choix])
+  useEffect(() => { if (scene.current) scene.current.vue.deplacement.main = main }, [main])
   useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p.v, ouvertes[p.v]) }, [ouvertes])
 
   useEffect(() => {
@@ -168,7 +170,7 @@ export function Amenagement() {
             if (m) poserMeuble(m, p ?? undefined)
           }} />
         <div className="outils haut">
-          <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
+          <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}<button className="main" aria-label="Déplacer la vue" aria-pressed={main} title="Déplacer la vue avec la souris. Sans ce bouton : garde Espace appuyé et bouge la souris." onClick={() => setMain(!main)}><Hand /></button></div>
           <div className="groupe">
             <button aria-pressed={cotes} onClick={() => setCotes(!cotes)}><Ruler />Cotes</button>
             <Volet nom="Affichage" icone={<Eye />} actif={mode !== 'pleine' || !!choix}>
@@ -180,8 +182,9 @@ export function Amenagement() {
             </Volet>
             <button data-guide="images" onClick={() => setPhotos(true)} title="De belles images de ton van, à enregistrer et à partager"><Camera />Images</button>
           </div>
+          {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
-        {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
+        {vue === 'interieur' && !main && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
           {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
@@ -301,7 +304,7 @@ function Resume() {
         })}</ul></Section>}
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
-            <dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
+            <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
             <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
         </details>
