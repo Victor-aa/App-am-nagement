@@ -7,23 +7,59 @@ const CALIBRES = [2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 15
 /** Chute de tension admise : 2,5 % de 12 V. */
 const CHUTE = 0.3
 const CUIVRE = 0.017
+/** Câble du panneau solaire au régulateur, en mm². */
+export const SECTION_PANNEAU = 6
 
 export const calibreFusible = (amperes: number) => CALIBRES.find((c) => c >= amperes * 1.25) ?? CALIBRES[CALIBRES.length - 1]
 
+/** Volts perdus dans un câble, aller et retour. */
+export const chuteCable = (amperes: number, metres: number, section: number) => (2 * metres * amperes * CUIVRE) / section
+
 /** Section pour un courant et une longueur aller en mètres : 3 A par mm² au plus, et 2,5 % de chute, aller et retour. */
 export const sectionCable = (amperes: number, metres: number) =>
-  SECTIONS.find((s) => s >= amperes / 3 && (2 * metres * amperes * CUIVRE) / s <= CHUTE) ?? SECTIONS[SECTIONS.length - 1]
+  SECTIONS.find((s) => s >= amperes / 3 && chuteCable(amperes, metres, s) <= CHUTE) ?? SECTIONS[SECTIONS.length - 1]
 
 const fr = (n: number) => String(n).replace('.', ',')
 export const nomCable = (section: number) => `Câble souple 12 V ${fr(section)} mm²`
 export const nomFusible = (calibre: number) =>
   calibre <= 25 ? `Fusible lame ${fr(calibre)} A` : `Fusible ${calibre <= 100 ? 'MIDI' : 'MEGA'} ${calibre} A avec porte-fusible`
 
-/** Un circuit 12 V : câble rouge et noir sur la longueur choisie, et son fusible. */
-function circuit(c: Contexte, amperes: number, o: { fusible?: number; fusibles?: number } = {}) {
+/** Courant pour lequel sont comptés le câble et le fusible d'une batterie : une petite ne donne pas plus que sa capacité en une heure. */
+export const amperesBatterie = (ah: number) => Math.min(100, ah)
+
+/** Courant de chaque appareil, reconnu par son nom ; `fusible` quand le fabricant en impose un. La liste de courses et le schéma électrique partent d'ici. */
+const COURANTS: { motif: RegExp; amperes: number | ((n: number) => number); fusible?: number }[] = [
+  { motif: /^batterie(?:.*?(\d+) ?Ah)?/i, amperes: (ah) => amperesBatterie(ah || 100) },
+  { motif: /^tableau 12 ?V/i, amperes: 30 },
+  { motif: /^chargeur en roulant/i, amperes: 40, fusible: 60 },
+  { motif: /^régulateur solaire.*\/(\d+)/i, amperes: (a) => a },
+  { motif: /^chargeur secteur.*?(\d+) A$/i, amperes: (a) => a },
+  // Rendement de 85 % sous 12 V.
+  { motif: /^convertisseur.*?(\d+) ?W/i, amperes: (w) => w / 12 / 0.85 },
+  { motif: /^prise allume-cigare/i, amperes: 10 },
+  { motif: /^prise usb/i, amperes: 4 },
+  { motif: /^spot led/i, amperes: 0.5 },
+  { motif: /^(réfrigérateur|frigo|glacière)/i, amperes: 5 },
+  { motif: /^(pompe à eau|robinet.* et pompe)/i, amperes: 6 },
+  { motif: /^chauffe-eau/i, amperes: 200 / 12 },
+  { motif: /^chauffage/i, amperes: 10 },
+]
+export function courantDe(nom: string): { amperes: number; fusible: number } | null {
+  for (const c of COURANTS) {
+    const m = c.motif.exec(nom)
+    if (!m) continue
+    const amperes = typeof c.amperes === 'number' ? c.amperes : c.amperes(Number(m[1] ?? 0))
+    return { amperes, fusible: c.fusible ?? calibreFusible(amperes) }
+  }
+  return null
+}
+
+/** Le circuit 12 V de l'appareil qu'on vient de poser : câble rouge et noir sur la longueur choisie, et son fusible. */
+function circuit(c: Contexte, fusibles = 1) {
+  const { amperes, fusible } = courantDe(c.pieces[c.pieces.length - 1].nom)!
   const metres = c.param('cable')
   if (metres) c.quinc(nomCable(sectionCable(amperes, metres)), Math.ceil(2 * metres))
-  c.quinc(nomFusible(o.fusible ?? calibreFusible(amperes)), o.fusibles ?? 1)
+  c.quinc(nomFusible(fusible), fusibles)
 }
 
 /** Un appareil acheté : un seul volume, que src/scene/appareils.ts dessine d'après `dessin`. */
@@ -49,9 +85,6 @@ const eq = (d: Description): ModeleMeuble => ({ min: [20, 20, 20], max: [2000, 2
 const ELEC = 'Électricité', CUISINE = 'Cuisine', EAU = 'Eau', CHAUFFAGE = 'Chauffage et sécurité'
 const TUYAU = 'Tuyau d’eau potable souple'
 const fcapa = (c: Contexte, cle: string) => String(Math.round(c.param(cle) * 100) / 100).replace('.', ',')
-
-/** Courant pour lequel sont comptés le câble et le fusible d'une batterie : une petite ne donne pas plus que sa capacité en une heure. */
-export const amperesBatterie = (ah: number) => Math.min(100, ah)
 
 const RESERVOIRS = [
   v('15 L, plat', 380, 140, 290, 2, { forme: 0, litres: 15 }), v('24 L, plat', 500, 120, 400, 2.5, { forme: 0, litres: 24 }),
@@ -80,7 +113,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     ],
     construire(c) {
       objet(c, `Batterie lithium ${c.param('capacite')} Ah`, 'batterie', '#3e4a4d')
-      circuit(c, amperesBatterie(c.param('capacite')))
+      circuit(c)
       c.quinc('Coupe-batterie', 1)
     },
   }),
@@ -89,7 +122,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [180, 130, 80], params: [cable(2), poids(1)],
     construire(c) {
       objet(c, 'Tableau 12 V à 6 interrupteurs', 'tableau', '#2f3a3c')
-      circuit(c, 30)
+      circuit(c)
       c.quinc('Boîte à fusibles 6 départs', 1)
     },
   }),
@@ -99,7 +132,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     construire(c) {
       objet(c, 'Chargeur en roulant DC-DC 30 A', 'boitier', '#35424a')
       // Un fusible à chaque bout : les deux batteries peuvent alimenter un court-circuit.
-      circuit(c, 40, { fusible: 60, fusibles: 2 })
+      circuit(c, 2)
     },
   }),
   eq({
@@ -121,10 +154,10 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [100, 113, 40], params: [q('puissance', 'Puissance des panneaux', 50, 440, 220, 10, 'W'), cable(2), q('solaire', 'Câble jusqu’au panneau', 0, 15, 4, 0.5, 'm'), poids(0.5)], mesure: 'puissance',
     modeles: [v('15 A, jusqu’à 220 W', 100, 113, 40, 0.5, { puissance: 220 }), v('20 A, jusqu’à 290 W', 100, 113, 60, 0.7, { puissance: 290 }), v('30 A, jusqu’à 440 W', 186, 130, 70, 1.3, { puissance: 440 })],
     construire(c) {
-      const w = c.param('puissance'), [nom, a] = w <= 220 ? ['75/15', 15] as const : w <= 290 ? ['100/20', 20] as const : ['100/30', 30] as const
+      const w = c.param('puissance'), nom = w <= 220 ? '75/15' : w <= 290 ? '100/20' : '100/30'
       objet(c, `Régulateur solaire MPPT ${nom}`, 'boitier', '#35424a')
-      circuit(c, a)
-      if (c.param('solaire')) c.quinc(nomCable(6), Math.ceil(2 * c.param('solaire')))
+      circuit(c)
+      if (c.param('solaire')) c.quinc(nomCable(SECTION_PANNEAU), Math.ceil(2 * c.param('solaire')))
     },
   }),
   eq({
@@ -133,7 +166,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     modeles: [v('5 A', 182, 81, 45, 0.9, { amperes: 5 }), v('10 A', 190, 105, 60, 0.9, { amperes: 10 }), v('15 A', 235, 108, 65, 1.3, { amperes: 15 }), v('25 A', 240, 140, 75, 1.9, { amperes: 25 })],
     construire(c) {
       objet(c, `Chargeur secteur 230 V ${c.param('amperes')} A`, 'boitier', '#35424a')
-      circuit(c, c.param('amperes'))
+      circuit(c)
       c.quinc('Kit prise extérieure 230 V et différentiel 30 mA', 1)
     },
   }),
@@ -142,10 +175,8 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [210, 52, 120], params: [q('puissance', 'Puissance', 200, 1000, 300, 50, 'W'), cable(1), poids(1.1)], mesure: 'puissance',
     modeles: [v('300 W, pour un ordinateur', 210, 52, 120, 1.1, { puissance: 300 }), v('650 W', 325, 105, 230, 5.5, { puissance: 650 }), v('1000 W', 362, 117, 232, 7.4, { puissance: 1000 })],
     construire(c) {
-      const w = c.param('puissance')
-      objet(c, `Convertisseur pur sinus ${w} W`, 'convertisseur', '#3e4a4d')
-      // Rendement de 85 % sous 12 V.
-      circuit(c, w / 12 / 0.85)
+      objet(c, `Convertisseur pur sinus ${c.param('puissance')} W`, 'convertisseur', '#3e4a4d')
+      circuit(c)
     },
   }),
   eq({
@@ -161,7 +192,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [60, 60, 45], params: [cable(3), poids(0.1)],
     construire(c) {
       objet(c, 'Prise allume-cigare 12 V', 'prise', '#2f3a3c')
-      circuit(c, 10)
+      circuit(c)
     },
   }),
   eq({
@@ -169,7 +200,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [60, 60, 45], params: [cable(3), poids(0.1)],
     construire(c) {
       objet(c, 'Prise USB-A et USB-C 12 V', 'prise', '#2f3a3c')
-      circuit(c, 4)
+      circuit(c)
     },
   }),
   eq({
@@ -177,7 +208,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [70, 20, 70], params: [cable(3), poids(0.1)],
     construire(c) {
       objet(c, 'Spot LED 12 V', 'spot', '#c9d0cf')
-      circuit(c, 0.5)
+      circuit(c)
     },
   }),
 
@@ -187,7 +218,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     modeles: [v('50 L', 380, 532, 482, 18, { litres: 50 }), v('90 L', 419, 976, 485, 24, { litres: 90 })],
     construire(c) {
       objet(c, `Réfrigérateur à compression ${c.param('litres')} L`, 'frigo', '#5b686b')
-      circuit(c, 5)
+      circuit(c)
     },
   }),
   eq({
@@ -201,7 +232,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     construire(c) {
       objet(c, `Glacière à compression ${c.param('litres')} L`, 'glaciere', '#8c9a9c')
       // Sur l'allume-cigare, le câble et le fusible sont ceux de la prise.
-      if (!c.param('branchement')) circuit(c, 5)
+      if (!c.param('branchement')) circuit(c)
     },
   }),
   eq({
@@ -258,7 +289,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     taille: [197, 112, 127], params: [cable(3), tuyau(3), poids(2)],
     construire(c) {
       objet(c, 'Pompe à eau 12 V', 'pompe', '#20292b')
-      circuit(c, 6)
+      circuit(c)
       c.quinc(TUYAU, Math.ceil(c.param('tuyau')))
     },
   }),
@@ -276,7 +307,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     modeles: [v('3 L, rond', 330, 160, 160, 1, { litres: 3 }), v('6 L', 330, 240, 230, 1.7, { litres: 6 }), v('10 L', 400, 290, 270, 6, { litres: 10 })],
     construire(c) {
       objet(c, `Chauffe-eau 12 V ${c.param('litres')} litres`, 'chauffe-eau', '#dfe5e4')
-      circuit(c, 200 / 12)
+      circuit(c)
       c.quinc(TUYAU, Math.ceil(c.param('tuyau')))
     },
   }),
@@ -287,7 +318,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     modeles: [v('2 kW', 310, 145, 119, 2.9, { puissance: 2 }), v('4 kW', 371, 140, 150, 4.6, { puissance: 4 })],
     construire(c) {
       objet(c, `Chauffage au gazole ${c.param('puissance')} kW`, 'chauffage', '#495355')
-      circuit(c, 10)
+      circuit(c)
     },
   }),
   // Surfaces d'aération données par les vendeurs ; hauteur de l'aérateur et poids des trois articles estimés.
