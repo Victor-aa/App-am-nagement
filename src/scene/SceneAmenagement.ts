@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { instanceReelle } from '../modele/adaptation'
 import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../modele/controles'
-import type { Axe, Instance, Materiau, Meuble, Projet, V3, Vehicule } from '../modele/types'
+import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
+import type { Axe, Instance, Materiau, Meuble, Personnage, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
 import type { Etat } from '../modele/ouvertures'
 import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
+import { groupePersonnage } from './personnage3d'
 import { Poignees } from './Poignees'
 import { Portes, type Porte } from './portes3d'
 import { Carrosserie, modeleVehicule, paroisGenantes, type ModeCarrosserie, type Paroi } from './vehicule3d'
@@ -61,6 +63,9 @@ export function aimanter(i: Instance, pos: V3, projet: Projet, libre: boolean): 
 export interface Rappels {
   selection: (id: string | null) => void
   deplacer: (id: string, pos: V3) => void
+  deplacerPersonnage: (id: string, pos: V3) => void
+  /** Un personnage n'a pas pu être dessiné. */
+  absent: () => void
   /** Renvoie le meuble à la nouvelle taille (l'aperçu et le résultat passent par la même fonction). */
   redimensionner: (m: Meuble, taille: V3) => Meuble
   appliquerTaille: (id: string, meuble: Meuble, pos: V3) => void
@@ -75,7 +80,7 @@ export interface Rappels {
 
 /** Sans rappels, la scène se regarde mais ne se modifie pas. */
 const MUETS: Rappels = {
-  selection() {}, deplacer() {}, redimensionner: (m) => m, appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
+  selection() {}, deplacer() {}, deplacerPersonnage() {}, absent() {}, redimensionner: (m) => m, appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
 }
 
 export class SceneAmenagement {
@@ -84,6 +89,10 @@ export class SceneAmenagement {
   private projet: Projet | null = null
   private selection: string | null = null
   private groupes = new Map<string, { meuble: Meuble; materiaux: Materiau[]; groupe: THREE.Group; ouvert: Etat }>()
+  private gens = new Map<string, { cle: string; groupe: THREE.Group }>()
+  private decor: Decor | null = null
+  /** Appelé quand un personnage vient d'être dessiné : son modèle se charge à part. */
+  surPersonnage: (() => void) | null = null
   private animation = 0
   private bascule: ReturnType<typeof setTimeout> | undefined
   private carrosserie: Carrosserie | null = null
@@ -116,7 +125,7 @@ export class SceneAmenagement {
     }
     this.poignees = new Poignees(this.vue)
     this.vue.scene.add(this.volume, this.lignes, this.contour)
-    ;(this.contour.material as THREE.LineBasicMaterial).depthTest = false
+    Object.assign(this.contour.material as THREE.LineBasicMaterial, { depthTest: false, transparent: true })
     this.contour.visible = false
 
     this.poigneeHaut = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2, 20), new THREE.MeshBasicMaterial({ color: '#2c5f4c', depthTest: false, transparent: true }))
@@ -139,10 +148,10 @@ export class SceneAmenagement {
     el.addEventListener('dblclick', (e) => {
       clearTimeout(this.bascule)
       const id = this.instanceSous(e)
-      const devant = this.vue.lanceur.intersectObjects([...this.groupes.values()].map((g) => g.groupe), true)[0]?.distance ?? Infinity
+      const devant = this.vue.lanceur.intersectObjects(this.prises, true)[0]?.distance ?? Infinity
       const porte = this.mode === 'masquee' ? null : this.portes?.sous(this.vue.lanceur)
       if (porte && porte.distance < devant) this.rappels.basculerPorte(porte.porte)
-      else if (id) this.rappels.ouvrir(id)
+      else if (id && this.groupes.has(id)) this.rappels.ouvrir(id)
     })
   }
   /** Ombre douce sous le véhicule. */
@@ -292,6 +301,7 @@ export class SceneAmenagement {
     if (this.interieur && this.projet) this.vue.marcher(avant, droite)
   }
 
+  private get choisi() { return this.projet?.personnages?.find((p) => p.id === this.selection) }
   private habillerSelection() { this.habiller(this.projet?.instances.find((i) => i.id === this.selection) ?? null) }
 
   definirMode(m: ModeCarrosserie) {
@@ -311,8 +321,67 @@ export class SceneAmenagement {
       this.dessiner(i)
     }
     for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id) }
-    this.habiller(projet.instances.find((i) => i.id === selection) ?? null)
+    this.decor = projet.personnages?.length ? decorDe(projet) : null
+    const presents = new Set((projet.personnages ?? []).map((p) => p.id))
+    for (const [id, g] of this.gens) if (!presents.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.gens.delete(id) }
+    for (const p of projet.personnages ?? []) this.dessinerPersonnage(reposer(p, this.decor!))
+    this.habillerSelection()
     this.animer()
+  }
+
+  /** Place un personnage ; son corps n'est refait que si sa taille ou sa posture change. */
+  private dessinerPersonnage(p: Personnage) {
+    const assise = p.posture === 'assis' ? hauteurAssise(p, this.decor!) : 0
+    const cle = [p.corps, p.taille, p.posture, assise].join()
+    let g = this.gens.get(p.id)
+    if (!g) {
+      g = { cle: '', groupe: new THREE.Group() }
+      g.groupe.userData.instance = p.id
+      this.gens.set(p.id, g)
+      this.vue.scene.add(g.groupe)
+    }
+    g.groupe.position.set(...p.pos)
+    g.groupe.rotation.y = (p.rotY * Math.PI) / 180
+    if (g.cle !== cle) {
+      g.cle = cle
+      const place = g
+      groupePersonnage(p.corps, p.taille, p.posture, assise).then((corps) => {
+        if (place.cle !== cle || this.vue.detruit || this.gens.get(p.id) !== place) { liberer(corps); return }
+        liberer(place.groupe)
+        place.groupe.clear()
+        const [l, z] = p.posture === 'debout' ? [260, 230] : p.posture === 'assis' ? [360, 420] : [420, p.taille * 0.92]
+        const o = ombreContact(l, z, 110, p.posture === 'debout' ? 0.55 : 0.4, this.bords)
+        o.position.set(0, 1.5, p.posture === 'assis' ? 120 : 0)
+        o.renderOrder = 1
+        place.groupe.add(...corps.children, o)
+        this.surPersonnage?.()
+        this.vue.demander()
+      }).catch((e) => { console.error(e); if (this.gens.get(p.id) === place) { place.cle = ''; this.rappels.absent() } })
+    }
+    this.vue.demander()
+  }
+
+  /** Contour du personnage choisi, et la place qui lui reste au-dessus de la tête. */
+  private habillerPersonnage(q: Personnage) {
+    const p = reposer(q, this.decor!), v = verifier(p, this.decor!)
+    this.poignees.montrer(null)
+    this.poigneeHaut.visible = false
+    const b = new THREE.Box3().setFromPoints(v.points)
+    this.contour.visible = true
+    ;(this.contour.material as THREE.LineBasicMaterial).opacity = 0.3
+    this.contour.matrixAutoUpdate = false
+    const c = b.getCenter(new THREE.Vector3()), d = b.getSize(new THREE.Vector3()).multiplyScalar(0.5)
+    this.contour.matrix.makeTranslation(c).multiply(new THREE.Matrix4().makeScale(d.x, d.y, d.z))
+    this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
+    if (!this.avecCotes || this.interieur) return
+    if (p.posture === 'allonge') {
+      const t = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), (p.rotY * Math.PI) / 180), l = v.points.map((x) => (x.x - p.pos[0]) * t.x + (x.z - p.pos[2]) * t.z)
+      const bout = (s: number) => new THREE.Vector3(p.pos[0], b.max.y + 60, p.pos[2]).addScaledVector(t, s)
+      this.lignes.add(cote(bout(Math.min(...l)), bout(Math.max(...l)), new THREE.Vector3(), v.ok ? 'espace' : 'cote', Math.round(Math.max(...l) - Math.min(...l)).toLocaleString('fr-FR')))
+    } else {
+      const haut = v.points.reduce((x, y) => (y.y > x.y ? y : x)), fin = haut.clone().setY(haut.y + v.marge)
+      if (Math.abs(v.marge) > 8) this.lignes.add(cote(haut, fin, new THREE.Vector3(), v.marge > 0 ? 'espace' : 'cote', v.marge > 0 ? Math.max(5, Math.floor(v.marge / 5) * 5).toLocaleString('fr-FR') : `manque ${Math.abs(Math.round(v.marge)).toLocaleString('fr-FR')}`))
+    }
   }
 
   /** Dessine un meuble à sa place, tel qu'il sera fabriqué : ses pièces suivent la paroi s'il y est adapté. */
@@ -377,7 +446,13 @@ export class SceneAmenagement {
     liberer(this.lignes)
     this.lignes.clear()
     this.contour.visible = this.poigneeHaut.visible = !!i
-    if (!i || !this.projet) { this.poignees.montrer(null); this.vue.demander(); return }
+    if (!i || !this.projet) {
+      this.poignees.montrer(null)
+      if (this.choisi) this.habillerPersonnage(this.choisi)
+      this.vue.demander()
+      return
+    }
+    ;(this.contour.material as THREE.LineBasicMaterial).opacity = 1
     const m = matriceInstance(i)
     const t = new THREE.Vector3(...i.meuble.taille)
     this.contour.box.set(new THREE.Vector3(), t)
@@ -417,8 +492,11 @@ export class SceneAmenagement {
 
   private instanceSous(e: MouseEvent): string | null { return this.cibleSous(e).id }
 
+  /** Tout ce qui se choisit à la souris : meubles et personnages. */
+  private get prises() { return [...this.groupes.values(), ...this.gens.values()].map((g) => g.groupe) }
+
   private cibleSous(e: MouseEvent): { id: string | null; piece?: string } {
-    const t = this.vue.rayon(e).intersectObjects([...this.groupes.values()].map((g) => g.groupe), true).find((x) => (x.object as THREE.Mesh).isMesh)
+    const t = this.vue.rayon(e).intersectObjects(this.prises, true).find((x) => (x.object as THREE.Mesh).isMesh)
     // Un meuble caché derrière la carrosserie ne se laisse pas attraper.
     if (t && this.mode === 'pleine' && this.carrosserie && this.carrosserie.distance(this.vue.lanceur) < t.distance - 5) return { id: null }
     for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return { id: o.userData.instance, piece: t!.object.userData.piece }
@@ -434,7 +512,7 @@ export class SceneAmenagement {
     this.clic = { x: e.clientX, y: e.clientY, id, piece }
     // À l'intérieur, glisser sert à tourner la tête.
     if (!id || this.interieur) return
-    const i = this.projet.instances.find((x) => x.id === id)!
+    const i = this.projet.instances.find((x) => x.id === id) ?? this.projet.personnages!.find((x) => x.id === id)!
     this.vue.orbite.enabled = false
     el.setPointerCapture(e.pointerId)
     let plan: THREE.Plane
@@ -443,7 +521,7 @@ export class SceneAmenagement {
       const n = this.vue.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
       plan = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos)
     } else {
-      const t = this.vue.lanceur.intersectObject(this.groupes.get(id)!.groupe, true)[0]
+      const t = this.vue.lanceur.intersectObject((this.groupes.get(id) ?? this.gens.get(id)!).groupe, true)[0]
       plan = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(t?.point.y ?? pos.y))
     }
     const p = this.vue.lanceur.ray.intersectPlane(plan, new THREE.Vector3())
@@ -459,6 +537,8 @@ export class SceneAmenagement {
     const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
     if (!p) return
     p.add(g.ecart)
+    const q = this.projet.personnages?.find((x) => x.id === g.id)
+    if (q) { this.glisserPersonnage(q, g, p); return }
     const i = this.projet.instances.find((x) => x.id === g.id)
     if (!i) return
     if (g.vertical && i.meuble.toit) g.pos = i.pos
@@ -479,12 +559,24 @@ export class SceneAmenagement {
     this.habiller(provisoire)
   }
 
+  /** Un personnage suit la souris et se pose sur ce qu'il trouve dessous : plancher, siège ou matelas. */
+  private glisserPersonnage(q: Personnage, g: { plan: THREE.Plane; pos: V3 }, p: THREE.Vector3) {
+    const c = this.projet!.vehicule.chargement, borne = (v: number, l: number) => Math.max(-l / 2, Math.min(l / 2, v))
+    const x = Math.round(Math.abs(g.plan.normal.x) > 0.9 ? q.pos[0] : borne(p.x, c.largeur)), z = Math.round(Math.abs(g.plan.normal.z) > 0.9 ? q.pos[2] : borne(p.z, c.longueur))
+    g.pos = [x, Math.round(hauteurPose(q, this.decor!, x, z)), z]
+    const provisoire = { ...q, pos: g.pos }
+    this.dessinerPersonnage(provisoire)
+    liberer(this.lignes)
+    this.lignes.clear()
+    this.habillerPersonnage(provisoire)
+  }
+
   private relache = (e: PointerEvent) => {
     if (this.poignees.lacher(e)) return
     const g = this.glisse
     this.glisse = null
     this.vue.orbite.enabled = true
-    if (g?.bouge) this.rappels.deplacer(g.id, g.pos)
+    if (g?.bouge) (this.gens.has(g.id) ? this.rappels.deplacerPersonnage : this.rappels.deplacer)(g.id, g.pos)
     else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) {
       const { id, piece } = this.clic
       const o = id === this.selection && piece ? this.groupes.get(id!)?.meuble.ouvertures?.find((x) => x.etapes.some((s) => s.pieces.includes(piece))) : undefined

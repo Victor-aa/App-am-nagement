@@ -80,6 +80,8 @@ export const PARCOURS: EtapeProjet[] = [
     texte: 'Cette colonne signale les meubles qui se touchent, dépassent ou ne s’ouvrent pas en entier.' },
   { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),
     texte: 'À faire avant d’acheter ou de couper : les cotes de départ sont en partie estimées. Les meubles suivent tes mesures.' },
+  { id: 'personnages', titre: 'Voir si tu tiens dedans', onglet: 'amenagement', cible: '[data-guide=personnages]', faite: (p) => !!p.personnages?.length,
+    texte: 'Entre ta taille : l’application te montre dans le van, debout, assis et allongé, et dit ce qui te manque.' },
   { id: 'poids', titre: 'Contrôler le poids', onglet: 'amenagement', cible: '[data-guide=poids]', faite: (p) => { const b = bilanPoids(p); return !b.masses.ptacEstime && !b.masses.videEstime && !b.alertes.length },
     texte: 'Donne les chiffres de ta carte grise : une surcharge ou une charge mal répartie est signalée ici.' },
   { id: 'electricite', titre: 'Prévoir l’électricité', onglet: 'amenagement', cible: '[data-guide=electricite]', faite: (p) => { const b = bilanElectrique(p); return b.batterie.ah > 0 && b.conso > 0 && !b.alertes.length },
