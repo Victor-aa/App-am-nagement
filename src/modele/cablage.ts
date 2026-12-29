@@ -52,7 +52,8 @@ export interface Cablage {
   manque: Manque[]
   /** Articles nécessaires que la liste de courses ne compte pas. */
   aPrevoir: { nom: string; quantite: number | null; note?: string }[]
-  alertes: { grave: boolean; texte: string }[]
+  /** `cle` : ce que seul le câblage voit ; le reste vient de l'autonomie électrique. */
+  alertes: { grave: boolean; texte: string; cle?: string }[]
   /** Ce qui n'est pas dessiné, et pourquoi. */
   horsSchema: string[]
 }
@@ -201,18 +202,18 @@ export function cablage(p: Projet): Cablage | null {
   aPrevoir.push({ nom: `Câble de masse ${fr(grosse)} mm² avec cosses`, quantite: 1, note: 'de la barre − à un point de masse de la carrosserie' })
   aPrevoir.push({ nom: 'Cosses, gaine annelée et passe-fils', quantite: null, note: 'un câble ne frotte jamais contre une tôle nue' })
 
-  const dire = (grave: boolean, texte: string) => alertes.push({ grave, texte })
-  for (const a of bilanElectrique(p).alertes) if (a.branchement) dire(a.grave, a.texte)
+  const dire = (cle: string, grave: boolean, texte: string) => alertes.push({ cle, grave, texte })
+  for (const a of bilanElectrique(p).alertes) if (a.branchement) alertes.push({ grave: a.grave, texte: a.texte })
   for (const [k, t] of rTableaux.entries()) {
     const a = t.enfants.reduce((s, e) => s + e.fil!.amperes!, 0), nom = rTableaux.length > 1 ? `le tableau n° ${k + 1}` : 'le tableau'
-    if (a > t.fil!.amperes!) dire(true, `Tout allumé en même temps, il passerait environ ${Math.ceil(a)} A dans ${nom}, dont le câble est compté pour ${t.fil!.amperes} A : à faire recalculer, ou branche un gros appareil sur la barre.`)
+    if (a > t.fil!.amperes!) dire(`tableau|${k}`, true, `Tout allumé en même temps, il passerait environ ${Math.ceil(a)} A dans ${nom}, dont le câble est compté pour ${t.fil!.amperes} A : à faire recalculer, ou branche un gros appareil sur la barre.`)
   }
   const courts = fils.filter((f) => f.minimum)
-  if (courts.length) dire(false, `Câble${courts.length > 1 ? 's' : ''} sans doute trop court${courts.length > 1 ? 's' : ''} pour la place des appareils : ${courts.map((f) => `n° ${f.numero} (${fr(f.metres!)} m prévus, au moins ${fr(f.minimum!)} m)`).join(', ')}. Change « Longueur du câble » dans les options de l’appareil : la section et la liste de courses suivent.`)
+  if (courts.length) dire('court', false, `Câble${courts.length > 1 ? 's' : ''} sans doute trop court${courts.length > 1 ? 's' : ''} pour la place des appareils : ${courts.map((f) => `n° ${f.numero} (${fr(f.metres!)} m prévus, au moins ${fr(f.minimum!)} m)`).join(', ')}. Change « Longueur du câble » dans les options de l’appareil : la section et la liste de courses suivent.`)
   // Au-delà de la plus grosse section, la perte dépasse les 2,5 % voulus.
-  for (const f of fils) if (f.chute !== null && f.chute > 2.55) dire(true, `Le câble n° ${f.numero} perd ${fr(f.chute)} % de la tension, même en ${fr(f.section!)} mm² : rapproche l’appareil de la batterie.`)
+  for (const f of fils) if (f.chute !== null && f.chute > 2.55) dire(`perte|${f.de}|${f.vers}`, true, `Le câble n° ${f.numero} perd ${fr(f.chute)} % de la tension, même en ${fr(f.section!)} mm² : rapproche l’appareil de la batterie.`)
   const capacites = new Set(batteries.map((b) => b.nom))
-  if (capacites.size > 1) dire(true, 'Des batteries différentes ne se branchent pas ensemble : prends le même modèle, du même âge.')
+  if (capacites.size > 1) dire('batteries', true, 'Des batteries différentes ne se branchent pas ensemble : prends le même modèle, du même âge.')
 
   return { batteries: rBatteries, route: rRoute, solaires: rSolaires, bornes: rBornes, tableaux: rTableaux, directs: rDirects, convertisseurs: rConvertisseurs, fils, manque, aPrevoir, alertes, horsSchema }
 }

@@ -5,6 +5,7 @@ import { listeDebit } from '../src/modele/debit'
 import { EQUIPEMENTS, nomCable, nomFusible } from '../src/modele/equipements'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, modele, MODELES } from '../src/modele/meublesPrets'
+import { verifier } from '../src/modele/verification'
 import type { Projet, ReglagesElectricite, V3, Vehicule } from '../src/modele/types'
 
 const { vehicules } = JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: Vehicule[] }
@@ -109,5 +110,14 @@ describe('schéma électrique', () => {
     expect(rang(/en dernier/)).toBeLessThan(rang(/régulateur solaire, attends/))
     expect(rang(/chauffage/)).toBeGreaterThan(0)
     expect(etapesBranchement(schema(['eqbatterie'])).join()).not.toMatch(/panneau|chauffage|roulant/)
+  })
+})
+
+describe('dans la vérification du projet', () => {
+  it('ajoute ce que seul le câblage voit, sans redire le reste', () => {
+    const l = verifier(projet(['eqbatterie', 'eqspot', ['eqsolaire', { puissance: 300 }], 'eqmppt'])).filter((c) => c.theme === 'electricite')
+    expect(l.filter((c) => c.cle.startsWith('cablage')).map((c) => c.cle)).toEqual(['cablage|tableau'])
+    expect(l.filter((c) => c.texte.includes('admet 220 W'))).toHaveLength(1)
+    expect(new Set(l.map((c) => c.cle)).size).toBe(l.length)
   })
 })
