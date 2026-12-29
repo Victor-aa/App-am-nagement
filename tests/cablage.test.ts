@@ -105,6 +105,15 @@ describe('schéma électrique', () => {
     expect(c.horsSchema.join()).toContain('Bouilloire')
   })
 
+  it('branche chaque appareil de la liste selon sa tension', () => {
+    const autres = [{ id: 'a', nom: 'Cafetière 12 V', watts: 170, heures: 1, secteur: false }, { id: 'b', nom: 'Gros 12 V', watts: 400, heures: 1, secteur: false }, { id: 'c', nom: 'Grille-pain', watts: 800, heures: 1, secteur: true }]
+    const c = schema(['eqbatterie', 'eqtableau'], { autres, prevus: ['frigo'] })
+    expect(c.tableaux[0].enfants.map((x) => x.nom)).toEqual(['Cafetière 12 V'])
+    expect(c.directs.map((x) => x.nom)).toEqual(['Gros 12 V'])
+    expect(c.manque).toMatchObject([{ modele: 'eqconvertisseur', params: { puissance: 1000 } }])
+    expect(c.horsSchema.join()).toMatch(/Réfrigérateur.*pas encore placé.*Grille-pain.*prise 230 V/)
+  })
+
   it('branche le panneau après la batterie', () => {
     const l = etapesBranchement(schema(COMPLET)), rang = (r: RegExp) => l.findIndex((t) => r.test(t))
     expect(rang(/en dernier/)).toBeLessThan(rang(/régulateur solaire, attends/))

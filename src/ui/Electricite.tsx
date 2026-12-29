@@ -1,8 +1,8 @@
 import '../electricite.css'
-import { Cable, Plus, Trash2, Zap } from 'lucide-react'
+import { Cable, PackagePlus, Plus, Trash2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { changerElectricite, dire, poserMeuble, useEtat } from '../etat/etat'
-import { bilanElectrique, cleReglage, MOIS, moisCouverts, REGIONS, reglagesElectricite, type AlerteElectrique, type BilanElectrique, type LigneConso, type Region } from '../modele/electricite'
+import { APPAREILS, appareilDe, usageDe, bilanElectrique, cleReglage, MOIS, moisCouverts, REGIONS, reglagesElectricite, type AlerteElectrique, type BilanElectrique, type LigneConso, type Region } from '../modele/electricite'
 import { construireMeuble, modele, varianteQuiSuffit } from '../modele/meublesPrets'
 import type { Projet } from '../modele/types'
 import { nouvelId } from '../modele/types'
@@ -76,6 +76,20 @@ function FenetreElectricite({ projet, b, fermer }: { projet: Projet; b: BilanEle
     poser('eqbatterie', { capacite })
     dire('Batterie dans le van et dans la liste de courses. Vérifie sa place.')
   }
+  const ajouter = (choix: string) => {
+    if (choix.startsWith('usage.')) { changerElectricite({ prevus: [...r.prevus, choix.slice(6)] }); return }
+    const { nom, watts, heures, secteur } = appareilDe(choix) ?? { nom: 'Autre appareil', watts: 20, heures: 1, secteur: undefined }
+    changerElectricite({ autres: [...r.autres, { id: nouvelId('e'), nom, watts, heures, ...(appareilDe(choix) && { type: choix, secteur: !!secteur }) }] })
+  }
+  const retirer = (l: LigneConso) => changerElectricite(l.libre ? { autres: r.autres.filter((a) => a.id !== l.cle) } : { prevus: r.prevus.filter((x) => x !== l.cle) })
+  const placer = (l: LigneConso) => {
+    retirer(l)
+    poser(l.aPlacer!, {})
+    // Aucun meuble choisi : cette fenêtre reste ouverte.
+    useEtat.setState({ selection: null })
+    dire(`« ${l.nom} » est dans le van et dans la liste de courses. Vérifie sa place.`)
+  }
+  const tension = (l: LigneConso, v: string) => changerElectricite({ autres: r.autres.map((a) => (a.id === l.cle ? { ...a, secteur: v ? v === '230' : undefined } : a)) })
   const tropGrand = b.surface > b.surfaceToit
   const mois = MOIS[r.mois - 1], couverts = moisCouverts(b)
   return (
@@ -92,13 +106,24 @@ function FenetreElectricite({ projet, b, fermer }: { projet: Projet; b: BilanEle
             <thead><tr><th>Appareil</th><th>Puissance</th><th>Marche</th><th className="n">Par jour</th></tr></thead>
             <tbody>{b.lignes.map((l) => <tr key={`${l.cle} ${r.mois}`}>
               <td>{l.libre ? <Texte cache nom="Nom de l’appareil" valeur={l.nom} surChange={(nom) => changerElectricite({ autres: r.autres.map((a) => (a.id === l.cle ? { ...a, nom } : a)) })} />
-                : <>{l.nom}{l.nombre > 1 && ` × ${l.nombre}`}{l.note && <small>{l.note}</small>}</>}</td>
+                : <>{l.nom}{l.nombre > 1 && ` × ${l.nombre}`}</>}
+                {l.libre && (r.autres.find((a) => a.id === l.cle)?.type ? l.secteur && <small>En 230 V, par le convertisseur.</small>
+                  : <select aria-label={`Tension, ${l.nom}`} value={l.secteur === undefined ? '' : l.secteur ? '230' : '12'} onChange={(e) => tension(l, e.target.value)}><option value="">12 V ou 230 V ?</option><option value="12">12 V</option><option value="230">230 V</option></select>)}
+                {l.note && <small>{l.note}</small>}
+                {l.aPlacer && <button className="lien" onClick={() => placer(l)}><PackagePlus />Placer dans le van</button>}</td>
               <td><Cote nom={`Puissance, ${l.nom}`} valeur={l.watts} unite="W" min={0} max={3000} pas={5} surChange={(watts) => regler(l, { watts })} /></td>
               <td><Cote nom={`Heures par jour, ${l.nom}`} valeur={l.heures} unite="h" min={0} max={24} pas={0.5} surChange={(heures) => regler(l, { heures })} /></td>
-              <td className="n">{wh(l.wh)}{l.libre && <button className="icone" aria-label={`Retirer ${l.nom}`} title="Retirer" onClick={() => changerElectricite({ autres: r.autres.filter((a) => a.id !== l.cle) })}><Trash2 /></button>}</td>
+              <td className="n">{wh(l.wh)}{(l.libre || l.aPlacer) && <button className="icone" aria-label={`Retirer ${l.nom}`} title="Retirer" onClick={() => retirer(l)}><Trash2 /></button>}</td>
             </tr>)}</tbody>
-          </table></div> : <p className="aide">Aucun appareil électrique dans le van. Place-les depuis la bibliothèque, ou ajoute-les ici pour un premier calcul.</p>}
-          <button onClick={() => changerElectricite({ autres: [...r.autres, { id: nouvelId('e'), nom: 'Autre appareil', watts: 20, heures: 1 }] })}><Plus />Ajouter un appareil</button>
+          </table></div> : <p className="aide">Aucun appareil pour l’instant. Ceux que tu places dans le van arrivent ici tout seuls ; ajoute les autres avec la liste ci-dessous.</p>}
+          <select className="ajout-appareil" aria-label="Ajouter un appareil" value="" onChange={(e) => ajouter(e.target.value)}>
+            <option value="" disabled hidden>+ Ajouter un appareil</option>
+            {APPAREILS.map((g) => <optgroup key={g.groupe} label={g.groupe}>
+              {g.usages?.map((cle) => { const u = usageDe(cle), deja = b.lignes.some((l) => l.cle === cle); return <option key={cle} value={`usage.${cle}`} disabled={deja}>{u.nom}, {deja ? 'déjà compté' : `${u.watts} W`}</option> })}
+              {g.appareils.map((a) => <option key={a.type} value={a.type}>{a.nom}, {nombre(a.watts)} W</option>)}
+            </optgroup>)}
+            <optgroup label="Pas dans la liste"><option value="autre">Autre appareil, à remplir</option></optgroup>
+          </select>
           <p className="aide">Puissances et durées de départ estimées : remplace-les par celles de tes appareils. « Marche » est le temps où l’appareil tire vraiment du courant.</p>
 
           <details className="essieux"><summary>Réglages du calcul</summary>

@@ -19,6 +19,8 @@ const saisonDe = (mois: number): Saison => (mois <= 3 || mois >= 11 ? 'froid' : 
 /** Tension d'une batterie lithium LiFePO4. */
 const VOLTS = 12.8
 const RENDEMENT_CONVERTISSEUR = 0.85
+/** Plus gros convertisseur de la bibliothèque. */
+export const CONVERTISSEUR_MAX = 1000
 const AMPERES_ROUTE = 30, AMPERES_BORNE = 15
 /** Puissance de panneaux admise par chaque régulateur, en 12 V. */
 const REGULATEURS: Record<string, number> = { '75/15': 220, '100/20': 290, '100/30': 440 }
@@ -27,6 +29,8 @@ const WATTS_PAR_M2 = 198
 
 interface Usage {
   cle: string
+  /** Modèle de la bibliothèque, pour le placer dans le van. */
+  modele?: string
   nom: string
   motif: RegExp
   watts: number
@@ -44,15 +48,54 @@ interface Usage {
 /** Valeurs de départ, estimées. Glacière : 0,77 Ah par heure à 32 °C (Dometic CFX5 35). Chauffage : 10 à 30 W (fiches Autoterm Air 2D et
  *  Webasto Air Top 2000). Chauffe-eau : 10 litres de 15 à 50 °C demandent environ 400 Wh. */
 const USAGES: Usage[] = [
-  { cle: 'frigo', nom: 'Réfrigérateur', motif: /^(réfrigérateur|frigo)/i, watts: 45, heures: 8, note: 'Il s’arrête quand il est froid : compte plus par forte chaleur.' },
-  { cle: 'glaciere', nom: 'Glacière', motif: /^glacière/i, watts: 45, heures: 5, note: 'Elle s’arrête quand elle est froide.' },
-  { cle: 'chauffage', nom: 'Chauffage', motif: /^chauffage/i, watts: 20, heures: { froid: 10, doux: 4, chaud: 0 }, note: 'Le ventilateur seul : la chaleur vient du gazole. Un réglage par saison.' },
-  { cle: 'chauffeeau', nom: 'Chauffe-eau', motif: /^chauffe-eau/i, watts: 200, heures: 2, note: '2 h : environ un ballon de 10 litres chauffé.', part: (nom) => Number(/(\d+) litres/.exec(nom)?.[1] ?? 10) / 10 },
-  { cle: 'spot', nom: 'Spot LED', motif: /^spot led/i, watts: 3, heures: { froid: 5, doux: 4, chaud: 3 }, note: 'Un réglage par saison.' },
-  { cle: 'usb', nom: 'Prise USB', motif: /^prise usb/i, watts: 10, heures: 3, note: 'Environ deux téléphones par jour.' },
-  { cle: 'pompe', nom: 'Pompe à eau', motif: /^(pompe à eau|robinet.* et pompe)/i, watts: 60, heures: 0.1, unique: true, note: '0,1 h : six minutes d’eau.' },
+  { cle: 'frigo', modele: 'eqfrigo', nom: 'Réfrigérateur', motif: /^(réfrigérateur|frigo)/i, watts: 45, heures: 8, note: 'Il s’arrête quand il est froid : compte plus par forte chaleur.' },
+  { cle: 'glaciere', modele: 'eqglaciere', nom: 'Glacière', motif: /^glacière/i, watts: 45, heures: 5, note: 'Elle s’arrête quand elle est froide.' },
+  { cle: 'chauffage', modele: 'eqchauffage', nom: 'Chauffage', motif: /^chauffage/i, watts: 20, heures: { froid: 10, doux: 4, chaud: 0 }, note: 'Le ventilateur seul : la chaleur vient du gazole. Un réglage par saison.' },
+  { cle: 'chauffeeau', modele: 'eqchauffeeau', nom: 'Chauffe-eau', motif: /^chauffe-eau/i, watts: 200, heures: 2, note: '2 h : environ un ballon de 10 litres chauffé.', part: (nom) => Number(/(\d+) litres/.exec(nom)?.[1] ?? 10) / 10 },
+  { cle: 'spot', modele: 'eqspot', nom: 'Spot LED', motif: /^spot led/i, watts: 3, heures: { froid: 5, doux: 4, chaud: 3 }, note: 'Un réglage par saison.' },
+  { cle: 'usb', modele: 'equsb', nom: 'Prise USB', motif: /^prise usb/i, watts: 10, heures: 3, note: 'Environ deux téléphones par jour.' },
+  { cle: 'pompe', modele: 'eqpompe', nom: 'Pompe à eau', motif: /^(pompe à eau|robinet.* et pompe)/i, watts: 60, heures: 0.1, unique: true, note: '0,1 h : six minutes d’eau.' },
   { cle: 'secteur', nom: 'Appareils branchés en 230 V', motif: /^convertisseur/i, watts: 60, heures: 2, unique: true, secteur: true, note: 'Un ordinateur portable, par exemple.' },
 ]
+
+interface Appareil { type: string; nom: string; watts: number; heures: number; secteur?: boolean; note?: string }
+
+/** Appareils courants qui ne sont pas dans la bibliothèque du van. Puissances et durées de départ estimées, sauf : cafetière 12 V de 170 W
+ *  (vendue par camping-car-plus.com, pearl.fr), bouilloire 12 V de 100 à 200 W et machine à capsules de 1200 à 1500 W (mon-camping-car.com),
+ *  cafetière filtre de 800 W et bouilloire de 2000 W (selectra.info), Starlink Mini de 25 à 40 W (sa fiche), ventilateur de toit de 24 W
+ *  au plus (MaxxFan, 2 A). Relevé en décembre 2026. Chauffer un litre d'eau de 15 à 100 °C demande environ 100 Wh. */
+export const APPAREILS: { groupe: string; usages?: string[]; appareils: Appareil[] }[] = [
+  { groupe: 'Cuisine', usages: ['frigo', 'glaciere'], appareils: [
+    { type: 'cafetiere12', nom: 'Cafetière 12 V', watts: 170, heures: 0.5, note: 'Une demi-heure : une cafetière de 4 à 6 tasses.' },
+    { type: 'capsules', nom: 'Machine à café à capsules', watts: 1300, heures: 0.1, secteur: true },
+    { type: 'cafetiere230', nom: 'Cafetière filtre 230 V', watts: 800, heures: 0.2, secteur: true },
+    { type: 'bouilloire12', nom: 'Bouilloire 12 V', watts: 150, heures: 0.7, note: '0,7 h : environ un litre.' },
+    { type: 'bouilloire230', nom: 'Bouilloire 230 V', watts: 2000, heures: 0.1, secteur: true, note: '0,1 h : environ deux litres.' },
+    { type: 'induction', nom: 'Plaque à induction', watts: 2000, heures: 0.5, secteur: true, note: 'Un feu, à pleine puissance.' },
+    { type: 'microondes', nom: 'Micro-ondes', watts: 1200, heures: 0.1, secteur: true, note: 'Il tire plus que la puissance de cuisson affichée.' },
+    { type: 'grillepain', nom: 'Grille-pain', watts: 800, heures: 0.1, secteur: true },
+    { type: 'multicuiseur', nom: 'Multicuiseur ou friteuse à air', watts: 1000, heures: 0.5, secteur: true },
+    { type: 'mixeur', nom: 'Mixeur', watts: 400, heures: 0.1, secteur: true },
+  ] },
+  { groupe: 'Eau, chauffage et confort', usages: ['pompe', 'chauffeeau', 'chauffage', 'spot'], appareils: [
+    { type: 'ventilateur', nom: 'Ventilateur 12 V', watts: 15, heures: 6 },
+    { type: 'ventilateurtoit', nom: 'Ventilateur de toit', watts: 24, heures: 5, note: 'À la vitesse maximale : beaucoup moins à faible vitesse.' },
+    { type: 'couverture', nom: 'Couverture chauffante 12 V', watts: 50, heures: 4 },
+    { type: 'climatiseur', nom: 'Climatiseur', watts: 1000, heures: 4, secteur: true, note: 'Plutôt pour une borne de camping.' },
+    { type: 'sechecheveux', nom: 'Sèche-cheveux', watts: 1800, heures: 0.1, secteur: true },
+    { type: 'aspirateur', nom: 'Aspirateur à main 12 V', watts: 100, heures: 0.1 },
+  ] },
+  { groupe: 'Écrans et recharge', usages: ['usb'], appareils: [
+    { type: 'ordinateur', nom: 'Ordinateur portable', watts: 60, heures: 2, secteur: true },
+    { type: 'television', nom: 'Télévision 12 V', watts: 25, heures: 2 },
+    { type: 'starlink', nom: 'Internet par satellite Starlink Mini', watts: 35, heures: 4 },
+    { type: 'routeur', nom: 'Routeur 4G ou 5G', watts: 10, heures: 6 },
+    { type: 'drone', nom: 'Chargeur de drone ou d’appareil photo', watts: 40, heures: 1, secteur: true },
+    { type: 'velo', nom: 'Chargeur de vélo électrique', watts: 120, heures: 4, secteur: true, note: '4 h : environ une batterie de 500 Wh.' },
+  ] },
+]
+export const usageDe = (cle: string) => USAGES.find((u) => u.cle === cle)!
+export const appareilDe = (type?: string) => APPAREILS.flatMap((g) => g.appareils).find((a) => a.type === type)
 
 export interface LigneConso {
   cle: string
@@ -66,6 +109,10 @@ export interface LigneConso {
   note?: string
   /** Ajouté à la main, sans équipement placé dans le van. */
   libre?: boolean
+  /** Équipement de la bibliothèque compté ici sans être placé dans le van : son modèle. */
+  aPlacer?: string
+  /** Passe par le convertisseur 230 V ; absent quand on ne le sait pas. */
+  secteur?: boolean
 }
 export interface AlerteElectrique { grave: boolean; texte: string; /** Touche au branchement : elle est reprise à côté du schéma électrique. */ branchement?: boolean }
 
@@ -95,7 +142,7 @@ export interface BilanElectrique {
   alertes: AlerteElectrique[]
 }
 
-export const reglagesElectricite = (p: Projet) => ({ mois: 7, region: 'centre' as Region, rendement: 70, utile: 80, route: 0, jours: 2, appareils: {}, autres: [], ...p.electricite }) satisfies ReglagesElectricite
+export const reglagesElectricite = (p: Projet) => ({ mois: 7, region: 'centre' as Region, rendement: 70, utile: 80, route: 0, jours: 2, appareils: {}, autres: [], prevus: [], ...p.electricite }) satisfies ReglagesElectricite
 
 /** Nom sous lequel est gardé le réglage d'un appareil : un par saison quand l'usage en dépend. */
 export function cleReglage(cle: string, mois: number) {
@@ -114,16 +161,21 @@ function articles(p: Projet) {
 }
 
 function consommation(p: Projet, liste: [string, number][], mois: number): LigneConso[] {
-  const r = reglagesElectricite(p)
+  const r = reglagesElectricite(p), prevus: string[] = r.prevus, autres: NonNullable<ReglagesElectricite['autres']> = r.autres
   const lignes = USAGES.flatMap((u): LigneConso[] => {
     const trouves = liste.reduce((s, [nom, n]) => s + (u.motif.test(nom) ? n : 0), 0)
-    if (!trouves) return []
-    const s = r.appareils[cleReglage(u.cle, mois)] ?? {}, nombre = u.unique ? 1 : trouves
-    const part = u.part ? liste.reduce((x, [nom, n]) => x + (u.motif.test(nom) ? n * u.part!(nom) : 0), 0) / trouves : 1
+    if (!trouves && !prevus.includes(u.cle)) return []
+    const s = (r.appareils as NonNullable<ReglagesElectricite['appareils']>)[cleReglage(u.cle, mois)] ?? {}, nombre = u.unique ? 1 : trouves || 1
+    // Les appareils 230 V nommés un par un remplacent l'estimation générale, sauf si elle a été réglée.
+    if (u.secteur && s.watts === undefined && s.heures === undefined && autres.some((a) => a.secteur)) return []
+    const part = u.part && trouves ? liste.reduce((x, [nom, n]) => x + (u.motif.test(nom) ? n * u.part!(nom) : 0), 0) / trouves : 1
     const watts = s.watts ?? u.watts, heures = s.heures ?? Math.round((typeof u.heures === 'object' ? u.heures[saisonDe(mois)] : u.heures) * part * 10) / 10
-    return [{ cle: u.cle, nom: u.nom, nombre, watts, heures, wh: (nombre * watts * heures) / (u.secteur ? RENDEMENT_CONVERTISSEUR : 1), estime: s.watts === undefined || s.heures === undefined, note: u.note }]
+    return [{ cle: u.cle, nom: u.nom, nombre, watts, heures, wh: (nombre * watts * heures) / (u.secteur ? RENDEMENT_CONVERTISSEUR : 1), estime: s.watts === undefined || s.heures === undefined, note: u.note, ...(u.secteur && { secteur: true }), ...(!trouves && { aPlacer: u.modele }) }]
   })
-  return [...lignes, ...r.autres.map((a): LigneConso => ({ cle: a.id, nom: a.nom, nombre: 1, watts: a.watts, heures: a.heures, wh: a.watts * a.heures, estime: false, libre: true }))]
+  return [...lignes, ...autres.map((a): LigneConso => {
+    const x = appareilDe(a.type)
+    return { cle: a.id, nom: a.nom, nombre: 1, watts: a.watts, heures: a.heures, wh: (a.watts * a.heures) / (a.secteur ? RENDEMENT_CONVERTISSEUR : 1), estime: x?.watts === a.watts && x.heures === a.heures, libre: true, secteur: a.secteur, note: x?.note }
+  })]
 }
 
 const total = (l: LigneConso[]) => l.reduce((s, x) => s + x.wh, 0)
@@ -161,9 +213,13 @@ export function bilanElectrique(p: Projet): BilanElectrique {
   if (nombre(/^prise 230 ?V/i) && !convertisseur) alerter(true, 'Une prise 230 V ne marche qu’avec un convertisseur 230 V branché sur la batterie : ajoutes-en un.')
   if (nombre(/^prise allume-cigare/i) < p.instances.filter((i) => i.meuble.modele === 'eqglaciere' && i.meuble.params?.branchement === 1).length)
     alerter(false, 'La glacière se branche sur une prise allume-cigare 12 V : ajoutes-en une, ou choisis « Câble direct » dans ses options.')
-  const secteur = lignes.find((l) => l.cle === 'secteur')
-  if (secteur && convertisseur && secteur.watts > convertisseur) alerter(true, `Tes appareils en 230 V demandent ${secteur.watts} W : le convertisseur s’arrête à ${convertisseur} W.`, true)
-  const amperes = (lignes.reduce((s, l) => s + (l.cle === 'secteur' ? 0 : l.nombre * l.watts), 0) + Math.max(convertisseur, secteur?.watts ?? 0) / RENDEMENT_CONVERTISSEUR) / 12
+  const secteurs = lignes.filter((l) => l.secteur && l.watts > 0).sort((a, b) => b.watts - a.watts), gros = secteurs[0]
+  const besoin = gros && (gros.libre ? `« ${gros.nom} » demande ${gros.watts} W en 230 V` : `Tes appareils en 230 V demandent ${gros.watts} W`)
+  if (gros && gros.watts > CONVERTISSEUR_MAX) alerter(true, `${besoin} : aucun convertisseur de la bibliothèque ne suffit (${CONVERTISSEUR_MAX} W au plus). À garder pour une borne de camping ; sinon, prends du 12 V ou du gaz.`, true)
+  else if (gros && !convertisseur) alerter(true, `${besoin} : ajoute un convertisseur 230 V au moins aussi puissant.`)
+  else if (gros && gros.watts > convertisseur) alerter(true, `${besoin} : le convertisseur s’arrête à ${convertisseur} W.`, true)
+  else if (secteurs.reduce((s, l) => s + l.watts, 0) > convertisseur) alerter(false, `Tes appareils en 230 V dépassent ensemble les ${convertisseur} W du convertisseur : ne les allume pas tous en même temps.`)
+  const amperes = (lignes.reduce((s, l) => s + (l.secteur ? 0 : l.nombre * l.watts), 0) + Math.max(convertisseur, gros?.watts ?? 0) / RENDEMENT_CONVERTISSEUR) / 12
   const admisBatterie = somme(BATTERIE, (m) => amperesBatterie(Number(m[1] ?? 100)))
   if (ah && amperes > admisBatterie) alerter(true, `Tout allumé en même temps, il passerait environ ${Math.round(amperes)} A. Le câble et le fusible de batterie de la liste de courses sont comptés pour ${admisBatterie} A : à faire recalculer.`, true)
 
