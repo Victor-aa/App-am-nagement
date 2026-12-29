@@ -7,6 +7,7 @@ import { matriceInstance, matricePiece } from './controles'
 import { poidsMeuble } from './debit'
 import { barreChargee, PlaqueAppuyee, type Raidisseur, type Zone } from './flexion'
 import { construireMeuble, modele } from './meublesPrets'
+import type { Constat } from './verification'
 import { mouvements } from './ouvertures'
 import { reservoir } from './poids'
 import { resistance, type Resistance } from './resistance'
@@ -279,17 +280,6 @@ export function soliditeMeuble(m: Meuble, materiaux: Materiau[], o: { sol?: bool
 
 /* Constats, en phrases */
 
-/** Même forme que les autres vérifications du projet. */
-export interface Constat {
-  /** Stable d'un calcul à l'autre. */
-  cle: string
-  theme: 'solidite'
-  niveau: 'grave' | 'attention' | 'conseil'
-  texte: string
-  aide?: string
-  instance?: string
-  estime?: string
-}
 
 /** Le bois varie d'un panneau à l'autre : on ne prévient pas pour un écart plus petit que cette variation. */
 const TOLERANCE = 1.05

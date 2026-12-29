@@ -38,7 +38,7 @@ export function prixIndicatifMateriau(m: Materiau): number | null {
 export const notePrixMateriau = (m: Materiau) => MATERIAUX[m.id]?.note
 export const prixMateriau = (m: Materiau) => m.prix ?? prixIndicatifMateriau(m)
 
-export const RAYONS = ['Quincaillerie', 'Électricité', 'Cuisine', 'Eau', 'Chauffage et sécurité', 'Couchage', 'Autres équipements'] as const
+export const RAYONS = ['Isolation et habillage', 'Quincaillerie', 'Électricité', 'Cuisine', 'Eau', 'Chauffage et sécurité', 'Couchage', 'Autres équipements'] as const
 export type Rayon = (typeof RAYONS)[number]
 
 export interface Article {
@@ -49,6 +49,8 @@ export interface Article {
   lot: number
   /** L'unité comptée est le mètre. */
   metre?: boolean
+  /** L'unité comptée est le m² ; c'est le nom de ce qui se vend entier, pour `lot` m². */
+  surface?: string
   note?: string
 }
 
@@ -60,6 +62,7 @@ interface Regle {
   source: string
   lot?: number
   metre?: boolean
+  surface?: string
   note?: string
 }
 
@@ -67,6 +70,8 @@ interface Regle {
 const palier = (t: [number, number][]) => (n: number) => t.find(([v]) => v >= n)?.[1] ?? null
 
 const H2R = 'https://www.h2r-equipements.com/'
+const MCC = 'https://www.mon-camping-car.com/'
+const ISOLATION = 'Isolation et habillage'
 const COULISSES = 'https://www.leroymerlin.fr/produits/quincaillerie/quincaillerie-du-meuble/compas-verin-coulisseau-coulisse/coulisse-pour-tiroir/coulisse-a-bille-sortie-totale-p.html'
 const CHARNIERES = 'https://www.leroymerlin.fr/produits/quincaillerie/quincaillerie-du-meuble/charniere-fiche-et-paumelle/charniere-de-porte-charniere-de-meuble/charniere-a-visser-p.html?p=4'
 const FUSIBLES = `${H2R}337-fusible-et-disjoncteur-dc-12v-camping-car-et-van`
@@ -74,6 +79,27 @@ const N = '(\\d+(?:,\\d+)?)'
 
 /** La première règle qui correspond au nom de l'article l'emporte. */
 const REGLES: Regle[] = [
+  // Isolation et habillage, au m² ; `lot` est la surface d'un rouleau, d'un paquet ou d'un panneau.
+  { motif: /^Mousse isolante adhésive 10 mm$/, rayon: ISOLATION, prix: 167, lot: 10, surface: 'rouleau', source: `${MCC}armaflex-af-auto-adhesifs-10-mm-10m2-armacell.html` },
+  { motif: /^Mousse isolante adhésive 19 mm$/, rayon: ISOLATION, prix: 125, lot: 6, surface: 'rouleau', source: `${MCC}armaflex-af-auto-adhesifs-19-mm-6m2-armacell.html` },
+  { motif: /^Mousse isolante adhésive 32 mm$/, rayon: ISOLATION, prix: 135, lot: 3, surface: 'rouleau', source: `${MCC}armaflex-af-auto-adhesifs-32-mm-3m2-armacell.html` },
+  // Le vendeur donne le prix du paquet, pas sa surface : 15 plaques de 0,5 m² est l'usage pour cette épaisseur.
+  { motif: /^Liège expansé 20 mm$/, rayon: ISOLATION, prix: 128.7, lot: 7.5, surface: 'paquet', note: 'surface du paquet à vérifier', source: `${H2R}liege-a-projeter-et-a-poser-pour-van-et-fourgon/25096-29748-amorim-plaque-de-liege-expanse.html` },
+  { motif: /^Fibre de bois souple 40 mm$/, rayon: ISOLATION, prix: 27.97, lot: 7.02, surface: 'paquet', source: 'https://www.bricodepot.fr/p/3434550684422/fibre-de-bois-40mm-multi-usage-38-r-1-05-1-22m-x-0-575m-10-panneaux' },
+  { motif: /^Chanvre, lin et coton 45 mm$/, rayon: ISOLATION, prix: 94, lot: 10.08, surface: 'paquet', source: `${H2R}isolation-pour-camping-car-fourgon/22788-31658-biofib-trio.html` },
+  { motif: /^Polystyrène extrudé 20 mm$/, rayon: ISOLATION, prix: 3.52, lot: 0.75, surface: 'panneau', source: 'https://www.bricodepot.fr/p/8437007530049/panneau-de-polystyrene-extrude-lambda-32-l-1-25-x-l-0-60-m-ep-20-mm-xps' },
+  { motif: /^Polystyrène extrudé 30 mm$/, rayon: ISOLATION, prix: 4.87, lot: 0.75, surface: 'panneau', source: 'https://www.bricodepot.fr/p/8437007530056/panneau-de-polystyrene-extrude-xps-l-1-25-x-l-0-60-m-ep-30-mm' },
+  { motif: /^Latte d’habillage/, rayon: ISOLATION, prix: MATERIAUX.latte18.prix, note: MATERIAUX.latte18.note, source: MATERIAUX.latte18.source },
+  { motif: /^Tasseau d’habillage/, rayon: ISOLATION, prix: MATERIAUX.tasseau27.prix, source: MATERIAUX.tasseau27.source },
+  { motif: /^Lambris pin 10 mm$/, rayon: ISOLATION, prix: 19.98, lot: 2, surface: 'botte', source: 'https://www.bricodepot.fr/p/3297060013096/lambris-en-bois-de-pin-maritime-noueux-l-2-m-l-10-cm-ep-10-mm' },
+  { motif: /^Panneau d’habillage peuplier 5 mm$/, rayon: ISOLATION, prix: MATERIAUX.peuplier5.prix, lot: 3.05, surface: 'panneau', source: PERIGORD },
+  { motif: /^Panneau d’habillage peuplier 10 mm$/, rayon: ISOLATION, prix: MATERIAUX.peuplier10.prix, lot: 3.05, surface: 'panneau', source: PERIGORD },
+  { motif: /^Panneau d’habillage okoumé 5 mm$/, rayon: ISOLATION, prix: 42.9, lot: 3.05, surface: 'panneau', source: 'https://www.bricomarche.com/p/panneau-contreplaque-okoume-interieur-2500x1220x5mm/3760002269511' },
+  { motif: /^Plancher peuplier 15 mm$/, rayon: ISOLATION, prix: MATERIAUX.peuplier15.prix, lot: 3.05, surface: 'panneau', source: PERIGORD },
+  { motif: /^Plancher okoumé 15 mm$/, rayon: ISOLATION, prix: MATERIAUX.okoume15.prix, lot: 3.05, surface: 'panneau', source: MATERIAUX.okoume15.source },
+  { motif: /^Moquette murale extensible$/, rayon: ISOLATION, prix: 49.48, lot: 10, surface: 'rouleau', note: 'prix en promotion, 85 € sinon', source: `${MCC}moquette-extensible-d-habillage-en-feutrine-10m-gris-clair.html` },
+  { motif: /^Sol vinyle en rouleau$/, rayon: ISOLATION, prix: 9.99, lot: 1, surface: 'm²', note: 'vendu à la coupe', source: 'https://www.castorama.fr/sol-vinyle-rouleau-booster-boston-effet-bois-miel-l-2m-gerflor/5063022626868_CAFR.prd' },
+
   // Quincaillerie
   { motif: /^Vis \d/, rayon: 'Quincaillerie', prix: 7.99, lot: 150, source: 'https://www.leroymerlin.fr/produits/quincaillerie/cheville-vis-clou-et-boulon/vis/vis-inox/vis-bois-4x40-p.html' },
   { motif: new RegExp(`^Paires? de glissières forte charge.* ${N} mm$`), rayon: 'Quincaillerie', prix: palier([[500, 33.43], [1250, 65.9]]), source: COULISSES },
@@ -152,6 +178,9 @@ const REGLES: Regle[] = [
   // Chauffage et sécurité
   { motif: /^Chauffage au gazole 4 kW$/, rayon: 'Chauffage et sécurité', prix: 699, source: `${H2R}360-chauffage-a-air-pulse-diesel-camping-car-van` },
   { motif: /^Chauffage/, rayon: 'Chauffage et sécurité', prix: 509, note: 'au gazole, 2 kW', source: `${H2R}360-chauffage-a-air-pulse-diesel-camping-car-van` },
+  { motif: /^Lanterneau 40 × 40/, rayon: 'Chauffage et sécurité', prix: 159, source: `${H2R}lanterneau-camping-car-et-fourgon/7415-dometic-mini-heki-fl.html` },
+  { motif: /^Aérateur de toit/, rayon: 'Chauffage et sécurité', prix: 8.2, note: 'modèle de 28 cm²', source: `${H2R}354-aerateur-de-toit-camping-car-et-fourgon` },
+  { motif: /^Grille d’aération \d+ cm²$/, rayon: 'Chauffage et sécurité', prix: 7, note: 'modèle de 42 cm²', source: `${H2R}353-grille-d-aeration-pour-camping-car-et-fourgon` },
   { motif: /^Détecteur de monoxyde/, rayon: 'Chauffage et sécurité', prix: 31, source: `${H2R}759-controle-securite-gaz-pour-camping-car` },
 
   // Couchage : mousse à la découpe, 8 € par m² et par cm d'épaisseur.
@@ -163,7 +192,7 @@ export function article(nom: string, equipement: boolean): Article {
     const m = r.motif.exec(nom)
     if (!m) continue
     const n = m.slice(1).map((x) => Number(x?.replace(',', '.')))
-    return { rayon: r.rayon, prix: typeof r.prix === 'function' ? r.prix(...n) : r.prix, lot: r.lot ?? 1, metre: r.metre, note: r.note }
+    return { rayon: r.rayon, prix: typeof r.prix === 'function' ? r.prix(...n) : r.prix, lot: r.lot ?? 1, metre: r.metre, surface: r.surface, note: r.note }
   }
   return { rayon: equipement ? 'Autres équipements' : 'Quincaillerie', prix: null, lot: 1 }
 }

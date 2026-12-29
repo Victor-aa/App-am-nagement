@@ -7,7 +7,7 @@ import type { Materiau } from '../modele/types'
 import { Cote } from './commun'
 
 /** Au centime pour les petits prix ; à l'euro au-delà, puisque ce sont des estimations. */
-const euros = (v: number) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 20 ? 0 : 2, minimumFractionDigits: v >= 20 ? 0 : 2 })
+export const euros = (v: number) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 20 ? 0 : 2, minimumFractionDigits: v >= 20 ? 0 : 2 })
 
 export function ListeCourses({ courses, modifier }: { courses: Courses; modifier?: () => void }) {
   const { rayons, total, sansPrix, indicatifs } = courses
@@ -51,7 +51,7 @@ export function PrixArticles({ achats }: { achats: Achat[] }) {
     <thead><tr><th>Quincaillerie et équipements</th><th>Vendu</th><th>Prix</th></tr></thead>
     <tbody>{achats.map((a) => {
       const x = article(a.nom, a.equipement), perso = projet.prix?.[a.nom]
-      return <tr key={a.nom}><td>{a.nom}{x.note && <small className="discrete">{x.note}</small>}</td><td>{x.metre ? 'au mètre' : x.lot > 1 ? `par ${x.lot}` : 'à la pièce'}</td>
+      return <tr key={a.nom}><td>{a.nom}{x.note && <small className="discrete">{x.note}</small>}</td><td>{x.surface ? (x.lot === 1 ? 'au m²' : `par ${x.surface} de ${x.lot.toLocaleString('fr-FR')} m²`) : x.metre ? 'au mètre' : x.lot > 1 ? `par ${x.lot}` : 'à la pièce'}</td>
         <td><Prix valeur={perso ?? x.prix} saisi={perso !== undefined} indicatif={x.prix} changer={(v) => changerPrix(a.nom, v)} /></td></tr>
     })}</tbody>
   </table>

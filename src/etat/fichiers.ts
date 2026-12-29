@@ -1,4 +1,5 @@
 import type { Projet } from '../modele/types'
+import { vehiculeNu } from '../modele/habillage'
 import { choisirFichier, enOctets, pont } from '../plateforme'
 import { ajouterProjet, ajouterVehicule, dire, octetsVehicule, useEtat } from './etat'
 
@@ -32,8 +33,8 @@ export async function ouvrirFichierProjet() {
   try {
     const f = JSON.parse(await fichier.text()) as FichierProjet
     if (f.type !== 'atelier-van' || !f.projet?.vehicule || !Array.isArray(f.projet.instances)) throw new Error('format')
-    if (f.projet.vehicule.perso && f.glb) await ajouterVehicule(f.projet.vehicule, deBase64(f.glb))
-    else if (f.projet.vehicule.maquette && !useEtat.getState().vehiculesPerso.some((v) => v.id === f.projet.vehicule.id)) await ajouterVehicule(f.projet.vehicule, null)
+    if (f.projet.vehicule.perso && f.glb) await ajouterVehicule(vehiculeNu(f.projet.vehicule), deBase64(f.glb))
+    else if (f.projet.vehicule.maquette && !useEtat.getState().vehiculesPerso.some((v) => v.id === f.projet.vehicule.id)) await ajouterVehicule(vehiculeNu(f.projet.vehicule), null)
     await ajouterProjet(f.projet)
     dire(`« ${f.projet.nom} » est ajouté à tes projets.`)
   } catch {

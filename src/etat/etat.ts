@@ -4,8 +4,9 @@ import { completerMateriaux, MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
+import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Couche, Habillage, Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -316,6 +317,12 @@ export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p,
 /** Réglage de l'électricité ; undefined revient à la valeur proposée. */
 export const changerElectricite = (c: ReglagesElectricite) => modifierProjet((p) => ({ ...p, electricite: propre({ ...p.electricite, ...c }) }))
 
+/** Retire un point de la vérification, ou l'y remet. */
+export const mettreDeCote = (cle: string, oui: boolean) => modifierProjet((p) => {
+  const vus = (p.vus ?? []).filter((x) => x !== cle)
+  return { ...p, vus: oui ? [...vus, cle] : vus }
+})
+
 /** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
 export function changerMasses(c: Masses) {
   const id = get().projet.vehicule.id
@@ -465,15 +472,32 @@ export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
   return r.arrayBuffer()
 }
 
-/** Ce qui est sur le toit suit la hauteur du nouveau véhicule. */
-export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => ({
-  ...p, vehicule: v, instances: p.instances.map((i) => (i.meuble.toit ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i)),
-}))
+/** Ce qui est sur le toit suit sa hauteur au-dessus du plancher. */
+const surLeToit = (l: Instance[], v: Vehicule) => l.map((i) => (i.meuble.toit && i.pos[1] !== hauteurToit(v) ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i))
 
-/** Change les cotes du véhicule d'un projet et replace ses meubles en conséquence. */
-export function avecCotes(p: Projet, v: Vehicule): { projet: Projet; bilan: Recalage } {
+/** L'isolation choisie se reporte dans le nouveau véhicule ; ce qui a été mesuré dans l'ancien, non. */
+export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
+  const h = p.vehicule.habille?.choix, sansMesure = (c?: Couche) => c && { ...c, surface: undefined, creux: undefined }
+  const v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
+  return { ...p, vehicule: v, instances: surLeToit(p.instances, v) }
+})
+
+/** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
+export function avecCotes(p: Projet, nu: Vehicule, choix = p.vehicule.habille?.choix): { projet: Projet; bilan: Recalage } {
+  const v = habiller(vehiculeNu(nu), choix)
   const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
-  return { projet: { ...p, vehicule: v, instances: bilan.instances }, bilan }
+  return { projet: { ...p, vehicule: v, instances: surLeToit(bilan.instances, v) }, bilan }
+}
+
+/** Projet avec cette isolation. Le poids d'habillage saisi à la main cède la place à celui des matériaux. */
+export function avecHabillage(p: Projet, choix: Habillage) {
+  const r = avecCotes(p, vehiculeNu(p.vehicule), choix)
+  return { ...r, projet: { ...r.projet, poids: p.poids && propre({ ...p.poids, habillage: undefined }) } }
+}
+export function changerHabillage(choix: Habillage): Recalage {
+  const r = avecHabillage(get().projet, choix)
+  modifierProjet(() => r.projet)
+  return r.bilan
 }
 
 /** Autres projets qui utilisent le même véhicule. */

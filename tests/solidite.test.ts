@@ -1,10 +1,14 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { completerMateriaux, MATERIAUX_DE_BASE as MAT } from '../src/modele/materiaux'
 import { construireMeuble, MODELES, modele } from '../src/modele/meublesPrets'
 import { resistance } from '../src/modele/resistance'
 import { constatsMeuble, modeleRenforce, niveau, soliditeMeuble, verifierSolidite } from '../src/modele/solidite'
-import type { Instance, Meuble, Piece, Projet, V3 } from '../src/modele/types'
+import { verifier } from '../src/modele/verification'
+import type { Instance, Meuble, Piece, Projet, V3, Vehicule } from '../src/modele/types'
 
+const { vehicules } = JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: Vehicule[] }
+const kangoo = vehicules.find((v) => v.id === 'renault-kangoo-2-maxi')!
 let n = 0
 const piece = (nom: string, taille: V3, pos: V3, materiau = 'peuplier15', genre: Piece['genre'] = 'panneau'): Piece =>
   ({ id: `p${n++}`, nom, genre, materiau, taille, pos, rot: [0, 0, 0], axe: taille.indexOf(Math.min(...taille)) as 0 | 1 | 2, fil: 'libre', decoupes: [] })
@@ -16,7 +20,7 @@ const etagere = (l: number, materiau = 'peuplier15', e = 15) => meuble([
 ])
 const constats = (m: Meuble, materiaux = MAT) => constatsMeuble(m, materiaux, soliditeMeuble(m, materiaux))
 const instance = (id: string, m: Meuble, pos: V3 = [0, 0, 0]): Instance => ({ id, meuble: m, pos, rotY: 0 })
-const projet = (instances: Instance[]) => ({ instances, materiaux: MAT }) as unknown as Projet
+const projet = (instances: Instance[]) => ({ version: 1, nom: 'x', vehicule: kangoo, instances, materiaux: MAT, reglages: { trait: 3, bord: 0 } }) as Projet
 
 describe('Meubles de la bibliothèque', () => {
   it.each(MODELES.map((m) => [m.id, m] as const))('%s : rien de trop faible à sa taille de départ, et tout est porté', (_, m) => {
@@ -73,6 +77,11 @@ describe('Planche trop fine pour sa portée', () => {
 })
 
 describe('Dans le projet', () => {
+  it('la vérification du projet reprend l’alerte, avec le nom du meuble', () => {
+    const c = verifier(projet([instance('a', etagere(1500))])).find((x) => x.theme === 'solidite')!
+    expect(c.texte).toMatch(/^« Essai » : « Étagère »/)
+    expect(c.instance).toBe('a')
+  })
   it('la même alerte garde sa clé quand la cote change', () => {
     const cles = (l: number) => verifierSolidite(projet([instance('a', etagere(l))])).map((c) => c.cle)
     expect(cles(1400)).toEqual(cles(1500))

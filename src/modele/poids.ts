@@ -2,6 +2,7 @@
 import { instancesReelles } from './adaptation'
 import { matriceInstance, matricePiece } from './controles'
 import { poidsPiece } from './debit'
+import { poidsHabillage, vehiculeTole } from './habillage'
 import { avantMinimal, massesDe, type MassesUtiles } from './masses'
 import type { Piece, Projet, ReglagesPoids, Vehicule } from './types'
 import { Vector3 } from 'three'
@@ -46,12 +47,12 @@ export const ECART_MAX = 0.05
 const kgTexte = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} kg`
 
 export function habillageEstime(v: Vehicule) {
-  const { longueur: l, largeur: w, hauteur: h } = v.chargement
+  const { longueur: l, largeur: w, hauteur: h } = vehiculeTole(v).chargement
   return Math.round(((2 * l * (h + w)) / 1e6) * HABILLAGE / 5) * 5
 }
 
 export const reglagesPoids = (p: Projet): Required<ReglagesPoids> => ({
-  passagers: 1, personne: POIDS_PERSONNE, eauPropre: 100, eauUsee: 0, affaires: 40, habillage: habillageEstime(p.vehicule), ...p.poids,
+  passagers: 1, personne: POIDS_PERSONNE, eauPropre: 100, eauUsee: 0, affaires: 40, habillage: poidsHabillage(p.vehicule) ?? habillageEstime(p.vehicule), ...p.poids,
 })
 
 /** Litres d'un réservoir, et son poids vide. Certains réservoirs sont déjà comptés pleins dans leur modèle. */

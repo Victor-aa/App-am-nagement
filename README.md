@@ -10,6 +10,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Mesurer mon van** : une mesure à la fois, avec un schéma, ou sur une fiche PDF à emporter. La maquette, la place des meubles et les découpes suivent les cotes relevées ; l'habillage encore à poser est déduit.
+- **Isolation et habillage** : isolant, tasseaux, panneau et revêtement au choix pour les parois, le plafond et le plancher. Les surfaces, le prix, le poids et la place perdue sont calculés, la vue 3D et la place des meubles suivent. Colle, vis, adhésif et pare-vapeur ne sont pas comptés.
 - **Atelier meuble** : création et modification de meubles, pièce par pièce, au millimètre.
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Images** : huit points de vue tout prêts ou celui de son choix, quatre ambiances et quatre formats, à enregistrer en JPEG ou à copier. Le rendu est affiné en plusieurs passages, sans soleil ni ombre portée ; le projet n'est pas modifié.
@@ -17,6 +18,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Poids et équilibre** : charge comparée au maximum de la carte grise, partage entre l'avant et l'arrière, la gauche et la droite, avec l'eau, les passagers et les bagages. Alerte en cas de dépassement ou de déséquilibre.
 - **Solidité** : prévient si une étagère, un plateau, une assise, un sommier ou une latte plie trop ou risque de casser, et propose un appui, une épaisseur ou un autre panneau. Estimation : les vis, les colles, les pieds, les ferrures, les pièces inclinées et la fixation au van ne sont pas vérifiés.
 - **Autonomie électrique** : consommation par jour des appareils placés, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
+- **Vérification** : une liste de ce qui coince, du plus grave au simple conseil. Place des meubles, portes du van bouchées, passages étroits, solidité, aération et gaz, eau, électricité, poids. Chaque point se met de côté, et ce qui est estimé est indiqué. Pour ajouter un contrôle : une fonction dans `SOURCES` (`src/modele/verification.ts`).
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
@@ -54,6 +56,8 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
 
 Les modèles d'équipements (cotes, poids, contenance) sont dans `src/modele/equipements.ts`, leurs dessins dans `src/scene/appareils.ts`. Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
+
+Les matériaux d'isolation et d'habillage (épaisseur, poids, conductivité) sont dans `src/modele/habillage.ts`. Le véhicule d'un projet isolé porte les cotes du van fini ; celles d'avant sont dans `vehicule.habille.nu`.
 
 Les masses publiées des véhicules et leurs sources sont dans `src/modele/masses.ts` ; un véhicule absent demande les chiffres de la carte grise.
 
