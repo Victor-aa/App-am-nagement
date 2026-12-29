@@ -69,6 +69,10 @@ strong.marque { font: 600 20px var(--titres); padding-left: 4px; }
 .chevron { width: 15px; height: 15px; color: var(--encre2); flex: none; opacity: .7; }
 .maj-version { border-color: transparent; background: none; padding: 5px 8px; color: var(--encre2); font-size: 13px; font-weight: 400; }
 .maj-prete { background: var(--cote-clair); border-color: transparent; color: var(--cote); font-weight: 600; white-space: nowrap; }
+.maj-point { width: 8px; height: 8px; border-radius: 50%; background: var(--cote); flex: none; }
+.maj-avis { position: fixed; top: 64px; right: 14px; z-index: 15; width: 300px; display: grid; gap: 6px; padding: 14px 16px; background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; box-shadow: var(--ombre-forte); }
+.maj-avis > .icone { position: absolute; top: 6px; right: 6px; }
+.maj-avis > div { display: flex; gap: 6px; margin-top: 6px; }
 .barre nav { display: flex; gap: 2px; background: var(--creux); border-radius: 11px; padding: 3px; }
 .barre nav button { border: 0; background: none; border-radius: 8px; padding: 6px 15px; color: var(--encre2); white-space: nowrap; }
 .barre nav button:hover { color: var(--encre); background: none; }
@@ -331,6 +335,7 @@ td small { display: block; color: var(--cote); }
 
 @page { size: A4 landscape; margin: 11mm; }
 @media print {
+  .maj-avis { display: none; }
   :root { background: #fff; }
   html, body, #racine, .app { height: auto; overflow: visible; display: block; background: #fff; }
   .debit, .feuille { padding: 0; box-shadow: none; }
