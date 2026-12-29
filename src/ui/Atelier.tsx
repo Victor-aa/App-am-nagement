@@ -1,4 +1,4 @@
-import { Box, Copy, FlipHorizontal2, Library, Move, MoveDiagonal2, PanelLeft, RectangleHorizontal, RectangleVertical, RotateCw, Ruler, Square, Trash2, Truck } from 'lucide-react'
+import { Box, Copy, FlipHorizontal2, Hand, Library, Move, MoveDiagonal2, PanelLeft, RectangleHorizontal, RectangleVertical, RotateCw, Ruler, Square, Trash2, Truck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
@@ -56,6 +56,7 @@ export function Atelier() {
   const [vue, setVue] = useState<NomVue>('perspective')
   const [outil, setOutil] = useState<Outil>('deplacer')
   const [cotes, setCotes] = useState(true)
+  const [main, setMain] = useState(false)
   const [eclate, setEclate] = useState(0)
   const [ouverture, setOuverture] = useState(0)
   const [saisie, setSaisie] = useState<Saisie | null>(null)
@@ -74,6 +75,7 @@ export function Atelier() {
   }, [])
   useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(meuble, projet.materiaux, selection) } }, [meuble, projet.materiaux, selection, cotes])
   useEffect(() => { scene.current?.definirOutil(outil) }, [outil])
+  useEffect(() => { if (scene.current) scene.current.vue.deplacement.main = main }, [main])
   useEffect(() => { scene.current?.definirEclate(eclate) }, [eclate])
   const ouvrable = !!meuble.ouvertures?.length
   useEffect(() => { scene.current?.definirOuverture(ouvrable ? ouverture : 0) }, [ouverture, ouvrable])
@@ -136,10 +138,11 @@ export function Atelier() {
         <div className="toile" ref={hote} />
         <div className="outils haut">
           <div className="groupe" role="group" aria-label="Outil">{OUTILS.map((o) => <button key={o.v} aria-pressed={outil === o.v} title={`Touche ${o.k}`} onClick={() => setOutil(o.v)}><o.icone />{o.t}<kbd>{o.k}</kbd></button>)}</div>
-          <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}</div>
+          <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}<button className="main" aria-label="Déplacer la vue" aria-pressed={main} title="Déplacer la vue avec la souris. Sans ce bouton : garde Espace appuyé et bouge la souris." onClick={() => setMain(!main)}><Hand /></button></div>
           <div className="groupe"><button aria-pressed={cotes} onClick={() => setCotes(!cotes)}><Ruler />Cotes</button>
             <label className="eclate">Éclater<input type="range" min={0} max={1} step={0.05} value={eclate} onChange={(e) => setEclate(Number(e.target.value))} /></label>
             {ouvrable && <label className="eclate">Ouvrir<input type="range" min={0} max={1} step={0.02} value={ouverture} onChange={(e) => setOuverture(Number(e.target.value))} /></label>}</div>
+          {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
         {saisie && <div className="saisie" role="status">
           <b>{OUTILS.find((o) => o.v === saisie.outil)!.t}</b>

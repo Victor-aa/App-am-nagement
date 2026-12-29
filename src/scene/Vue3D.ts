@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+import { Deplacement } from './Deplacement'
 import { INTENSITE, studio } from './eclairage'
 import { Occlusion } from './occlusion'
 
@@ -27,6 +28,9 @@ export class Vue3D {
   readonly interieure = new THREE.PerspectiveCamera(74, 1, 15, 60000)
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
   readonly orbite: OrbitControls
+  readonly deplacement: Deplacement
+  /** Où l'on peut se tenir à l'intérieur ; null sans limite. */
+  limites: () => THREE.Box3 | null = () => null
   readonly lanceur = new THREE.Raycaster()
   /** Appelé juste avant chaque rendu. */
   avantRendu: (() => void)[] = []
@@ -57,6 +61,7 @@ export class Vue3D {
     this.orbite = new OrbitControls(this.camera, this.rendu.domElement)
     this.orbite.zoomToCursor = true
     this.orbite.addEventListener('change', () => this.demander())
+    this.deplacement = new Deplacement(this)
     this.observateur = new ResizeObserver(() => this.redimensionner())
     this.observateur.observe(conteneur)
     this.redimensionner()
@@ -177,14 +182,42 @@ export class Vue3D {
     this.demander()
   }
 
-  /** Avance et se décale à hauteur constante, sans sortir de `limites`. */
-  marcher(avant: number, droite: number, limites: THREE.Box3) {
+  /** Avance et se décale à hauteur constante. */
+  marcher(avant: number, droite: number) {
     const d = this.interieure.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
     const lateral = new THREE.Vector3(-d.z, 0, d.x)
-    const but = this.interieure.position.clone().addScaledVector(d, avant).addScaledVector(lateral, droite)
-    limites.clampPoint(but, but)
-    const pas = but.sub(this.interieure.position)
-    this.interieure.position.add(pas)
+    this.decaler(d.multiplyScalar(avant).addScaledVector(lateral, droite))
+  }
+
+  /** Décale la vue sans la tourner, de `dx` et `dy` pixels : ce qu'on regarde suit la souris. */
+  glisser(dx: number, dy: number) {
+    if (!dx && !dy) return
+    const c = this.camera, { target } = this.orbite
+    this.orbite.dispatchEvent({ type: 'start' })
+    let mm: number
+    if (c === this.ortho) mm = this.mmParPixel(target)
+    else {
+      // De tout près, le point visé touche presque l'œil : on le repousse, sinon la vue n'avancerait plus.
+      const loin = c === this.interieure ? 1200 : Math.max(c.position.distanceTo(target), this.cible.getSize(new THREE.Vector3()).length() * 0.25)
+      const devant = c.getWorldDirection(new THREE.Vector3()).multiplyScalar(loin).add(c.position)
+      if (c !== this.interieure) target.copy(devant)
+      mm = this.mmParPixel(devant)
+    }
+    c.updateMatrixWorld()
+    const droite = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), haut = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1)
+    this.decaler(droite.multiplyScalar(-dx * mm).addScaledVector(haut, dy * mm))
+    this.orbite.dispatchEvent({ type: 'end' })
+  }
+
+  /** Décale l'œil et le point visé ensemble ; à l'intérieur, sans sortir des limites. */
+  private decaler(pas: THREE.Vector3) {
+    const p = this.camera.position
+    if (this.camera === this.interieure) {
+      const but = p.clone().add(pas)
+      this.limites()?.clampPoint(but, but)
+      pas = but.sub(p)
+    }
+    p.add(pas)
     this.orbite.target.add(pas)
     this.orbite.update()
     this.demander()
@@ -215,6 +248,7 @@ export class Vue3D {
     this.creux.dispose()
     this.observateur.disconnect()
     this.orbite.dispose()
+    this.deplacement.detruire()
     liberer(this.scene)
     this.scene.environment?.dispose()
     this.rendu.dispose()

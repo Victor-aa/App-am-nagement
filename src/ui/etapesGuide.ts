@@ -29,7 +29,7 @@ export const A_AJOUTER = 'placardhaut'
 
 export const VISITE: EtapeVisite[] = [
   { titre: 'Fais le tour du van', onglet: 'amenagement', cibles: ['.vue .toile'],
-    texte: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse avec la souris pour tourner autour, et approche-toi avec la molette.' },
+    texte: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse avec la souris pour tourner autour, et approche-toi avec la molette. Pour te décaler, garde Espace appuyé et bouge la souris.' },
   { titre: 'Ouvre les meubles', onglet: 'amenagement', cibles: ['[data-guide=ouvrir]'],
     texte: 'Clique sur « Ouvrir tous les meubles » : le lit se déplie et la cuisine sort par l’arrière.',
     fait: (_, { projet: p }) => p.instances.some((i) => Object.values(i.ouvert ?? {}).some((v) => v > 0.5)) },
