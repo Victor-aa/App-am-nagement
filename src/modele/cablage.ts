@@ -1,7 +1,7 @@
 // Schéma électrique : à quoi se branche chaque appareil placé dans le van, avec quel câble et quel fusible.
 // Les courants, sections et calibres sont ceux de la liste de courses (equipements.ts) : les deux disent toujours la même chose.
 import { listeDebit } from './debit'
-import { bilanElectrique } from './electricite'
+import { bilanElectrique, CONVERTISSEUR_MAX } from './electricite'
 import { calibreFusible, chuteCable, courantDe, nomCable, nomFusible, sectionCable, SECTION_PANNEAU } from './equipements'
 import { construireMeuble, modele, varianteQuiSuffit } from './meublesPrets'
 import type { Instance, Projet, V3 } from './types'
@@ -63,6 +63,8 @@ const DEPARTS = 6
 const METRES = 3
 /** Au-delà, un appareil ajouté à la main n'est pas supposé marcher en 12 V. */
 const WATTS_12V = 120
+/** Au-delà, un appareil 12 V ajouté à la main va sur la barre : le tableau n'est câblé que pour 30 A. */
+const WATTS_TABLEAU = 240
 /** Compartiment moteur : du capot au début du chargement, en mm, estimé. */
 const CABINE = 1500
 
@@ -104,13 +106,17 @@ export function cablage(p: Projet): Cablage | null {
     else allume.push({ ...ajouter('eqallumecigare', 'La glacière se branche dessus. Tu peux aussi choisir « Câble direct » dans ses options.'), branche: g.nom })
   }
   consommateurs.push(...allume)
+  const secteur = (p.electricite?.autres ?? []).filter((a) => a.secteur && a.watts > 0), wattsSecteur = Math.max(0, ...secteur.map((a) => a.watts))
+  for (const l of bilanElectrique(p).lignes) if (l.aPlacer) horsSchema.push(`${l.nom} : compté dans l’autonomie, mais pas encore placé dans le van.`)
   for (const a of p.electricite?.autres ?? []) {
-    if (a.watts > WATTS_12V) horsSchema.push(`${a.nom}, ${a.watts} W : ajouté à la main dans l’autonomie, trop puissant pour être supposé en 12 V.`)
+    if (a.secteur) { if (a.watts > 0) horsSchema.push(`${a.nom}, ${a.watts} W : se branche sur une prise 230 V.`) }
+    else if (a.secteur === false && a.watts > WATTS_TABLEAU) directs.push({ nom: a.nom, ou: null, metres: null, params: {}, amperes: a.watts / 12 })
+    else if (a.secteur === undefined && a.watts > WATTS_12V) horsSchema.push(`${a.nom}, ${a.watts} W : ajouté à la main dans l’autonomie, trop puissant pour être supposé en 12 V.`)
     else if (a.watts > 0) consommateurs.push({ nom: a.nom, ou: null, metres: null, params: {}, amperes: a.watts / 12 })
   }
 
   const departs = consommateurs.length + (spots.length ? 1 : 0)
-  if (!(batteries.length + route.length + panneaux.length + regulateurs.length + bornes.length + tableaux.length + convertisseurs.length + prises230.length + directs.length + departs)) return null
+  if (!(batteries.length + route.length + panneaux.length + regulateurs.length + bornes.length + tableaux.length + convertisseurs.length + prises230.length + directs.length + departs + secteur.length)) return null
 
   if (!batteries.length) batteries.push(ajouter('eqbatterie', 'Tout se branche sur elle.'))
   const voulus = Math.ceil(departs / DEPARTS), avait = tableaux.length
@@ -119,7 +125,8 @@ export function cablage(p: Projet): Cablage | null {
     const m = modele('eqmppt')!, puissance = panneaux.reduce((s, x) => s + Number(/(\d+) ?W/i.exec(x.nom)?.[1] ?? 0), 0)
     regulateurs.push(ajouter('eqmppt', 'Un panneau ne se branche jamais directement sur la batterie.', { puissance: varianteQuiSuffit(m, { puissance })!.params.puissance }))
   }
-  if (prises230.length && !convertisseurs.length) convertisseurs.push(ajouter('eqconvertisseur', 'Il fabrique le 230 V des prises.'))
+  if ((prises230.length || (secteur.length && wattsSecteur <= CONVERTISSEUR_MAX)) && !convertisseurs.length)
+    convertisseurs.push(ajouter('eqconvertisseur', 'Il fabrique le 230 V des prises.', wattsSecteur ? { puissance: varianteQuiSuffit(modele('eqconvertisseur')!, { puissance: wattsSecteur })!.params.puissance } : undefined))
 
   /** Longueur prévue, et celle qu'il faudrait au moins si elle est trop courte pour la place de l'appareil. */
   const longueur = (prevue: number | null, distance: number | null) => prevue === null ? { metres: distance === null ? METRES : Math.max(1, demi(distance)), suppose: true }

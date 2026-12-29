@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bilanElectrique, cleReglage, moisCouverts, REGIONS } from '../src/modele/electricite'
+import { APPAREILS, appareilDe, bilanElectrique, cleReglage, CONVERTISSEUR_MAX, moisCouverts, REGIONS, usageDe } from '../src/modele/electricite'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, modele, MODELES } from '../src/modele/meublesPrets'
 import type { Projet, ReglagesElectricite, Vehicule } from '../src/modele/types'
@@ -97,5 +97,40 @@ describe('autonomie électrique', () => {
     expect(b([6, 7])).toBe('juin et juillet')
     expect(b([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toBe('toute l’année')
     expect(b([])).toBe('')
+  })
+
+  describe('liste des appareils courants', () => {
+    const autre = (type: string, id = type) => { const { nom, watts, heures, secteur } = appareilDe(type)!; return { id, nom, watts, heures, type, secteur: !!secteur } }
+
+    it('est sans doublon, et ses équipements se placent vraiment dans le van', () => {
+      const l = APPAREILS.flatMap((g) => g.appareils)
+      expect(new Set(l.map((a) => a.type)).size).toBe(l.length)
+      for (const a of l) expect(a.watts > 0 && a.heures > 0, a.nom).toBe(true)
+      for (const cle of APPAREILS.flatMap((g) => g.usages ?? [])) expect(bilan([usageDe(cle).modele!]).lignes.map((x) => x.cle), cle).toEqual([cle])
+      expect(CONVERTISSEUR_MAX).toBe(Math.max(...modele('eqconvertisseur')!.modeles!.map((v) => v.params.puissance)))
+    })
+
+    it('compte un frigo avant de le placer, puis une seule fois', () => {
+      const e = { prevus: ['frigo'], appareils: frigo100 }
+      expect(bilan([], e).lignes[0]).toMatchObject({ cle: 'frigo', wh: 500, aPlacer: 'eqfrigo' })
+      expect(bilan(['eqfrigo'], e).conso).toBe(500)
+      expect(bilan(['eqfrigo'], e).lignes[0].aPlacer).toBeUndefined()
+      expect(bilan([], { prevus: ['chauffeeau'] }).conso).toBe(400)
+    })
+
+    it('compte les pertes du 230 V, sans ajouter l’estimation générale', () => {
+      expect(bilan([], { autres: [autre('cafetiere12')] }).conso).toBeCloseTo(85)
+      expect(bilan(['eqconvertisseur'], { autres: [autre('ordinateur')] }).conso).toBeCloseTo(120 / 0.85)
+      expect(bilan(['eqconvertisseur'], { autres: [autre('ordinateur')], appareils: { secteur: { heures: 1 } } }).conso).toBeCloseTo(180 / 0.85)
+    })
+
+    it('dit quel convertisseur il faut', () => {
+      const t = (poses: Pose[], ...types: string[]) => textes(['eqbatterie', ...poses], { autres: types.map((x) => autre(x)), route: 0 })
+      expect(t([], 'ordinateur')).toContain('ajoute un convertisseur')
+      expect(t(['eqconvertisseur'], 'ordinateur')).toBe('')
+      expect(t(['eqconvertisseur'], 'cafetiere230')).toContain('s’arrête à 300 W')
+      expect(t([['eqconvertisseur', { puissance: 1000 }]], 'cafetiere230', 'grillepain')).toContain('ne les allume pas tous')
+      expect(t([['eqconvertisseur', { puissance: 1000 }]], 'induction')).toContain('aucun convertisseur de la bibliothèque')
+    })
   })
 })
