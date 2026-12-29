@@ -612,6 +612,30 @@ function detecteur([L, H, P]: V3) {
   return corps
 }
 
+/** Fenêtre de toit : cadre blanc et dôme fumé. */
+function lanterneau([L, H, P]: V3) {
+  const cadre = H * 0.4, corps = bloc([L, cadre, P], unie('#eceeec', 0.42), [0, 0, 0], Math.min(16, cadre * 0.4))
+  corps.geometry.translate(0, -H / 2 + cadre / 2, 0)
+  corps.add(bloc([L * 0.88, H * 0.62, P * 0.88], matiere('dome', () => new THREE.MeshPhysicalMaterial({ color: '#39454a', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 })), [0, H * 0.19, 0], Math.min(24, H * 0.28)))
+  for (const s of [-1, 1]) corps.add(bloc([L * 0.12, 6, 14], unie('#2b3236', 0.5), [s * L * 0.28, -H / 2 + cadre + 2, P / 2 - 10], 2))
+  return corps
+}
+/** Champignon posé sur une embase percée. */
+function aerateur([L, H, P]: V3) {
+  const R = Math.min(L, P) / 2, b = -H / 2, blanc = unie('#eceeec', 0.4)
+  const corps = tour([[0, b + H], [R * 0.5, b + H * 0.96], [R * 0.86, b + H * 0.78], [R, b + H * 0.5], [R * 0.97, b + H * 0.42], [0, b + H * 0.42]], blanc)
+  corps.add(rond(R * 0.84, H * 0.44, unie(SOMBRE, 0.9), [0, b + H * 0.22, 0]), rond(R * 0.96, H * 0.12, blanc, [0, b + H * 0.06, 0]))
+  return corps
+}
+function grilleAeration([L, H, P]: V3) {
+  const corps = bloc([L, H, P - 2], metal('alu'), [0, 0, 0], Math.min(4, P * 0.2)), z = P / 2 - 2
+  corps.geometry.translate(0, 0, -1)
+  const n = Math.max(2, Math.floor((H * 0.76) / 10))
+  corps.add(...ouies(n, L * 0.82, 4.6, 10, [0, 0, z + 0.2]))
+  for (const s of [-1, 1]) corps.add(vis(s * (L / 2 - 8), 0, z + 0.6, 2.6))
+  return corps
+}
+
 /* Choix du dessin */
 
 type Dessin = (t: V3, p: Piece) => THREE.Mesh
@@ -623,7 +647,7 @@ const DESSINS: Record<string, Dessin> = {
   rechaud: (t) => rechaud(t), 'rechaud-pliable': (t) => rechaud(t, true), 'rechaud-rond': rechaudRond, 'rechaud-cartouche': rechaudCartouche,
   'plaque-1': (t) => plaque(t, 1), 'plaque-2': (t) => plaque(t, 2), 'plaque-3': (t) => plaque(t, 3),
   frigo, glaciere, batterie: (t, p) => batterie(t, p.nom), boitier, convertisseur: (t, p) => convertisseur(t, p.nom), tableau, panneau, spot,
-  pompe, douchette, 'chauffe-eau': chauffeEau, chauffage, detecteur,
+  pompe, douchette, 'chauffe-eau': chauffeEau, chauffage, detecteur, lanterneau, aerateur, 'grille-aeration': grilleAeration,
 }
 /** Appareils des meubles prêts, reconnus à leur nom. */
 const NOMS: [RegExp, string][] = [
@@ -631,7 +655,7 @@ const NOMS: [RegExp, string][] = [
   [/^réchaud/i, 'rechaud'], [/^plaque de cuisson/i, 'plaque-2'], [/^chauffe-eau/i, 'chauffe-eau'], [/^chauffage/i, 'chauffage'], [/^bouteille de gaz/i, 'bouteille-petite'],
 ]
 /** Plus petite cote sous laquelle les détails n'auraient plus de place. */
-const PLANCHER: Record<string, number> = { spot: 10, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30 }
+const PLANCHER: Record<string, number> = { spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30 }
 
 /** Dessin d'un appareil dans son encombrement, ou null si la pièce n'en est pas un. */
 export function dessinerAppareil(p: Piece): THREE.Mesh | null {

@@ -4,16 +4,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { allerAccueil, dire, useEtat } from '../etat/etat'
 import { allerEtape, chargerGuide, commencerVisite, quitterVisite, reprendreVisite, useGuide } from '../etat/guide'
 import type { Projet } from '../modele/types'
-import { toutesAlertes } from './Amenagement'
-import { Fenetre } from './commun'
+import { aRegler } from '../modele/verification'
+import { Fenetre, insecables } from './commun'
 import { A_AJOUTER, PARCOURS, VISITE } from './etapesGuide'
 import { placer, type Rect } from './placement'
 
 const essayer = (f: () => Promise<unknown>) => void f().catch((e) => { console.error(e); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) })
 const AVERTISSEMENT = 'Les cotes, les prix et les poids sont des estimations, et la solidité n’est pas calculée. Mesure avant de couper, et fais vérifier l’électricité et le gaz par un professionnel.'
-
-/** Garde les guillemets et la ponctuation double avec leur mot, dans une carte étroite. */
-const insecables = (t: string) => t.replace(/« /g, '«\u00a0').replace(/ ([»:;!?])/g, '\u00a0$1')
 
 export const lancerVisite = () => essayer(commencerVisite)
 
@@ -111,7 +108,7 @@ function Bulle({ cibles, titre, texte, rang, fait, fermer, preparer, ailleurs, c
 function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
   const { projet, projetId, projets } = useEtat()
   const visite = useGuide((g) => g.visite)
-  const alertes = useMemo(() => (projetId ? toutesAlertes(projet).length : 0), [projet.instances, projet.vehicule, projetId])
+  const alertes = useMemo(() => (projetId ? aRegler(projet).filter((c) => c.theme !== 'poids' && c.theme !== 'electricite').length : 0), [projet, projetId])
   const fermer = () => useGuide.setState({ fenetre: false })
   const enCours = visite && visite.etape > 0 && projets.some((p) => p.id === visite.projetId)
   const montrer = (id: string, onglet: (typeof PARCOURS)[number]['onglet']) => {
