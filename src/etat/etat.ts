@@ -4,9 +4,10 @@ import { MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
+import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
-import { placer, tailleDeDepart, type Place } from '../modele/personnage'
-import type { Corps, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
+import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -500,16 +501,43 @@ export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
   return r.arrayBuffer()
 }
 
-/** Ce qui est sur le toit suit la hauteur du nouveau véhicule, et les personnages y cherchent leur place. */
-export const choisirVehicule = (v: Vehicule) => modifierProjet((p) => {
-  const n: Projet = { ...p, vehicule: v, instances: p.instances.map((i) => (i.meuble.toit ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i)) }
-  return p.personnages?.length ? { ...n, personnages: p.personnages.map((q) => { const { pos, rotY } = placer(q, q.posture, n); return { ...q, pos, rotY } }) } : n
+/** Les personnages cherchent une nouvelle place ; avec `avant`, seulement ceux qui tenaient et ne tiennent plus. */
+function replacerGens(p: Projet, avant?: Projet): Projet {
+  if (!p.personnages?.length) return p
+  const d = decorDe(p), a = avant && decorDe(avant)
+  return { ...p, personnages: p.personnages.map((q) => {
+    if (a && (verifier(reposer(q, d), d).ok || !verifier(reposer(q, a), a).ok)) return q
+    const { pos, rotY } = placer(q, q.posture, p)
+    return { ...q, pos, rotY }
+  }) }
+}
+
+/** Ce qui est sur le toit suit sa hauteur au-dessus du plancher. */
+const surLeToit = (l: Instance[], v: Vehicule) => l.map((i) => (i.meuble.toit && i.pos[1] !== hauteurToit(v) ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i))
+
+/** L'isolation choisie se reporte dans le nouveau véhicule ; ce qui a été mesuré dans l'ancien, non. */
+export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
+  const h = p.vehicule.habille?.choix, sansMesure = (c?: Couche) => c && { ...c, surface: undefined, creux: undefined }
+  const v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
+  return replacerGens({ ...p, vehicule: v, instances: surLeToit(p.instances, v) })
 })
 
-/** Change les cotes du véhicule d'un projet et replace ses meubles en conséquence. */
-export function avecCotes(p: Projet, v: Vehicule): { projet: Projet; bilan: Recalage } {
+/** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
+export function avecCotes(p: Projet, nu: Vehicule, choix = p.vehicule.habille?.choix): { projet: Projet; bilan: Recalage } {
+  const v = habiller(vehiculeNu(nu), choix)
   const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
-  return { projet: { ...p, vehicule: v, instances: bilan.instances }, bilan }
+  return { projet: replacerGens({ ...p, vehicule: v, instances: surLeToit(bilan.instances, v) }, p), bilan }
+}
+
+/** Projet avec cette isolation. Le poids d'habillage saisi à la main cède la place à celui des matériaux. */
+export function avecHabillage(p: Projet, choix: Habillage) {
+  const r = avecCotes(p, vehiculeNu(p.vehicule), choix)
+  return { ...r, projet: { ...r.projet, poids: p.poids && propre({ ...p.poids, habillage: undefined }) } }
+}
+export function changerHabillage(choix: Habillage): Recalage {
+  const r = avecHabillage(get().projet, choix)
+  modifierProjet(() => r.projet)
+  return r.bilan
 }
 
 /** Autres projets qui utilisent le même véhicule. */

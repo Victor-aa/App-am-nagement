@@ -1,0 +1,12 @@
+.habillage section { display: grid; gap: 9px; }
+.habillage section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--trait); }
+.habillage h4 { display: flex; justify-content: space-between; align-items: baseline; }
+.habillage h4 small { font-weight: 400; color: var(--encre2); }
+.habillage .grille2 .champ { min-width: 0; }
+.habillage .grille2 select { width: 100%; }
+.habillage section > .lien { justify-self: start; }
+.avant-apres span { display: inline-block; width: 48px; color: var(--encre2); }
+.achats-habillage { list-style: none; padding: 0; display: grid; gap: 7px; font-size: 13px; }
+.achats-habillage li { display: flex; justify-content: space-between; gap: 12px; }
+.achats-habillage li > :last-child { white-space: nowrap; }
+.achats-habillage small { display: block; color: var(--encre2); }

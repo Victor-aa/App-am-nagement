@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { retirer } from '../src/modele/habillage'
 import { amenagerExemple } from '../src/modele/exemple'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, modele } from '../src/modele/meublesPrets'
@@ -92,5 +93,24 @@ describe('tenir dans le van', () => {
   it('replie les jambes de quelqu’un assis par terre', () => {
     const p = projetVide(van('fiat-ducato-l2h2'))
     expect(hauteurAssise({ corps: 'homme', taille: 1800, pos: [0, 0, 0], rotY: 0 }, decorDe(p))).toBe(0)
+  })
+})
+
+describe('dans un van isolé', () => {
+  it('retire de la hauteur ce que prennent le plafond et le plancher', () => {
+    const nu = van('fiat-ducato-l2h2'), fini = retirer(nu, { parois: 40, plafond: 50, plancher: 30 })
+    const marge = (v: Vehicule) => placer({ corps: 'homme', taille: 1760 }, 'debout', projetVide(v)).verdict.marge
+    expect(marge(nu) - marge(fini)).toBeGreaterThanOrEqual(79)
+    expect(marge(nu) - marge(fini)).toBeLessThanOrEqual(81)
+  })
+})
+
+describe('les deux réponses affichées', () => {
+  it('disent la même chose une fois le personnage installé', () => {
+    for (const id of ['renault-kangoo-2-maxi', 'fiat-ducato-l2h2']) for (const posture of ['debout', 'assis', 'allonge'] as const) {
+      const p = amenagerExemple(projetVide(van(id))), q = placer({ corps: 'homme', taille: 1760 }, posture, p)
+      const ici = verifier({ id: 'x', nom: 'x', corps: 'homme', taille: 1760, posture, pos: q.pos, rotY: q.rotY }, decorDe(p, q.lits?.etat))
+      expect([id, posture, ici.ok, ici.marge]).toEqual([id, posture, q.verdict.ok, q.verdict.marge])
+    }
   })
 })

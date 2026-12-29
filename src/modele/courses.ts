@@ -35,11 +35,11 @@ export function listeCourses(plans: PlanMateriau[], achats: Achat[], materiaux: 
     }
   })
   const articles = achats.filter((a) => a.quantite > 0).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true })).map((a) => {
-    const x = article(a.nom, a.equipement), lots = Math.ceil(a.quantite / x.lot)
+    const x = article(a.nom, a.equipement), lots = Math.ceil(a.quantite / x.lot - 1e-9)
     const saisi = Object.hasOwn(prix, a.nom), unitaire = saisi ? prix[a.nom] : x.prix
     const ligne: LigneCourse = {
-      cle: a.nom, nom: accorder(a.nom, a.quantite), quantite: x.metre ? `${a.quantite} m` : String(a.quantite),
-      note: [x.lot > 1 && `${pluriel(lots, 'lot')} de ${x.lot}`, x.note].filter(Boolean).join(', '),
+      cle: a.nom, nom: accorder(a.nom, a.quantite), quantite: x.surface ? `${fr(a.quantite, 1)} m²` : x.metre ? `${a.quantite} m` : String(a.quantite),
+      note: [x.surface ? x.surface !== 'm²' && `${pluriel(lots, x.surface)} de ${x.lot.toLocaleString('fr-FR')} m²` : x.lot > 1 && `${pluriel(lots, 'lot')} de ${x.lot}`, x.note].filter(Boolean).join(', '),
       prix: unitaire, saisi, total: unitaire === null ? null : unitaire * lots,
     }
     return { rayon: x.rayon, ligne }
