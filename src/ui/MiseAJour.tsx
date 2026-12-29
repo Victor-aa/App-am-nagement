@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { atelierEnCours, sauverProjet, useEtat } from '../etat/etat'
+import { atelierEnCours, meubleVide, retirerMeubleVide, sauverProjet, useEtat } from '../etat/etat'
 import { pont, type EtatMaj } from '../plateforme'
 import { Fenetre } from './commun'
 
@@ -24,7 +24,7 @@ export function MiseAJour() {
   const [ouvert, setOuvert] = useState(false)
   const [depart, setDepart] = useState(false)
   const [avis, setAvis] = useState(!avisFerme)
-  const enCours = useEtat(atelierEnCours)
+  const enCours = useEtat((e) => atelierEnCours(e) && !meubleVide(e))
   const maj = pont.maj
   useEffect(() => {
     if (!maj) return
@@ -45,6 +45,7 @@ export function MiseAJour() {
   const installer = async () => {
     setDepart(true)
     try {
+      retirerMeubleVide()
       await sauverProjet()
       // Une version plus récente a pu commencer à se télécharger entre-temps.
       if (!(await maj.installer())) setDepart(false)
