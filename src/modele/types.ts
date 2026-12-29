@@ -105,6 +105,8 @@ export interface Meuble {
   materiaux?: ChoixMateriaux
   /** Se pose sur le toit du véhicule, et non dedans. */
   toit?: boolean
+  /** Se pose sur un flanc ou une porte arrière, à l'extérieur. */
+  flanc?: boolean
   /** Matériaux emportés avec le meuble quand il va dans la bibliothèque. */
   materiauxInclus?: Materiau[]
 }

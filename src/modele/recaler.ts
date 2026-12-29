@@ -1,5 +1,6 @@
 // Replace les meubles quand les cotes du véhicule changent : ce qui touchait une paroi la touche encore, ce qui touchait
 // un voisin le suit, et un meuble qui allait d'une paroi à l'autre prend la nouvelle largeur.
+import { dehors, rangerDehors } from './exterieur'
 import { instancesReelles } from './adaptation'
 import { controler, largeurPour } from './controles'
 import { controlerOuvertures } from './ouvertures'
@@ -50,6 +51,7 @@ export function recaler(instances: Instance[], avant: Vehicule, apres: Vehicule,
   const tailles: Recalage['tailles'] = []
 
   for (const i of instances) {
+    if (dehors(i.meuble)) continue
     const n = res.get(i.id)!, bt = boites.get(i.id)!
     const droit = i.rotY % 90 === 0, tourne = i.rotY % 180 !== 0
     const taille: V3 = [...i.meuble.taille]
@@ -88,7 +90,7 @@ export function recaler(instances: Instance[], avant: Vehicule, apres: Vehicule,
     for (let id = file.shift(); id; id = file.shift()) {
       const w = boites.get(id)!
       for (const i of instances) {
-        if (fixe[axe].has(i.id)) continue
+        if (fixe[axe].has(i.id) || dehors(i.meuble)) continue
         const o = boites.get(i.id)!
         const face = [0, 1, 2].every((q) => q === k || (o.min[q] < w.max[q] - 1 && o.max[q] > w.min[q] + 1))
         if (!face || (Math.abs(o.min[k] - w.max[k]) > CONTACT && Math.abs(o.max[k] - w.min[k]) > CONTACT)) continue
@@ -97,10 +99,11 @@ export function recaler(instances: Instance[], avant: Vehicule, apres: Vehicule,
         file.push(i.id)
       }
     }
-    if (axe === 'z') for (const i of instances) if (!fixe.z.has(i.id)) res.get(i.id)!.pos[2] = i.pos[2] + (Math.sign(i.pos[2]) * (b.longueur - a.longueur)) / 2
+    if (axe === 'z') for (const i of instances) if (!fixe.z.has(i.id) && !dehors(i.meuble)) res.get(i.id)!.pos[2] = i.pos[2] + (Math.sign(i.pos[2]) * (b.longueur - a.longueur)) / 2
   }
 
-  const finales = instances.map((i) => {
+  const finales = rangerDehors(instances.map((i) => {
+    if (dehors(i.meuble)) return i
     const n = res.get(i.id)!, t = boite(n)
     // Un meuble qui tient encore est ramené à l'intérieur.
     for (const [k, limite] of [[0, largeurPour(n, n.pos[1], apres) / 2], [2, b.longueur / 2]] as const) {
@@ -109,7 +112,7 @@ export function recaler(instances: Instance[], avant: Vehicule, apres: Vehicule,
     }
     n.pos = n.pos.map(arrondi) as V3
     return n.meuble === i.meuble && n.pos.every((x, k) => Math.abs(x - i.pos[k]) < 0.05) ? i : n
-  })
+  }), apres)
   const alertes = (l: Instance[], v: Vehicule) => { const r = instancesReelles({ instances: l, vehicule: v }); return [...controler(r, v), ...controlerOuvertures(r, v)] }
   // Le nombre de millimètres peut changer sans que le problème soit nouveau.
   const cle = (x: { instance: string; texte: string }) => `${x.instance}|${x.texte.replace(/[\d\s\u202f]+ mm/g, '')}`

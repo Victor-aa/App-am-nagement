@@ -1,4 +1,5 @@
 // Où l'on passe dans le van : largeur du chemin jusqu'à chaque endroit du plancher, et place libre dans les portes.
+import { dehors } from './exterieur'
 import { pointsPieces, dedans, enveloppe } from './comparaison'
 import { boitesPassages, largeurA, largeurEntre } from './controles'
 import { vehiculeNu } from './habillage'
@@ -96,7 +97,7 @@ export function circulation(instances: Instance[], v: Vehicule, ouvertes: NomPor
     if (n && Math.max(...tr) - Math.min(...tr) < PAS * 1.5) for (let t = Math.min(...le); t <= Math.max(...le); t += PAS / 2) { const c = caseDe(t * dx - milieu * dz, t * dz + milieu * dx); if (c >= 0) pris[c] = 1 }
   }
   for (const { centre: [x, , z], taille: [a, , b] } of boitesPassages(v)) couvrir([[x - a / 2, z - b / 2], [x + a / 2, z - b / 2], [x + a / 2, z + b / 2], [x - a / 2, z + b / 2]])
-  for (const i of instances) if (!i.meuble.toit) for (const { points } of pointsPieces(i)) {
+  for (const i of instances) if (!dehors(i.meuble)) for (const { points } of pointsPieces(i)) {
     const ys = points.map((p) => p.y)
     if (Math.min(...ys) < haut && Math.max(...ys) > BAS) couvrir(points.map((p) => [p.x, p.z]))
   }
@@ -145,7 +146,7 @@ export function ouvertureLibre(instances: Instance[], v: Vehicule, porte: NomPor
   const centre = lat ? lat.z : 0, demi = p.largeur / 2, H = Math.min(p.hauteur, c.hauteur)
   const nu = Math.floor(p.largeur / CASE), nv = Math.floor(H / CASE)
   const pris = new Uint8Array(nu * nv), gene = new Set<string>()
-  for (const i of instances) if (!i.meuble.toit) for (const { points } of pointsPieces(i)) {
+  for (const i of instances) if (!dehors(i.meuble)) for (const { points } of pointsPieces(i)) {
     const bord = (f: (q: (typeof points)[number]) => number): [number, number] => { const l = points.map(f); return [Math.min(...l), Math.max(...l)] }
     const [y0, y1] = bord((q) => q.y), [u0, u1] = bord((q) => (lat ? q.z : q.x) - centre + demi)
     // Profondeur derrière la porte, comptée depuis la paroi à la hauteur de la pièce.

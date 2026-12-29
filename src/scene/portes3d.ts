@@ -53,6 +53,9 @@ export function distanceVisible(l: THREE.Mesh[], lanceur: THREE.Raycaster): numb
 export class Portes {
   readonly presentes: Porte[] = []
   private battants: Record<Porte, Battant[]> = { laterale: [], arriere: [] }
+  /** Pour chaque battant, ce qui le ramène à sa place fermée. */
+  readonly ecarts = new Map<THREE.Object3D, { value: THREE.Matrix4 }>()
+  private repos = new Map<THREE.Object3D, { matrice: THREE.Matrix4; boite: THREE.Box3 }>()
   private etat: Record<Porte, number> = { laterale: 0, arriere: 0 }
   private but: Record<Porte, number> = { laterale: 0, arriere: 0 }
   private dernier = 0
@@ -105,6 +108,21 @@ export class Portes {
       }
       this.presentes.push('arriere')
     }
+    modele.updateWorldMatrix(true, true)
+    for (const { objet } of [...this.battants.laterale, ...this.battants.arriere]) {
+      this.repos.set(objet, { matrice: objet.matrixWorld.clone(), boite: new THREE.Box3().setFromObject(objet) })
+      this.ecarts.set(objet, { value: new THREE.Matrix4() })
+    }
+  }
+
+  /** Battant qui porte ce point d'un flanc (z, y) ou de l'arrière (x, y), ou null. */
+  portant(face: 'gauche' | 'droite' | 'arriere', u: number, y: number) {
+    for (const { objet } of this.battants[face === 'arriere' ? 'arriere' : 'laterale']) {
+      const { min, max } = this.repos.get(objet)!.boite
+      const dans = face === 'arriere' ? u > min.x && u < max.x : (min.x + max.x > 0) === (face === 'gauche') && u > min.z && u < max.z
+      if (dans && y > min.y && y < max.y) return this.ecarts.get(objet)!
+    }
+    return null
   }
 
   /** Porte visible la plus proche sous le rayon. */
@@ -138,7 +156,11 @@ export class Portes {
   private poser() {
     for (const p of this.presentes) {
       const t = this.etat[p], doux = t * t * (3 - 2 * t)
-      for (const b of this.battants[p]) b.poser(doux)
+      for (const { objet, poser } of this.battants[p]) {
+        poser(doux)
+        objet.updateWorldMatrix(true, false)
+        this.ecarts.get(objet)!.value.copy(objet.matrixWorld).invert().premultiply(this.repos.get(objet)!.matrice)
+      }
     }
     this.redessiner()
   }

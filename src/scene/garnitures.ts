@@ -345,6 +345,51 @@ function joint(a: Atelier, f: Piece) {
   a.poser(o, (mv) => { o.visible = !mv.get(f.id) })
 }
 
+/** Toile, bras et pieds d'un store : ils suivent sa barre. */
+function store(a: Atelier, coffre: Piece) {
+  const barre = a.m.pieces.find((p) => p.dessin === 'store-barre'), o = a.m.ouvertures?.[0]
+  if (!barre || !o) return
+  const [L, H, P] = a.m.taille, avancee = o.etapes[0].valeur || 1, n = 16, blanc = unie('#dfe3e2', 0.35), gris = metal('alu')
+  const grille = new THREE.PlaneGeometry(1, 1, 1, n), toile = objet(grille, toileStore()), pos = grille.getAttribute('position') as THREE.BufferAttribute
+  const tige = (r: number, m: THREE.Material) => objet(new THREE.CylinderGeometry(r, r, 1, 16), m)
+  const cotes = [-1, 1].map((s) => ({ s, bras: [bloc([34, 1, 22], blanc), bloc([28, 1, 19], blanc)], coude: rond(19, 34, gris), pied: tige(12, blanc), bas: tige(9, gris), semelle: bloc([110, 8, 60], unie('#22282b', 0.6), [0, 0, 0], 3) }))
+  const tout = groupe(toile, ...cotes.flatMap((c) => [...c.bras, c.coude, c.pied, c.bas, c.semelle]))
+  tout.traverse((x) => { x.userData.piece = coffre.id })
+  a.poser(tout, (mv) => {
+    const e = mv.get(barre.id)?.elements, z = e ? e[14] : 0, t = z / avancee
+    tout.visible = t > 0.015
+    if (!tout.visible) return
+    const yb = barre.pos[1] + barre.taille[1] * 0.72 + e![13], zb = barre.pos[2] + z, ya = H * 0.62, za = P * 0.6
+    for (let k = 0; k <= n; k++) for (const c of [0, 1]) {
+      const u = k / n, creux = -Math.sin(u * Math.PI) * 26 * t
+      pos.setXYZ(k * 2 + c, c ? L - 45 : 45, ya + (yb - ya) * u + creux, za + (zb - za) * u)
+    }
+    pos.needsUpdate = true
+    const uv = grille.getAttribute('uv') as THREE.BufferAttribute
+    for (let k = 0; k <= n; k++) for (const c of [0, 1]) uv.setXY(k * 2 + c, (c * (L - 90)) / 600, ((k / n) * z) / 600)
+    uv.needsUpdate = true
+    grille.computeVertexNormals()
+    grille.computeBoundingSphere()
+    const portee = avancee * 0.515, sol = (a.g.userData.sol as number | undefined) ?? -2050
+    for (const { s, bras, coude, pied, bas, semelle } of cotes) {
+      const A = V(s < 0 ? 95 : L - 95, H * 0.3, P * 0.7), B = V(s < 0 ? 130 : L - 130, barre.pos[1] + barre.taille[1] * 0.3 + e![13], zb), d = B.clone().sub(A)
+      const plie = Math.sqrt(Math.max(0, portee * portee - d.lengthSq() / 4)), C = A.clone().add(B).multiplyScalar(0.5).add(V(-s * plie, 0, 0))
+      tendre(bras[0], A, C); tendre(bras[1], C, B)
+      coude.position.copy(C)
+      // Les pieds se déplient à la fin de la course.
+      const k = Math.max(0, Math.min(1, (t - 0.6) / 0.4)), haut = V(s < 0 ? 60 : L - 60, barre.pos[1] + 14 + e![13], zb + barre.taille[2] / 2), fin = haut.y + (sol - haut.y) * k
+      for (const x of [pied, bas, semelle]) x.visible = k > 0.03
+      if (k > 0.03) { tendre(pied, haut, V(haut.x, haut.y + (fin - haut.y) * 0.55, haut.z)); tendre(bas, V(haut.x, haut.y + (fin - haut.y) * 0.5, haut.z), V(haut.x, fin, haut.z)); semelle.position.set(haut.x, fin + 4, haut.z); semelle.visible = k > 0.97 }
+    }
+  })
+}
+let toileFaite: THREE.Material | null = null
+/** Toile grise, un peu translucide sous le soleil. */
+function toileStore() {
+  if (!toileFaite) { const m = tissu('#8d989b').clone(); m.side = THREE.DoubleSide; toileFaite = m }
+  return toileFaite
+}
+
 /** Ajoute au groupe d'un meuble ce que sa liste d'achats annonce. */
 export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh>) {
   const a: Atelier = { m, g, meshes, poser: (o, maj) => { if (maj) { o.userData.maj = maj; maj(new Map()) } g.add(o) } }
@@ -364,4 +409,6 @@ export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh
   if (achete(/évier/i)) { const plan = aPlat.filter((p) => p.decoupes.some((d) => d.forme === 'rect')).sort((p, q) => q.pos[1] - p.pos[1])[0]; if (plan) evier(a, plan, achete(/rabattable/i)) }
   if (achete(/seau/i)) { const assise = aPlat.find((p) => p.decoupes.some((d) => d.forme === 'rond')); if (assise) seau(a, assise) }
   if (achete(/tringle/i)) tringle(a)
+  const coffre = m.pieces.find((p) => p.dessin === 'store')
+  if (coffre) store(a, coffre)
 }

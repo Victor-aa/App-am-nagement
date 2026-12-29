@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Piece, V3 } from '../modele/types'
 import { bloc, objet, rond, tour } from './garnitures'
 import { metal, unie } from './matieres'
+import * as d from './dessins-dehors'
 import { dessinerPrise } from './prises'
 
 type P2 = [number, number]
@@ -12,7 +13,7 @@ const SOMBRE = '#111415'
 /* Formes */
 
 /** Polygone dont chaque angle est arrondi. */
-function doux<T extends THREE.Path>(s: T, pts: P2[], r: number): T {
+export function doux<T extends THREE.Path>(s: T, pts: P2[], r: number): T {
   const n = pts.length
   pts.forEach((b, i) => {
     const a = pts[(i + n - 1) % n], c = pts[(i + 1) % n]
@@ -24,10 +25,10 @@ function doux<T extends THREE.Path>(s: T, pts: P2[], r: number): T {
   s.closePath()
   return s
 }
-const rect = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+export const rect = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
 /** Contour épaissi selon Z, centré, aux arêtes arrondies de `r`. */
-function coque(contour: THREE.Shape, p: number, r: number, m: THREE.Material, pos?: V3) {
+export function coque(contour: THREE.Shape, p: number, r: number, m: THREE.Material, pos?: V3) {
   const b = Math.min(r, p / 2 - 0.5)
   const g = new THREE.ExtrudeGeometry(contour, { depth: p - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 5, curveSegments: 10 })
   g.translate(0, 0, b - p / 2)
@@ -57,7 +58,7 @@ const ouies = (n: number, l: number, h: number, pas: number, pos: V3, debout = f
   Array.from({ length: n }, (_, k) => { const d = (k - (n - 1) / 2) * pas; return bloc(debout ? [h, l, 1.4] : [l, h, 1.4], unie(SOMBRE, 0.9), [pos[0] + (debout ? d : 0), pos[1] + (debout ? 0 : d), pos[2]], 0.6) })
 
 const memo = new Map<string, THREE.Material>()
-function matiere<T extends THREE.Material>(cle: string, f: () => T): T {
+export function matiere<T extends THREE.Material>(cle: string, f: () => T): T {
   let m = memo.get(cle)
   if (!m) memo.set(cle, (m = f()))
   return m as T
@@ -484,10 +485,11 @@ function tableau([L, H, P]: V3) {
   return corps
 }
 
-function panneau([L, H, P]: V3) {
-  const cadre = Math.min(35, H * 0.72), y = H / 2 - cadre / 2, alu = metal('alu'), nx = Math.max(2, Math.round(L / 172)), nz = Math.max(3, Math.round(P / 172))
-  const cellules = imprime(`cellules ${nx} ${nz}`, nx * 128, nz * 128, (g, l, h) => {
-    g.fillStyle = '#d5dbde'
+/** Cellules d'un panneau solaire ; `noir` : le fond ne se voit pas entre elles. */
+export function cellules(L: number, P: number, noir = false) {
+  const nx = Math.max(2, Math.round(L / 172)), nz = Math.max(3, Math.round(P / 172))
+  return imprime(`cellules ${nx} ${nz} ${noir}`, nx * 128, nz * 128, (g, l, h) => {
+    g.fillStyle = noir ? '#12171d' : '#d5dbde'
     g.fillRect(0, 0, l, h)
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x = i * 128 + 2, z = j * 128 + 2, c = 13
@@ -505,9 +507,12 @@ function panneau([L, H, P]: V3) {
       for (let k = 0; k < 31; k++) g.fillRect(x, z + k * 4, 124, 1)
     }
   }, { roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 })
+}
+function panneau([L, H, P]: V3) {
+  const cadre = Math.min(35, H * 0.72), y = H / 2 - cadre / 2, alu = metal('alu')
   const corps = bloc([L - 4, cadre - 5, P - 4], unie('#e2e6e6', 0.6), [0, 0, 0])
   corps.geometry.translate(0, y - 1, 0)
-  corps.add(objet(new THREE.PlaneGeometry(L - 22, P - 22), cellules, [0, y + cadre / 2 - 2, 0], [-Math.PI / 2, 0, 0]))
+  corps.add(objet(new THREE.PlaneGeometry(L - 22, P - 22), cellules(L, P), [0, y + cadre / 2 - 2, 0], [-Math.PI / 2, 0, 0]))
   corps.add(objet(new THREE.PlaneGeometry(L - 6, P - 6), unie('#1a2028', 0.2), [0, y + cadre / 2 - 2.6, 0], [-Math.PI / 2, 0, 0]))
   for (const s of [-1, 1]) corps.add(bloc([9, cadre, P], alu, [s * (L / 2 - 4.5), y, 0], 1.2), bloc([L - 18, cadre, 9], alu, [0, y, s * (P / 2 - 4.5)], 1.2))
   // Cornières collées sur le toit, aux quatre coins.
@@ -648,6 +653,8 @@ const DESSINS: Record<string, Dessin> = {
   'plaque-1': (t) => plaque(t, 1), 'plaque-2': (t) => plaque(t, 2), 'plaque-3': (t) => plaque(t, 3),
   frigo, glaciere, batterie: (t, p) => batterie(t, p.nom), boitier, convertisseur: (t, p) => convertisseur(t, p.nom), tableau, panneau, spot,
   pompe, douchette, 'chauffe-eau': chauffeEau, chauffage, detecteur, lanterneau, aerateur, 'grille-aeration': grilleAeration,
+  'fenetre-projetable': d.fenetreProjetable, 'fenetre-coulissante': d.fenetreCoulissante, 'fenetre-collee': d.fenetreCollee, vitre: d.vitre, 'vitre-coulissante': d.vitreCoulissante,
+  'lanterneau-cadre': d.lanterneauCadre, dome: d.dome, store: d.store, 'store-barre': d.storeBarre, galerie: d.galerie, barres: d.barres, 'panneau-souple': d.panneauSouple,
 }
 /** Appareils des meubles prêts, reconnus à leur nom. */
 const NOMS: [RegExp, string][] = [
@@ -655,12 +662,12 @@ const NOMS: [RegExp, string][] = [
   [/^réchaud/i, 'rechaud'], [/^plaque de cuisson/i, 'plaque-2'], [/^chauffe-eau/i, 'chauffe-eau'], [/^chauffage/i, 'chauffage'], [/^bouteille de gaz/i, 'bouteille-petite'],
 ]
 /** Plus petite cote sous laquelle les détails n'auraient plus de place. */
-const PLANCHER: Record<string, number> = { spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30 }
+const PLANCHER: Record<string, number> = { spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30, 'fenetre-projetable': 3, 'fenetre-coulissante': 3, 'fenetre-collee': 3, vitre: 1, 'vitre-coulissante': 1, 'lanterneau-cadre': 4, dome: 4, 'store-barre': 5, 'panneau-souple': 1 }
 
 /** Dessin d'un appareil dans son encombrement, ou null si la pièce n'en est pas un. */
 export function dessinerAppareil(p: Piece): THREE.Mesh | null {
   const prise = dessinerPrise(p)
   if (prise) return prise
-  const d = p.dessin && DESSINS[p.dessin] ? p.dessin : NOMS.find(([r]) => r.test(p.nom))?.[1]
-  return d && Math.min(...p.taille) >= (PLANCHER[d] ?? 45) ? DESSINS[d](p.taille, p) : null
+  const n = p.dessin && DESSINS[p.dessin] ? p.dessin : NOMS.find(([r]) => r.test(p.nom))?.[1]
+  return n && Math.min(...p.taille) >= (PLANCHER[n] ?? 45) ? DESSINS[n](p.taille, p) : null
 }

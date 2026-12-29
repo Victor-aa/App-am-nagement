@@ -40,6 +40,8 @@ export interface ModeleMeuble {
   versArriere?: boolean
   /** Se pose sur le toit du véhicule. */
   toit?: boolean
+  /** Se pose sur un flanc ou une porte arrière, à l'extérieur. */
+  flanc?: boolean
   /** Un tiroir sort par un bout du meuble : posé contre une paroi, il est tourné vers les portes arrière. */
   sortieArriere?: boolean
   materiaux?: Partial<ChoixMateriaux>
@@ -838,7 +840,7 @@ export function construireMeuble(
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
     ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
-    modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }),
+    modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }), ...(m.flanc && { flanc: true }),
   }
   // Les vis se comptent sur les assemblages réels, comme dans la notice de montage.
   return seMonte(meuble) ? { ...meuble, quincaillerie: [...meuble.quincaillerie, ...visDe(meuble)] } : meuble

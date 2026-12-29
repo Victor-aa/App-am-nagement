@@ -72,10 +72,11 @@ export class StudioPhoto {
     this.eclairer(this.ambiance)
   }
 
-  private get etendue(): Boite | null {
-    const b = this.scene.etendue()
+  private boite(surLeVan: boolean): Boite | null {
+    const b = this.scene.etendue(surLeVan)
     return b && { min: b.min.toArray(), max: b.max.toArray() }
   }
+  private get etendue() { return this.boite(false) }
 
   /** Montre les meubles du projet. Renvoie les portes du van qu'un meuble ouvert traverse : elles restent ouvertes. */
   meubler(p: Projet): Porte[] {
@@ -108,7 +109,7 @@ export class StudioPhoto {
   /** Se place au point de vue d'une prise. */
   viser(id: string, aspect = this.scene.vue.conteneur.clientWidth / Math.max(1, this.scene.vue.conteneur.clientHeight)) {
     if (!this.vehicule) return
-    const r = regardDe(id, this.vehicule, aspect, this.etendue), { vue } = this.scene
+    const r = regardDe(id, this.vehicule, aspect, this.etendue, this.boite(true)), { vue } = this.scene
     this.scene.placer(new THREE.Vector3(...r.oeil), new THREE.Vector3(...r.cible), r.dedans)
     this.camera.fov = r.angle
     this.camera.aspect = aspect

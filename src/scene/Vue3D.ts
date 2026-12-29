@@ -7,9 +7,9 @@ import { Occlusion } from './occlusion'
 
 import { couleur, suivreTheme } from '../ui/theme'
 
-export type NomVue = 'perspective' | 'interieur' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
+export type NomVue = 'perspective' | 'interieur' | 'exterieur' | 'dessus' | 'gauche' | 'droite' | 'avant' | 'arriere'
 
-const DIRECTIONS: Record<Exclude<NomVue, 'perspective' | 'interieur'>, THREE.Vector3> = {
+const DIRECTIONS: Record<Exclude<NomVue, 'perspective' | 'interieur' | 'exterieur'>, THREE.Vector3> = {
   dessus: new THREE.Vector3(0, 1, 0),
   gauche: new THREE.Vector3(1, 0, 0),
   droite: new THREE.Vector3(-1, 0, 0),
@@ -120,7 +120,7 @@ export class Vue3D {
     const taille = this.cible.getSize(new THREE.Vector3())
     const aspect = this.conteneur.clientWidth / Math.max(1, this.conteneur.clientHeight)
     this.libre()
-    if (vue === 'interieur') return
+    if (vue === 'interieur' || vue === 'exterieur') return
     if (vue === 'perspective') {
       this.camera = this.perspective
       const rayon = taille.length() / 2

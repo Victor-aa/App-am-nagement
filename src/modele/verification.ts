@@ -3,6 +3,7 @@ import { instancesReelles, paroiEstimee } from './adaptation'
 import { auMoment, couchages, pointsPieces } from './comparaison'
 import { controler, largeurA } from './controles'
 import { bilanElectrique } from './electricite'
+import { dehors, verifierDehors } from './exterieur'
 import { toutMesure } from './mesures'
 import { controlerOuvertures, mouvements } from './ouvertures'
 import { circulation, ouvertureLibre, portesDe, signePorte, type Circulation, type NomPorte } from './passages'
@@ -10,9 +11,9 @@ import { bilanPoids, reservoir } from './poids'
 import { verifierSolidite } from './solidite'
 import type { Instance, Ouverture, Projet, Vehicule } from './types'
 
-export type Theme = 'place' | 'passage' | 'solidite' | 'gaz' | 'eau' | 'electricite' | 'poids'
+export type Theme = 'place' | 'passage' | 'solidite' | 'gaz' | 'eau' | 'electricite' | 'poids' | 'exterieur'
 export const NOMS_THEMES: Record<Theme, string> = {
-  place: 'Place des meubles', passage: 'Portes et passages', solidite: 'Solidité', gaz: 'Gaz, air et chauffage', eau: 'Eau', electricite: 'Électricité', poids: 'Poids et équilibre',
+  place: 'Place des meubles', passage: 'Portes et passages', solidite: 'Solidité', gaz: 'Gaz, air et chauffage', eau: 'Eau', electricite: 'Électricité', poids: 'Poids et équilibre', exterieur: 'Extérieur',
 }
 /** grave : à corriger avant de construire. attention : à regarder. conseil : bon à savoir, pas forcément un défaut. */
 export type Niveau = 'grave' | 'attention' | 'conseil'
@@ -68,7 +69,7 @@ function butees(instances: Instance[], v: Vehicule): Butee[] {
     return l && Math.sign(x) === signePorte(l) && Math.abs(z - l.z) <= l.largeur / 2 + JEU && y <= l.hauteur + JEU ? null : 'la paroi'
   }
   return instances.flatMap((i): Butee[] => {
-    if (i.meuble.toit) return []
+    if (dehors(i.meuble)) return []
     const ferme = new Set(pointsPieces({ ...i, ouvert: {} }).filter((x) => x.points.some((p) => obstacle(p.x, p.y, p.z))).map((x) => x.piece.id))
     return (i.meuble.ouvertures ?? []).filter((o) => o.genre !== 'lit').flatMap((o): Butee[] => {
       const mobiles = new Set(o.etapes.flatMap((e) => e.pieces))
@@ -168,7 +169,7 @@ function devant(i: Instance, o: Ouverture, c: Circulation): number {
 
 function acces(p: Projet): Constat[] {
   const jour = auMoment(p, 'jour'), l = instancesReelles(jour)
-  const aServir = l.filter((i) => !i.meuble.toit && i.meuble.ouvertures?.some((o) => o.genre === 'porte' || o.genre === 'tiroir'))
+  const aServir = l.filter((i) => !dehors(i.meuble) && i.meuble.ouvertures?.some((o) => o.genre === 'porte' || o.genre === 'tiroir'))
   if (!aServir.length) return []
   const murs = new Set(butees(l, p.vehicule).map((b) => `${b.i.id}|${b.o.id}`))
   const c = circulation(l, p.vehicule), res: Constat[] = [], etroits: { i: Instance; largeur: number }[] = [], fermes: { i: Instance; noms: string[] }[] = []
@@ -273,7 +274,7 @@ function surLeFeu(l: Instance[], v: Vehicule): Constat[] {
     const propres = pointsPieces({ ...i, ouvert }), [fx, fy, fz] = boite(propres.find((x) => x.piece.id === feu.id)!.points)
     let pres = { ecart: SUR_FEU - 5, nom: '' }
     for (const x of l) for (const { piece, points } of x.id === i.id ? propres : fixes.get(x.id)!) {
-      if (x.meuble.toit || piece.id === feu.id || (x.id === i.id && mobiles.has(piece.id) && mobiles.has(feu.id))) continue
+      if (dehors(x.meuble) || piece.id === feu.id || (x.id === i.id && mobiles.has(piece.id) && mobiles.has(feu.id))) continue
       const [bx, by, bz] = boite(points), ecart = by[0] - fy[1]
       if (ecart >= -5 && ecart < pres.ecart && bx[0] < fx[1] - 5 && bx[1] > fx[0] + 5 && bz[0] < fz[1] - 5 && bz[1] > fz[0] + 5) pres = { ecart: Math.max(0, ecart), nom: x.id === i.id ? `« ${piece.nom} »` : `« ${x.meuble.nom} »` }
     }
@@ -316,7 +317,7 @@ function poids(p: Projet): Constat[] {
 const solidite = (p: Projet): Constat[] => verifierSolidite(p).map((c) => ({ ...c, texte: `${nomDe(p.instances, c.instance!)} : ${c.texte}` }))
 
 /** Contrôles réunis dans la liste. Pour en ajouter un : une fonction `(p: Projet) => Constat[]`, et une ligne ici. */
-export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), poids]
+export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), poids, verifierDehors]
 
 const ORDRE: Record<Niveau, number> = { grave: 0, attention: 1, conseil: 2 }
 let dernier: { p: Projet; l: Constat[] } | null = null
