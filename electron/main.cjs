@@ -52,10 +52,12 @@ gerer('listerProjets', async () => {
 })
 
 const FILTRES = { van: 'Projet Atelier Van', csv: 'Tableau CSV', pdf: 'Document PDF', jpg: 'Image JPEG' }
+/** Dossier personnel de Windows ; certains ordinateurs n'ont pas de dossier Images ou Documents. */
+const dossier = (nom) => { try { return app.getPath(nom) } catch { return app.getPath('home') } }
 async function demander(e, nom, extension) {
   if (!FILTRES[extension]) throw new Error('Extension refusée')
   const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
-    defaultPath: path.join(app.getPath(extension === 'jpg' ? 'pictures' : 'documents'), `${path.basename(String(nom))}.${extension}`),
+    defaultPath: path.join(dossier(extension === 'jpg' ? 'pictures' : 'documents'), `${path.basename(String(nom))}.${extension}`),
     filters: [{ name: FILTRES[extension], extensions: [extension] }],
   })
   return r.canceled ? null : r.filePath
@@ -69,7 +71,7 @@ gerer('enregistrerSous', async (e, nom, extension, octets) => {
 gerer('enregistrerPlusieurs', async (e, fichiers) => {
   if (!Array.isArray(fichiers) || fichiers.some((f) => typeof f?.nom !== 'string' || path.basename(f.nom) !== f.nom || !/^[^\\/:*?"<>|]+\.jpg$/.test(f.nom))) throw new Error('Nom de fichier refusé')
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
-    title: 'Choisir où ranger les images', buttonLabel: 'Ranger ici', defaultPath: app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'],
+    title: 'Choisir où ranger les images', buttonLabel: 'Ranger ici', defaultPath: dossier('pictures'), properties: ['openDirectory', 'createDirectory'],
   })
   if (r.canceled) return null
   for (const f of fichiers) {
