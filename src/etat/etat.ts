@@ -6,7 +6,8 @@ import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/con
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
-import type { Couche, Habillage, Instance, Masses, Materiau, Meuble, Piece, Projet, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
+import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -53,6 +54,8 @@ interface Etat {
   message: Message | null
   /** L'onglet Montage montre le schéma électrique plutôt qu'un meuble. */
   schema: boolean
+  /** Dernière personne décrite : proposée dans les projets suivants. */
+  gabarit: { corps: Corps; taille: number }
 }
 
 export const VEHICULE_DE_SECOURS: Vehicule = {
@@ -68,7 +71,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 
 export const useEtat = create<Etat>()(() => ({
   pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
-  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null, schema: false,
+  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null, schema: false, gabarit: { corps: 'homme', taille: tailleDeDepart('homme') },
 }))
 
 const set = useEtat.setState
@@ -90,6 +93,9 @@ export function modifierProjet(f: (p: Projet) => Projet) {
   set({ projet: n, passe: [...passe.slice(-99), projet], futur: [], modifie: true })
 }
 
+/** La sélection désigne un meuble ou un personnage. */
+const garder = (p: Projet, id: string | null) => ([...p.instances, ...(p.personnages ?? [])].some((i) => i.id === id) ? id : null)
+
 export function annuler() {
   const { onglet, atelier, projet, passe, futur, selection } = get()
   if (onglet === 'atelier' && atelier) {
@@ -98,7 +104,7 @@ export function annuler() {
     return
   }
   const p = passe.at(-1)
-  if (p) set({ projet: p, passe: passe.slice(0, -1), futur: [projet, ...futur], modifie: true, selection: p.instances.some((i) => i.id === selection) ? selection : null })
+  if (p) set({ projet: p, passe: passe.slice(0, -1), futur: [projet, ...futur], modifie: true, selection: garder(p, selection) })
 }
 
 export function retablir() {
@@ -109,7 +115,7 @@ export function retablir() {
     return
   }
   const [p, ...reste] = futur
-  if (p) set({ projet: p, futur: reste, passe: [...passe, projet], modifie: true, selection: p.instances.some((i) => i.id === selection) ? selection : null })
+  if (p) set({ projet: p, futur: reste, passe: [...passe, projet], modifie: true, selection: garder(p, selection) })
 }
 
 /** Redimensionne un meuble : le modèle est recalculé s'il y en a un, sinon les pièces sont étirées. */
@@ -300,6 +306,35 @@ export function dupliquerInstance(id: string) {
   set({ selection: n.id })
 }
 
+/* Personnages */
+
+export function changerGabarit(g: { corps: Corps; taille: number }) {
+  set({ gabarit: g })
+  void ecrireJson('gabarit.json', g)
+}
+
+export const changerPersonnage = (id: string, c: Partial<Personnage>) =>
+  modifierProjet((p) => ({ ...p, personnages: p.personnages?.map((q) => (q.id === id ? { ...q, ...c } : q)) }))
+
+/** Installe un personnage à sa meilleure place, en dépliant ou repliant les lits si elle le demande. `id` absent : il est ajouté. */
+export function installerPersonnage(posture: Posture, place: Place, id?: string) {
+  const { gabarit } = get(), { pos, rotY, lits } = place
+  if (id) changerPersonnage(id, { posture, pos, rotY })
+  else {
+    id = nouvelId('h')
+    const n: Personnage = { id, nom: gabarit.corps === 'homme' ? 'Homme' : 'Femme', ...gabarit, posture, pos, rotY }
+    modifierProjet((p) => ({ ...p, personnages: [...(p.personnages ?? []), n] }))
+  }
+  set({ selection: id })
+  if (lits) ouvrir(Object.fromEntries(get().projet.instances.filter((i) => lits.ids.includes(i.id))
+    .map((i) => [i.id, Object.fromEntries((i.meuble.ouvertures ?? []).filter((o) => o.genre === 'lit').map((o) => [o.id, lits.etat]))])))
+}
+
+export function supprimerPersonnage(id: string) {
+  modifierProjet((p) => ({ ...p, personnages: p.personnages?.filter((q) => q.id !== id) }))
+  set({ selection: null })
+}
+
 export function changerMateriaux(materiaux: Materiau[]) {
   modifierProjet((p) => ({ ...p, materiaux }))
   void ecrireJson('materiaux.json', materiaux)
@@ -477,6 +512,17 @@ export async function octetsVehicule(v: Vehicule): Promise<ArrayBuffer | null> {
   return r.arrayBuffer()
 }
 
+/** Les personnages cherchent une nouvelle place ; avec `avant`, seulement ceux qui tenaient et ne tiennent plus. */
+function replacerGens(p: Projet, avant?: Projet): Projet {
+  if (!p.personnages?.length) return p
+  const d = decorDe(p), a = avant && decorDe(avant)
+  return { ...p, personnages: p.personnages.map((q) => {
+    if (a && (verifier(reposer(q, d), d).ok || !verifier(reposer(q, a), a).ok)) return q
+    const { pos, rotY } = placer(q, q.posture, p)
+    return { ...q, pos, rotY }
+  }) }
+}
+
 /** Ce qui est sur le toit suit sa hauteur au-dessus du plancher. */
 const surLeToit = (l: Instance[], v: Vehicule) => l.map((i) => (i.meuble.toit && i.pos[1] !== hauteurToit(v) ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i))
 
@@ -484,14 +530,14 @@ const surLeToit = (l: Instance[], v: Vehicule) => l.map((i) => (i.meuble.toit &&
 export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
   const h = p.vehicule.habille?.choix, sansMesure = (c?: Couche) => c && { ...c, surface: undefined, creux: undefined }
   const v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
-  return { ...p, vehicule: v, instances: surLeToit(p.instances, v) }
+  return replacerGens({ ...p, vehicule: v, instances: surLeToit(p.instances, v) })
 })
 
 /** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
 export function avecCotes(p: Projet, nu: Vehicule, choix = p.vehicule.habille?.choix): { projet: Projet; bilan: Recalage } {
   const v = habiller(vehiculeNu(nu), choix)
   const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
-  return { projet: { ...p, vehicule: v, instances: surLeToit(bilan.instances, v) }, bilan }
+  return { projet: replacerGens({ ...p, vehicule: v, instances: surLeToit(bilan.instances, v) }, p), bilan }
 }
 
 /** Projet avec cette isolation. Le poids d'habillage saisi à la main cède la place à celui des matériaux. */
@@ -654,12 +700,12 @@ export async function demarrer() {
   for (const v of catalogue) originaux.set(v.id, v)
   const exemple = vehiculeExemple(catalogue)
   if (exemple) originaux.set(exemple.id, exemple)
-  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses] = await Promise.all([
+  const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses, gabarit] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),
-    lireJson<Record<string, Masses>>('masses.json', {}),
+    lireJson<Record<string, Masses>>('masses.json', {}), lireJson('gabarit.json', get().gabarit),
   ])
-  set({ projets, masses })
+  set({ projets, masses, gabarit })
   try { await reprendreAncien() } catch (e) { console.error('Ancien aménagement non repris', e); dire('Ton ancien aménagement n’a pas pu être repris. Il est intact : relance l’application pour réessayer.', true) }
   catalogue = [...catalogue.map((v) => corrections[v.id] ?? v), corrections[VEHICULE_DE_SECOURS.id] ?? VEHICULE_DE_SECOURS]
   set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], completerMateriaux(materiaux)) })

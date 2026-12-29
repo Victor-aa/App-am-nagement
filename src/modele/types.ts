@@ -256,6 +256,23 @@ export interface ReglagesElectricite {
   autres?: { id: string; nom: string; watts: number; heures: number }[]
 }
 
+export type Corps = 'homme' | 'femme'
+export type Posture = 'debout' | 'assis' | 'allonge'
+
+/** Personne à taille réelle, posée dans le van pour vérifier la place. Elle ne compte ni dans le poids ni dans les achats. */
+export interface Personnage {
+  id: string
+  nom: string
+  corps: Corps
+  /** Pieds nus, en mm. */
+  taille: number
+  posture: Posture
+  /** Debout : entre les pieds. Assis : sous le bassin, à hauteur du siège. Allongé : milieu du corps, à hauteur du matelas. */
+  pos: V3
+  /** Degrés autour de la verticale ; à 0 le personnage regarde vers l'avant, ou a la tête à l'arrière. */
+  rotY: number
+}
+
 /** Préparation du dossier d'homologation en camping-car : ce que l'application ne peut pas deviner. */
 export interface ReglagesHomologation {
   /** Places assises en roulant, conducteur compris : ligne S.1 de la carte grise. */
@@ -273,6 +290,7 @@ export interface Projet {
   nom: string
   vehicule: Vehicule
   instances: Instance[]
+  personnages?: Personnage[]
   materiaux: Materiau[]
   reglages: Reglages
   /** Prix saisis par l'utilisateur pour la quincaillerie et les équipements, par nom d'article. */

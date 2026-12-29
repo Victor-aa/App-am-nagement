@@ -112,7 +112,7 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
   const fermer = () => useGuide.setState({ fenetre: false })
   const enCours = visite && visite.etape > 0 && projets.some((p) => p.id === visite.projetId)
   const montrer = (id: string, onglet: (typeof PARCOURS)[number]['onglet']) => {
-    useEtat.setState({ onglet, ...((id === 'verifier' || id === 'poids') && { selection: null }) })
+    useEtat.setState({ onglet, ...((id === 'verifier' || id === 'poids' || id === 'personnages') && { selection: null }) })
     useGuide.setState({ montre: id, fenetre: false })
   }
   return (
