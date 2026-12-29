@@ -241,7 +241,15 @@ export class SceneAmenagement {
     this.rappels.parois(p)
   }
 
-  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.carrosserie?.definirPorte(p, ouverte); this.portes?.regler(p, ouverte, this.epuree) }
+  definirPorte(p: Porte, ouverte: boolean) {
+    const change = this.ouvertes[p] !== ouverte, c = this.projet?.vehicule.chargement, oeil = this.vue.interieure.position
+    // Tout près des portes arrière, elles passeraient à travers le regard : elles s'ouvrent d'un coup, et on avance avant de les fermer.
+    const devant = change && p === 'arriere' && this.interieur && !!c && oeil.z < -c.longueur / 2 + 400
+    this.ouvertes[p] = ouverte
+    this.carrosserie?.definirPorte(p, ouverte)
+    this.portes?.regler(p, ouverte, this.epuree || devant)
+    if (devant && !ouverte) this.vue.entrer(new THREE.Vector3(oeil.x, oeil.y, -c.longueur / 2 + 400), this.vue.interieure.getWorldDirection(new THREE.Vector3()))
+  }
 
   /** Place occupée par les meubles tels qu'ils sont ouverts, ou null sans meuble. */
   etendue(): THREE.Box3 | null {

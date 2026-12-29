@@ -48,6 +48,8 @@ export function Amenagement() {
   const [ouvertes, setOuvertes] = useState<Record<Porte, boolean>>({ laterale: false, arriere: false })
   const enVue = useRef<NomVue>('perspective')
   const avantEntree = useRef<ReadonlySet<Paroi> | null>(null)
+  /** Portes arrière ouvertes par la vue intérieure, à refermer en sortant. */
+  const ouvertesEnEntrant = useRef(false)
   const [cotes, setCotes] = useState(true)
   const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
   const [photos, setPhotos] = useState(false)
@@ -140,11 +142,15 @@ export function Amenagement() {
     // On entre dans un véhicule entier ; en ressortant, on retrouve les parois choisies avant.
     if (x === 'interieur' && enVue.current !== 'interieur') { avantEntree.current = choix; setChoix(null) }
     else if (x !== 'interieur' && enVue.current === 'interieur') setChoix(avantEntree.current)
+    // La vue intérieure part des portes arrière : fermées, elles cacheraient tout.
+    if (x === 'interieur') setOuvertes((o) => { if (o.arriere) return o; ouvertesEnEntrant.current = true; return { ...o, arriere: true } })
+    else if (ouvertesEnEntrant.current) { ouvertesEnEntrant.current = false; setOuvertes((o) => ({ ...o, arriere: false })) }
     enVue.current = x
     setVue(x)
     scene.current?.regarder(x)
   }
   const basculerPorte = (p: Porte) => {
+    if (p === 'arriere') ouvertesEnEntrant.current = false
     if (!ouvertes[p]) {
       // Une porte retirée avec sa paroi s'ouvrirait sans qu'on la voie : on remet d'abord cette paroi.
       const retirees = new Set(choix ?? autos)

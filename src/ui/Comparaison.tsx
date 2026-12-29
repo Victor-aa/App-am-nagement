@@ -83,6 +83,8 @@ function Vues({ projets: [a, b], moment, vue }: { projets: Paire<Projet>; moment
     if (!s || !charges.current[0] || !charges.current[1]) return
     const [x, y] = charges.current.map((v) => v!.chargement.longueur * v!.chargement.hauteur)
     s[y > x ? 1 : 0].regarder(enVue.current)
+    // Fermées, les portes arrière cacheraient tout à l'intérieur.
+    for (const x of s) x.definirPorte('arriere', enVue.current === 'interieur')
   }
 
   useEffect(() => {
