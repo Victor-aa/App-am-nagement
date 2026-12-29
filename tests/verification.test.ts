@@ -129,10 +129,10 @@ describe('gaz et air', () => {
 })
 
 describe('la liste', () => {
-  it('réunit placement, eau, électricité et poids, les plus graves d’abord', () => {
+  it('réunit placement, solidité, eau, électricité et poids, les plus graves d’abord', () => {
     const p = projet(kangoo, [['cuisine', [400, 0, 0], 270], ['basportes', [400, 0, 100], 270], ['eqfrigo', [-400, 0, 800], 90]], { masses: { [kangoo.id]: { ptac: 1500, vide: 1490 } } })
     const l = verifier(p)
-    expect(new Set(l.map((c) => c.theme))).toEqual(new Set(['place', 'passage', 'eau', 'electricite', 'poids']))
+    expect(new Set(l.map((c) => c.theme))).toEqual(new Set(['place', 'passage', 'solidite', 'eau', 'electricite', 'poids']))
     const rang = l.map((c) => ['grave', 'attention', 'conseil'].indexOf(c.niveau))
     expect(rang).toEqual([...rang].sort())
     expect(new Set(l.map((c) => c.cle)).size).toBe(l.length)

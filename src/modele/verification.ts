@@ -8,6 +8,7 @@ import { toutMesure } from './mesures'
 import { controlerOuvertures, mouvements } from './ouvertures'
 import { circulation, ouvertureLibre, portesDe, signePorte, type Circulation, type NomPorte } from './passages'
 import { bilanPoids, reservoir } from './poids'
+import { verifierSolidite } from './solidite'
 import type { Instance, Ouverture, Projet, Vehicule } from './types'
 
 export type Theme = 'place' | 'passage' | 'solidite' | 'gaz' | 'eau' | 'electricite' | 'poids'
@@ -322,8 +323,11 @@ function cables(p: Projet): Constat[] {
   ]
 }
 
+/** Dans la liste, chaque planche est précédée du nom de son meuble. */
+const solidite = (p: Projet): Constat[] => verifierSolidite(p).map((c) => ({ ...c, texte: `${nomDe(p.instances, c.instance!)} : ${c.texte}` }))
+
 /** Contrôles réunis dans la liste. Pour en ajouter un : une fonction `(p: Projet) => Constat[]`, et une ligne ici. */
-export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), cables, poids]
+export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), cables, poids]
 
 const ORDRE: Record<Niveau, number> = { grave: 0, attention: 1, conseil: 2 }
 let dernier: { p: Projet; l: Constat[] } | null = null

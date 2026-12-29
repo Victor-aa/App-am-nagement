@@ -22,6 +22,7 @@ import { ResumeElectricite } from './Electricite'
 import { ResumeHabillage } from './Habillage'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
+import { SoliditeInstance } from './Solidite'
 import { nomVehicule, Vehicules } from './Vehicules'
 import { ResumeVerification } from './Verification'
 
@@ -372,7 +373,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   const { projet } = useEtat()
   const m = i.meuble
   const mod = modele(m.modele)
-  const alertes = useMemo(() => verifier(projet).filter((a) => a.instance === i.id && !projet.vus?.includes(a.cle)), [projet, i.id])
+  const alertes = useMemo(() => verifier(projet).filter((a) => a.instance === i.id && a.theme !== 'solidite' && !projet.vus?.includes(a.cle)), [projet, i.id])
   const limites = mod && bornesTaille(mod, m, projet.materiaux)
   const limitees = useMemo(() => optionsLimitees(m, projet.materiaux), [m, projet.materiaux])
   const taille = (a: number, v: number) => {
@@ -395,6 +396,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a) => <li key={a.cle} className={a.niveau === 'grave' ? 'grave' : undefined}>{insecables(a.texte)}</li>)}</ul>}
           {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
         </Section>
+        {!equipement && <SoliditeInstance id={i.id} />}
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         <Section titre="Dimensions" guide="dimensions">
