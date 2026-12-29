@@ -51,11 +51,13 @@ gerer('listerProjets', async () => {
   }
 })
 
-const FILTRES = { van: 'Projet Atelier Van', csv: 'Tableau CSV', pdf: 'Document PDF' }
+const FILTRES = { van: 'Projet Atelier Van', csv: 'Tableau CSV', pdf: 'Document PDF', jpg: 'Image JPEG' }
+/** Dossier personnel de Windows ; certains ordinateurs n'ont pas de dossier Images ou Documents. */
+const dossier = (nom) => { try { return app.getPath(nom) } catch { return app.getPath('home') } }
 async function demander(e, nom, extension) {
   if (!FILTRES[extension]) throw new Error('Extension refusée')
   const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
-    defaultPath: path.join(app.getPath('documents'), `${path.basename(String(nom))}.${extension}`),
+    defaultPath: path.join(dossier(extension === 'jpg' ? 'pictures' : 'documents'), `${path.basename(String(nom))}.${extension}`),
     filters: [{ name: FILTRES[extension], extensions: [extension] }],
   })
   return r.canceled ? null : r.filePath
@@ -65,6 +67,21 @@ gerer('enregistrerSous', async (e, nom, extension, octets) => {
   if (!f) return null
   await fs.writeFile(f, Buffer.from(octets))
   return path.basename(f)
+})
+gerer('enregistrerPlusieurs', async (e, fichiers) => {
+  if (!Array.isArray(fichiers) || fichiers.some((f) => typeof f?.nom !== 'string' || path.basename(f.nom) !== f.nom || !/^[^\\/:*?"<>|]+\.jpg$/.test(f.nom))) throw new Error('Nom de fichier refusé')
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+    title: 'Choisir où ranger les images', buttonLabel: 'Ranger ici', defaultPath: dossier('pictures'), properties: ['openDirectory', 'createDirectory'],
+  })
+  if (r.canceled) return null
+  for (const f of fichiers) {
+    // Une image déjà présente n'est jamais remplacée : la nouvelle prend un numéro.
+    for (let k = 1; ; k++) {
+      const nom = k > 1 ? f.nom.replace(/\.jpg$/, ` (${k}).jpg`) : f.nom
+      try { await fs.writeFile(path.join(r.filePaths[0], nom), Buffer.from(f.octets), { flag: 'wx' }); break } catch (err) { if (err.code !== 'EEXIST') throw err }
+    }
+  }
+  return path.basename(r.filePaths[0])
 })
 gerer('pdf', async (e, nom) => {
   const f = await demander(e, nom, 'pdf')
@@ -105,7 +122,7 @@ else {
       if (u.host !== 'atelier' || !c.startsWith(DIST + path.sep)) return new Response('Refusé', { status: 403 })
       return net.fetch(pathToFileURL(c).toString())
     })
-    session.defaultSession.setPermissionRequestHandler((_w, _p, ok) => ok(false))
+    session.defaultSession.setPermissionRequestHandler((_w, p, ok) => ok(p === 'clipboard-sanitized-write'))
     brancherClaude(gerer)
     brancherMaj(gerer)
     ouvrir()

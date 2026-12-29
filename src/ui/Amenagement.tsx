@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
@@ -19,6 +19,7 @@ import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeElectricite } from './Electricite'
+import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { nomVehicule, Vehicules } from './Vehicules'
 
@@ -49,6 +50,7 @@ export function Amenagement() {
   const avantEntree = useRef<ReadonlySet<Paroi> | null>(null)
   const [cotes, setCotes] = useState(true)
   const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
+  const [photos, setPhotos] = useState(false)
   const v = projet.vehicule
 
   useEffect(() => {
@@ -176,6 +178,7 @@ export function Amenagement() {
               <label className="case"><input type="checkbox" checked={!choix} disabled={mode === 'masquee'} onChange={() => setChoix(choix ? null : new Set(autos))} />Les effacer toutes seules devant la caméra</label>
               <div className="puces" role="group" aria-label="Parois masquées">{PAROIS.map((p) => <button key={p} disabled={mode === 'masquee'} aria-pressed={(choix ?? autos).has(p)} onClick={() => basculerParoi(p)}>{NOMS_PAROIS[p]}</button>)}</div>
             </Volet>
+            <button data-guide="images" onClick={() => setPhotos(true)} title="De belles images de ton van, à enregistrer et à partager"><Camera />Images</button>
           </div>
         </div>
         {vue === 'interieur' && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
@@ -193,6 +196,7 @@ export function Amenagement() {
         </div>
       </div>
       {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : <Resume />}
+      {photos && <Photos fermer={() => setPhotos(false)} />}
       {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
     </main>
   )

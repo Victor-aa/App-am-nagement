@@ -25,6 +25,11 @@ async function ouvrir() {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profil}`, ...process.argv.slice(3)],
   })
   const page = await app.firstWindow()
+  // Sans carte graphique, une seule capture peut dépasser 30 secondes.
+  page.setDefaultTimeout(90000)
+  page.on('console', (m) => { if (m.type() === 'error') console.log('Console :', m.text()) })
+  await app.evaluate(({ app: a }) => { a.on('child-process-gone', (_e, d) => console.log('Processus arrêté :', JSON.stringify(d))) })
+  app.process().stdout.on('data', (d) => { if (String(d).includes('Processus arrêté')) console.log(String(d)) })
   page.on('pageerror', (e) => erreurs.push(e.message))
   await page.waitForSelector('.accueil', { timeout: 60000 })
   return { app, page }
@@ -197,6 +202,19 @@ for (const [f, t] of Object.entries(avantVisite)) assert.equal(apresVisite[f], t
 await page.locator('.projet', { hasText: 'Essai' }).click()
 await page.waitForSelector('.carte')
 assert.equal(await page.locator('.liste button', { hasText: 'Bloc cuisine' }).count(), 1, 'le projet doit être repris au redémarrage')
+// Images : une petite image par point de vue, puis une vraie image rangée dans un fichier.
+await page.locator('[data-guide=images]').click()
+await page.locator('.photos-prises img').nth(7).waitFor({ timeout: 120000 })
+const photo = path.join(profil, 'van.jpg')
+await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, photo)
+await page.locator('button', { hasText: 'Enregistrer l’image' }).click()
+// Sans carte graphique, l'image prend du temps ; un échec dit où elle en est.
+await page.locator('.photos-message').waitFor({ timeout: 240000 }).catch(async (e) => { throw new Error(`${await page.locator('.photos progress').evaluateAll((l) => l.map((x) => x.value))} ${e.message}`) })
+assert.match(await page.locator('.photos-message').innerText(), /van\.jpg/)
+const jpeg = readFileSync(photo)
+assert.ok(jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg.length > 40000, 'l’image doit être un vrai JPEG')
+await page.screenshot({ path: 'essai-images.png' })
+await page.locator('dialog button[aria-label="Fermer"]').click()
 await page.locator('button', { hasText: 'Saisir ma carte grise' }).click()
 for (const [nom, kg] of [['ligne F.2', '2200'], ['ligne G.1', '2100']]) {
   await page.locator('dialog .cote-champ', { hasText: nom }).locator('input').fill(kg)

@@ -8,6 +8,8 @@ export interface Pont {
   listerProjets(): Promise<string[]>
   /** Renvoie le nom du fichier choisi, ou null si l'utilisateur annule. */
   enregistrerSous(nom: string, extension: string, octets: ArrayBuffer): Promise<string | null>
+  /** Range plusieurs fichiers dans un dossier choisi. Renvoie son nom, ou null si l'utilisateur annule. */
+  enregistrerPlusieurs(fichiers: { nom: string; octets: ArrayBuffer }[]): Promise<string | null>
   pdf(nom: string): Promise<string | null>
   /** Absent dans un navigateur. */
   claude?: PontClaude
@@ -62,18 +64,25 @@ async function transaction<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) =
   })
 }
 
+function telecharger(nom: string, octets: ArrayBuffer) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([octets]))
+  a.download = nom
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  return a.download
+}
+
 const navigateur: Pont = {
   lire: async (nom) => (await transaction<ArrayBuffer | undefined>('readonly', (s) => s.get(nom))) ?? null,
   ecrire: async (nom, octets) => { await transaction('readwrite', (s) => s.put(octets, nom)) },
   supprimer: async (nom) => { await transaction('readwrite', (s) => s.delete(nom)) },
   listerProjets: async () => (await transaction('readonly', (s) => s.getAllKeys())).flatMap((k) => /^projets\/([\w-]+)\.json$/.exec(String(k))?.[1] ?? []),
-  enregistrerSous: async (nom, extension, octets) => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([octets]))
-    a.download = `${nom}.${extension}`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-    return a.download
+  enregistrerSous: async (nom, extension, octets) => telecharger(`${nom}.${extension}`, octets),
+  enregistrerPlusieurs: async (fichiers) => {
+    // Un navigateur ignore les téléchargements lancés tous au même instant.
+    for (const f of fichiers) { telecharger(f.nom, f.octets); await new Promise((ok) => setTimeout(ok, 300)) }
+    return 'dossier des téléchargements'
   },
   pdf: async () => { window.print(); return null },
 }
