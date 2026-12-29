@@ -3,6 +3,7 @@ import { ArrowLeft, Bed, DoorOpen, Sun } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { dire, octetsVehicule, ouvrirProjet, projetOuvert, useEtat, type ProjetRange } from '../etat/etat'
 import { auMoment, couchages, meublesPropres, PASSAGE_MIN, placeAuSol, poidsAmenagement, reserves, type Moment, type PlaceAuSol } from '../modele/comparaison'
+import { bilanEauGaz, texteJours, type NomReserve } from '../modele/eauGaz'
 import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
 import { aRegler } from '../modele/verification'
@@ -157,7 +158,7 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
   const pa = usePlans(a), pb = usePlans(b)
   const fixes = useMemo(() => [a, b].map((p) => {
     const poids = bilanPoids(p)
-    return { poids, elec: bilanElectrique(p), amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
+    return { poids, elec: bilanElectrique(p), eauGaz: bilanEauGaz(p), amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
       alertes: aRegler(p).map((x) => x.texte) }
   }), [a, b])
   const propres = useMemo<Paire<string[]>>(() => [meublesPropres(a, b), meublesPropres(b, a)], [a, b])
@@ -197,11 +198,15 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
     { nom: 'Autonomie sur la batterie', valeurs: autonomie((e) => jours(e.sansRecharge)) },
     { nom: 'Autonomie avec soleil et route', valeurs: autonomie((e) => (e.soleil + e.route > 0 ? jours(e.avecRecharge) : 'Aucune recharge')) },
   ] : []
+  const tenue = (nom: string, k: NomReserve, unite: (n: number) => string): Ligne[] => (x.eauGaz.reserves[k].nombre || y.eauGaz.reserves[k].nombre ? [{
+    nom, valeurs: deux(({ eauGaz: { reserves: { [k]: r } } }) => (!r.nombre ? 'Aucune réserve' : r.jours === Infinity ? unite(r.quantite) : `${texteJours(r.jours)}, pour ${unite(r.quantite)}`)),
+  }] : [])
+  const eauGaz = [...tenue('Eau propre', 'propre', (n) => `${nombre(n)} L`), ...tenue('Eaux usées', 'usee', (n) => `${nombre(n)} L`), ...tenue('Gaz', 'gaz', (n) => `${nombre(n / 1000, 2)} kg`)]
   const meubles: Ligne[] = [
     { nom: 'Seulement dans ce projet', valeurs: [liste(propres[0], 'Rien de particulier'), liste(propres[1], 'Rien de particulier')] },
     { nom: 'À vérifier', valeurs: deux((d) => (d.alertes.length ? <details><summary>{d.alertes.length} point{d.alertes.length > 1 && 's'} à vérifier</summary>{liste(d.alertes, '')}</details> : 'Rien à signaler')) },
   ]
-  const groupes: [string, Ligne[]][] = [['En bref', [total, masse, lignePlace('Plancher libre le jour', 'jour', true), couchage]], ['Meubles', meubles], ['Place', place], ['Poids', poids], ['Électricité', electricite], ['Prix par rayon', prix]]
+  const groupes: [string, Ligne[]][] = [['En bref', [total, masse, lignePlace('Plancher libre le jour', 'jour', true), couchage]], ['Meubles', meubles], ['Place', place], ['Poids', poids], ['Électricité', electricite], ['Eau et gaz', eauGaz], ['Prix par rayon', prix]]
   return (
     <div className="comparaison-chiffres">
       {notes.length > 0 && <ul className="alertes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}

@@ -1,5 +1,6 @@
 // Ce qui permet de comparer deux projets : place au sol, couchage, meubles propres à chacun, réglages qui faussent la comparaison.
 import { instancesReelles } from './adaptation'
+import { bilanEauGaz } from './eauGaz'
 import { reglagesElectricite } from './electricite'
 import { boitesPassages, largeurA, matriceInstance, matricePiece } from './controles'
 import type { Courses } from './courses'
@@ -149,6 +150,8 @@ export function reserves(a: Projet, b: Projet, courses?: [Courses, Courses]): st
     l.push('Les passagers, l’eau, les bagages ou l’habillage sont réglés différemment : la charge restante en dépend.')
   const jour = (p: Projet) => { const { mois, region, route } = reglagesElectricite(p); return JSON.stringify([mois, region, route]) }
   if (jour(a) !== jour(b)) l.push('Le mois, la région ou la route par jour sont réglés différemment : l’autonomie électrique en dépend.')
+  const usage = (p: Projet) => { const g = bilanEauGaz(p); return JSON.stringify([g.eau, g.gaz].map((x) => x.map((y) => [y.nom, y.parJour]))) }
+  if ((a.eauGaz || b.eauGaz) && usage(a) !== usage(b)) l.push('L’eau ou le gaz utilisés par jour ne sont pas les mêmes : leur autonomie en dépend.')
   if (courses) {
     const [pa, pb] = courses.map((c) => new Map(c.rayons.flatMap((r) => r.lignes).map((x) => [x.cle, x])))
     const autres = [...pa.values()].filter((x) => pb.has(x.cle) && pb.get(x.cle)!.prix !== x.prix).map((x) => x.nom)

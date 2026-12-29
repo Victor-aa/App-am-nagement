@@ -18,6 +18,7 @@ import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
+import { ResumeEauGaz } from './EauGaz'
 import { ResumeElectricite } from './Electricite'
 import { InspecteurPersonnage, ResumePersonnages } from './Personnages'
 import { ResumeHabillage } from './Habillage'
@@ -323,6 +324,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeVerification mesurer={mesurer} />
         <ResumePoids />
         <ResumeElectricite />
+        <ResumeEauGaz />
         <ResumeHomologation />
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">

@@ -256,6 +256,22 @@ export interface ReglagesElectricite {
   autres?: { id: string; nom: string; watts: number; heures: number }[]
 }
 
+/** Usage de l'eau et du gaz. Les valeurs absentes sont celles proposées par l'application. */
+export interface ReglagesEauGaz {
+  /** Jours à tenir sans remplir, vider ni changer de bouteille. */
+  jours?: number
+  /** Douches par personne et par semaine. */
+  douches?: number
+  /** Réglages par usage, voir USAGES dans eauGaz.ts. */
+  usages?: Record<string, { litres?: number; usee?: boolean }>
+  /** Usages ajoutés à la main, en litres par jour pour tout le van. */
+  eauAutres?: { id: string; nom: string; litres: number; usee: boolean }[]
+  /** Grammes par heure pour un feu à fond, et minutes de feu par jour. */
+  cuisson?: { grammes?: number; minutes?: number }
+  /** Appareils à gaz ajoutés à la main ; grammes et heures de marche par jour. */
+  gazAutres?: { id: string; nom: string; grammes: number; heures: number }[]
+}
+
 export type Corps = 'homme' | 'femme'
 export type Posture = 'debout' | 'assis' | 'allonge'
 
@@ -297,6 +313,7 @@ export interface Projet {
   prix?: Record<string, number>
   poids?: ReglagesPoids
   electricite?: ReglagesElectricite
+  eauGaz?: ReglagesEauGaz
   /** Points de la vérification que l'utilisateur a mis de côté, par clé. */
   vus?: string[]
   homologation?: ReglagesHomologation
