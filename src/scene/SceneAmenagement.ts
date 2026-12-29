@@ -165,7 +165,7 @@ export class SceneAmenagement {
     this.carrosserie.appliquer(this.mode)
     this.vue.scene.add(g)
     this.retirees = '?'
-    for (const p of this.portes.presentes) this.portes.regler(p, this.ouvertes[p], true)
+    for (const p of this.portes.presentes) { this.portes.regler(p, this.ouvertes[p], true); this.carrosserie.definirPorte(p, this.ouvertes[p]) }
     this.rappels.portes(this.portes.presentes)
     if (this.ombre) { this.vue.scene.remove(this.ombre); liberer(this.ombre) }
     const d = v.dimensions
@@ -236,7 +236,7 @@ export class SceneAmenagement {
     this.rappels.parois(p)
   }
 
-  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.portes?.regler(p, ouverte, this.epuree) }
+  definirPorte(p: Porte, ouverte: boolean) { this.ouvertes[p] = ouverte; this.carrosserie?.definirPorte(p, ouverte); this.portes?.regler(p, ouverte, this.epuree) }
 
   /** Place occupée par les meubles tels qu'ils sont ouverts, ou null sans meuble. */
   etendue(): THREE.Box3 | null {
