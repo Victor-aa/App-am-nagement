@@ -36,6 +36,13 @@ const FONCTION = /* glsl */ `
   }`
 
 const suivies = new WeakMap<THREE.Material, (p: THREE.Vector3) => boolean>()
+const decoupes = new WeakMap<THREE.Material, { cle: string; refaire: (m: THREE.Material) => void }>()
+const numeros = new WeakMap<object, number>()
+let dernier = 0
+const numero = (o: object) => { if (!numeros.has(o)) numeros.set(o, ++dernier); return numeros.get(o)! }
+
+/** Ce qu'il faut refaire sur une matière de remplacement (calcul des ombres) pour qu'elle garde la même découpe. */
+export const decoupe = (m: THREE.Material) => decoupes.get(m)
 
 /** Retire d'une matière ce que la coupe enlève. S'ajoute à ce que la matière change déjà au dessin (son grain). */
 export function couper(m: THREE.Material, c: Coupe, basGarde: { value: number }, marge = 0) {
@@ -49,6 +56,7 @@ export function couper(m: THREE.Material, c: Coupe, basGarde: { value: number },
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (enleve(vCoupe)) discard;')
   }
   m.customProgramCacheKey = () => `coupe-${cle}`
+  decoupes.set(m, { cle: `coupe ${numero(basGarde)} ${marge}`, refaire: (x) => couper(x, c, basGarde, marge) })
   suivies.set(m, (p) => enleve(c, p, basGarde.value > 0.5, marge))
 }
 
@@ -64,6 +72,7 @@ export function borner(m: THREE.Material, axe: number, fin: number) {
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vBorne.x) < bornes.x || vBorne.y > bornes.y) discard;')
   }
   m.customProgramCacheKey = () => `borne-${cle}`
+  decoupes.set(m, { cle: `borne ${axe} ${fin}`, refaire: (x) => borner(x, axe, fin) })
 }
 
 /** Vrai quand la coupe laisse voir ce point de l'objet. */

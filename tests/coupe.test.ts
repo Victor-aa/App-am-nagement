@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { bande, enleve, hauteurGardee, LOIN, peau, type Coupe } from '../src/scene/coupe'
+import { bande, couper, decoupe, enleve, hauteurGardee, LOIN, peau, reste, type Coupe } from '../src/scene/coupe'
 
 const coupe = (murs: [number, number, number, number]): Coupe => ({ murs: new THREE.Vector4(...murs), avant: 1000, roue: new THREE.Vector3(-400, -250, 400) })
 const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -38,5 +38,20 @@ describe('tranche de la tôle', () => {
     expect(r.slice(0, 3).map((x) => [Math.round(x.min), Math.round(x.max)])).toEqual([[-90, 110], [-90, 110], [-90, 110]])
     expect(r[3].max).toBe(-Infinity)
     expect(bande([[[0, 0, 0], [1, 0, 0]], [[0, 0, 1], [1, 0, 1]]]).index!.count).toBe(6)
+  })
+})
+
+describe('matière de remplacement pour les ombres', () => {
+  it('garde la découpe de la matière d’origine', () => {
+    const c = coupe([1200, 700, LOIN, LOIN]), bas = { value: 1 }
+    const [a, b, autre, seule] = [0, 1, 2, 3].map(() => new THREE.MeshStandardMaterial())
+    couper(a, c, bas); couper(b, c, bas); couper(autre, c, { value: 1 })
+    expect(decoupe(a)!.cle).toBe(decoupe(b)!.cle)
+    expect(decoupe(a)!.cle).not.toBe(decoupe(autre)!.cle)
+    expect(decoupe(seule)).toBeUndefined()
+    const l = new THREE.MeshBasicMaterial()
+    decoupe(a)!.refaire(l)
+    expect(reste(l, p(800, 600, 500))).toBe(false)
+    expect(reste(l, p(800, 600, 1200))).toBe(true)
   })
 })

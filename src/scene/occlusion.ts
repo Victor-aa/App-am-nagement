@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { decoupe } from './coupe'
 
 /**
  * Ombre des creux : ce qui est coincé dans un angle, sous un plateau ou entre deux portes reçoit moins de lumière.
@@ -96,8 +97,8 @@ export class Occlusion {
   /** Seule la profondeur compte pour l'ombre : une matière sans lumière suffit, avec les mêmes coupes et les mêmes faces. */
   private legere(m: THREE.Material): THREE.Material {
     if (!(m as THREE.MeshStandardMaterial).isMeshStandardMaterial || m.alphaTest || (m as THREE.MeshStandardMaterial).displacementMap) return m
-    const plans = m.clippingPlanes
-    const cle = [m.side, m.depthWrite, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.clipIntersection, plans?.length ?? 0].join()
+    const plans = m.clippingPlanes, d = decoupe(m)
+    const cle = [m.side, m.depthWrite, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.clipIntersection, plans?.length ?? 0, d?.cle].join()
     let l = this.legeres.get(cle)
     // Les coupes d'une même vue sont partagées ; si elles changent, la matière est refaite.
     if (!l || (plans ?? []).some((p, i) => p !== l!.clippingPlanes![i])) {
@@ -106,6 +107,8 @@ export class Occlusion {
         side: m.side, depthWrite: m.depthWrite, colorWrite: false, clippingPlanes: plans, clipIntersection: m.clipIntersection,
         polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
       })
+      // Sans cela, une paroi retirée laisserait son ombre sur ce qui se voit derrière.
+      d?.refaire(l)
       this.legeres.set(cle, l)
     }
     return l
