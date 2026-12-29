@@ -88,7 +88,7 @@ describe('Dans le projet', () => {
   })
   it('un lit enregistré avant son renforcement est à remplacer', () => {
     const neuf = construireMeuble(modele('peignelarg')!, MAT)
-    const vieux = { ...neuf, pieces: neuf.pieces.map((p) => (p.nom === 'Traverse mobile' ? { ...p, materiau: 'tasseau45', pos: [p.pos[0], p.pos[1] + p.taille[1] - 45, p.pos[2]] as V3, taille: [p.taille[0], 45, 45] as V3 } : p)) }
+    const vieux = { ...neuf, pieces: neuf.pieces.map((p) => (p.nom === 'Traverse mobile' ? { ...p, materiau: 'tasseau45', pos: [p.pos[0], p.pos[1] + p.taille[1] - 45, p.pos[2]] as V3, taille: [p.taille[0], 45, 45] as V3 } : /^Pied mobile/.test(p.nom) ? { ...p, taille: [45, p.taille[1] + 50, 45] as V3 } : p)) }
     const l = constats(vieux)
     expect(l[0].niveau).toBe('grave')
     expect(l[0].aide).toMatch(/renforcé/)
