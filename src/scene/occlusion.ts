@@ -14,7 +14,16 @@ const LIRE = /* glsl */ `
 
 const CALCUL = /* glsl */ `${LIRE}
   uniform mat4 proj; uniform float rayon;
-  const int N = 24;
+  const int N = 12;
+  // Pente (sinus) vers un point voisin, au-dessus ou au-dessous du plan de la surface ; elle s'éteint avec la distance.
+  float hauteur(vec2 u, vec3 p, vec3 n, float mm, float R) {
+    // Rien n'est connu hors de l'image : sans cela, ses bords s'assombrissaient.
+    if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) return 0.;
+    vec3 v = point(u) - p;
+    float vv = dot(v, v), vn = dot(v, n);
+    vn = sign(vn) * max(abs(vn) - .6 * mm - .02 * sqrt(vv), 0.);
+    return max(1. - vv / (R * R), 0.) * vn / sqrt(vv + mm * mm);
+  }
   void main() {
     float d = texture2D(profondeur, uv2).x;
     if (d >= 1.) { gl_FragColor = vec4(1., 0., 0., 1.); return; }
@@ -34,12 +43,13 @@ const CALCUL = /* glsl */ `${LIRE}
     float s = 0.;
     for (int i = 0; i < N; i++) {
       float a = (float(i) + .5) / float(N), t = a * 6.2832 * 7. + tour;
-      vec3 v = point(uv2 + vec2(cos(t), sin(t)) * max(a * a * ecran, 1.2) * px) - p;
-      float vv = dot(v, v), vn = dot(v, n) - .6 * mm - .02 * sqrt(vv);
-      float f = max(1. - vv / (R * R), 0.);
-      s += f * max(vn, 0.) / sqrt(vv + mm * mm);
+      vec2 d2 = vec2(cos(t), sin(t)) * max(a * a * ecran, 1.2) * px;
+      // Deux points opposés : ce qui monte d'un côté et descend de l'autre est une pente, pas un creux.
+      // Sans cela, chaque facette d'une tôle bombée se verrait comme une rayure.
+      float h1 = hauteur(uv2 + d2, p, n, mm, R), h2 = hauteur(uv2 - d2, p, n, mm, R);
+      s += max(max(h1, h2) + max(min(h1, h2), -.3), 0.);
     }
-    gl_FragColor = vec4(1. - clamp(s / float(N) * 2.7, 0., 1.), 0., 0., 1.);
+    gl_FragColor = vec4(1. - clamp(s / float(2 * N) * 2.9, 0., 1.), 0., 0., 1.);
   }`
 
 const POSE = /* glsl */ `${LIRE}
