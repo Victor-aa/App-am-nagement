@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { Box3, PerspectiveCamera, Raycaster, Vector3, type Mesh, type Object3D } from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import type { Vehicule } from '../src/modele/types'
@@ -13,7 +14,7 @@ describe('portes des véhicules du catalogue', () => {
   for (const v of vehicules)
     it(v.id, async () => {
       const b = readFileSync(new URL(v.fichier!, dossier))
-      const g = (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).scene
+      const g = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).scene
       const portes = new Portes(g, () => {})
       expect(portes.presentes).toEqual(['laterale', 'arriere'])
       g.traverse((o: Object3D) => { const m = (o as Mesh).material; if (m && !Array.isArray(m)) m.side = 2 })

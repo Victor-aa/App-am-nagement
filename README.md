@@ -59,4 +59,4 @@ Les masses publiées des véhicules et leurs sources sont dans `src/modele/masse
 Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources sont dans `src/modele/electricite.ts`.
 
 Toutes les longueurs sont en millimètres. Le format du catalogue est décrit par le type `Vehicule` dans `src/modele/types.ts`.
-Les modèles de véhicules sont des volumes simplifiés, non officiels ; certaines cotes sont estimées (`cotes_estimees`).
+Les modèles de véhicules sont dessinés d'après des photos et les cotes publiées, non officiels et sans logo ; certaines cotes sont estimées (`cotes_estimees`).
