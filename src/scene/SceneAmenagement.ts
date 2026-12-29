@@ -156,7 +156,7 @@ export class SceneAmenagement {
 
   /** Charge la carrosserie. `octets` vaut null pour un véhicule sans GLB. */
   async definirVehicule(v: Vehicule, octets: ArrayBuffer | null) {
-    const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue, v.maquette]))
+    const cle = (this.cleVehicule = v.id + JSON.stringify([v.chargement, v.ajustement, v.dimensions, v.passagesRoue, v.maquette, v.habille]))
     const modele = await modeleVehicule(v, octets)
     if (this.cleVehicule !== cle || this.vue.detruit) return
     this.portes?.arreter()
