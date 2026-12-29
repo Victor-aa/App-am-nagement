@@ -5,6 +5,9 @@ import type { Bornes } from '../modele/meublesPrets'
 export const nombre = (v: number, decimales = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
 export const mm = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR')
 
+/** Garde les guillemets et la ponctuation double avec leur mot, dans une colonne étroite. */
+export const insecables = (t: string) => t.replace(/« /g, '«\u00a0').replace(/ ([»:;!?])/g, '\u00a0$1')
+
 /** Calcule « 600-2*15 ». Renvoie null si ce n'est pas un calcul lisible. */
 export function calculer(texte: string): number | null {
   const t = texte.replace(/\s|\u202f/g, '').replace(/,/g, '.').replace(/x|×/gi, '*').replace(/mm$/i, '')

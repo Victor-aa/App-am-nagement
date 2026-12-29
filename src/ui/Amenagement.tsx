@@ -1,28 +1,29 @@
 import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { controlerOuvertures, encombrementOuvert } from '../modele/ouvertures'
+import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
   adapterInstance, changerInstance, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, remplacerEquipement,
 } from '../etat/etat'
-import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
 import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
-import type { ChoixMateriaux, Instance, Meuble, Ouverture, Projet, V3 } from '../modele/types'
+import type { ChoixMateriaux, Instance, Meuble, Ouverture, V3 } from '../modele/types'
+import { aRegler, verifier } from '../modele/verification'
 import { vignette } from '../scene/pieces3d'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
-import { Choix, Cote, cotesPermises, dansUnChamp, nombre, REFUS_ETIRER, Section, Texte } from './commun'
+import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeElectricite } from './Electricite'
 import { ResumeHabillage } from './Habillage'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { nomVehicule, Vehicules } from './Vehicules'
+import { ResumeVerification } from './Verification'
 
 const VUES: { v: NomVue; t: string }[] = [
   { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
@@ -33,7 +34,6 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
 
-export const toutesAlertes = (p: Projet) => { const l = instancesReelles(p); return [...controler(l, p.vehicule), ...controlerOuvertures(l, p.vehicule)] }
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
 export function Amenagement() {
@@ -205,7 +205,7 @@ export function Amenagement() {
           </button>
         </div>
       </div>
-      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : <Resume />}
+      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
       {photos && <Photos fermer={() => setPhotos(false)} />}
       {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
     </main>
@@ -284,9 +284,9 @@ function Bibliotheque() {
   )
 }
 
-function Resume() {
+function Resume({ mesurer }: { mesurer: () => void }) {
   const { projet } = useEtat()
-  const alertes = useMemo(() => toutesAlertes(projet), [projet.instances, projet.vehicule])
+  const alertes = useMemo(() => aRegler(projet), [projet])
   const reelles = instancesReelles(projet)
   const poids = reelles.reduce((s, i) => s + poidsMeuble(i.meuble, projet.materiaux), 0)
   return (
@@ -304,12 +304,9 @@ function Resume() {
           </>}
         </Section>
         <ResumeHabillage />
+        <ResumeVerification mesurer={mesurer} />
         <ResumePoids />
         <ResumeElectricite />
-        {alertes.length > 0 && <Section titre="À vérifier"><ul className="alertes">{alertes.map((a, k) => {
-          const nom = projet.instances.find((i) => i.id === a.instance)!.meuble.nom
-          return <li key={k}><button onClick={() => useEtat.setState({ selection: a.instance })}>« {nom} » {a.texte}</button></li>
-        })}</ul></Section>}
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
@@ -375,7 +372,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   const { projet } = useEtat()
   const m = i.meuble
   const mod = modele(m.modele)
-  const alertes = useMemo(() => toutesAlertes(projet).filter((a) => a.instance === i.id), [projet, i.id])
+  const alertes = useMemo(() => verifier(projet).filter((a) => a.instance === i.id && !projet.vus?.includes(a.cle)), [projet, i.id])
   const limites = mod && bornesTaille(mod, m, projet.materiaux)
   const limitees = useMemo(() => optionsLimitees(m, projet.materiaux), [m, projet.materiaux])
   const taille = (a: number, v: number) => {
@@ -395,7 +392,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
       <div className="defile">
         <Section titre="Meuble" action={<button className="lien" onClick={() => useEtat.setState({ selection: null })}>Fermer</button>}>
           <Texte nom="Nom" valeur={m.nom} surChange={(nom) => changerInstance(i.id, { meuble: { ...m, nom } })} />
-          {alertes.length > 0 && <ul className="alertes">{alertes.map((a, k) => <li key={k}>Ce meuble {a.texte}.</li>)}</ul>}
+          {alertes.length > 0 && <ul className="alertes">{alertes.map((a) => <li key={a.cle} className={a.niveau === 'grave' ? 'grave' : undefined}>{insecables(a.texte)}</li>)}</ul>}
           {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
         </Section>
         {!equipement && <Paroi i={i} corriger={corriger} />}

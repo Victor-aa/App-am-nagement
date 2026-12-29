@@ -176,6 +176,9 @@ const REGLES: Regle[] = [
   // Chauffage et sécurité
   { motif: /^Chauffage au gazole 4 kW$/, rayon: 'Chauffage et sécurité', prix: 699, source: `${H2R}360-chauffage-a-air-pulse-diesel-camping-car-van` },
   { motif: /^Chauffage/, rayon: 'Chauffage et sécurité', prix: 509, note: 'au gazole, 2 kW', source: `${H2R}360-chauffage-a-air-pulse-diesel-camping-car-van` },
+  { motif: /^Lanterneau 40 × 40/, rayon: 'Chauffage et sécurité', prix: 159, source: `${H2R}lanterneau-camping-car-et-fourgon/7415-dometic-mini-heki-fl.html` },
+  { motif: /^Aérateur de toit/, rayon: 'Chauffage et sécurité', prix: 8.2, note: 'modèle de 28 cm²', source: `${H2R}354-aerateur-de-toit-camping-car-et-fourgon` },
+  { motif: /^Grille d’aération \d+ cm²$/, rayon: 'Chauffage et sécurité', prix: 7, note: 'modèle de 42 cm²', source: `${H2R}353-grille-d-aeration-pour-camping-car-et-fourgon` },
   { motif: /^Détecteur de monoxyde/, rayon: 'Chauffage et sécurité', prix: 31, source: `${H2R}759-controle-securite-gaz-pour-camping-car` },
 
   // Couchage : mousse à la découpe, 8 € par m² et par cm d'épaisseur.

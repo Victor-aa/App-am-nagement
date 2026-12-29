@@ -1,0 +1,17 @@
+.verif-etat { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.verif-etat svg { width: 17px; height: 17px; flex: none; }
+.verif-etat.grave { color: var(--danger); }
+.verif-etat.attention { color: var(--cote); }
+.verif-etat.bon { color: var(--sapin); }
+.verif { display: grid; gap: 18px; }
+.verif h4 { display: flex; align-items: baseline; gap: 8px; }
+.verif h4 small { color: var(--encre2); font-weight: 400; font-size: 13px; }
+.verif-liste { display: grid; gap: 8px; margin-top: 8px; }
+.verif-liste li { display: grid; gap: 5px; padding: 11px 13px; border-radius: 10px; background: var(--creux); border-left: 3px solid var(--trait-fort); }
+.verif-liste li.grave { border-color: var(--danger); }
+.verif-liste li.attention { border-color: var(--cote); }
+.verif-liste b { font-weight: 600; }
+.verif-liste small { color: var(--encre2); font-size: 12.5px; }
+.verif-theme { color: var(--encre2); font-size: 12.5px; }
+.verif-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 2px; }
+.verif-cote summary { cursor: pointer; color: var(--sapin); }
