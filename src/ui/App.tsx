@@ -1,6 +1,6 @@
 import { Check, ChevronRight, Moon, Redo2, Share, Sun, Undo2, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { allerAccueil, annuler, atelierEnCours, atelierOrphelin, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, sauverProjet, useEtat, type Onglet } from '../etat/etat'
+import { allerAccueil, annuler, atelierEnCours, atelierOrphelin, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, retirerMeubleVide, sauverProjet, useEtat, type Onglet } from '../etat/etat'
 import { exporterProjet, ouvrirFichierProjet } from '../etat/fichiers'
 import { Accueil } from './Accueil'
 import { Amenagement } from './Amenagement'
@@ -22,6 +22,7 @@ const ONGLETS: { id: Onglet; nom: string }[] = [
 const ECHEC = 'Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.'
 /** Changer de projet ferme l'atelier : on prévient si un meuble y est en cours. */
 const quitterAtelier = () => {
+  retirerMeubleVide()
   const e = useEtat.getState()
   return !atelierEnCours(e) || confirm(`« ${e.atelier!.meuble.nom} » a des modifications en cours dans l’atelier. Quitter quand même et les perdre ?`)
 }
@@ -48,6 +49,7 @@ export function App() {
   }, [])
 
   const aller = (o: Onglet) => {
+    if (o !== 'atelier') retirerMeubleVide()
     if (o === 'atelier' && (!atelier || atelierOrphelin(useEtat.getState()))) ouvrirAtelier(meubleVierge())
     else useEtat.setState({ onglet: o })
   }

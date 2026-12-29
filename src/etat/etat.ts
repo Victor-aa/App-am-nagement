@@ -420,13 +420,26 @@ export const atelierOrphelin = (e: AvecAtelier) => !!e.atelier?.instance && !enc
 export function atelierEnCours(e: AvecAtelier): boolean {
   const a = e.atelier
   if (!a?.passe.length) return false
-  // Vider un meuble posé est aussi une modification : il reste dans le véhicule tant qu'elle n'est pas validée.
+  // Vider un meuble posé est aussi une modification : retirerMeubleVide l'applique dès qu'on quitte l'atelier.
   return a.instance ? encorePose(e) : a.meuble.pieces.length > 0 && a.meuble !== a.enregistre
+}
+
+/** Toutes les pièces d'un meuble posé ont été supprimées dans l'atelier. */
+export const meubleVide = (e: AvecAtelier) => atelierEnCours(e) && !e.atelier!.meuble.pieces.length
+
+/** Un meuble vidé de ses pièces n'existe plus : il sort aussi du véhicule. À appeler en quittant l'atelier. */
+export function retirerMeubleVide() {
+  const { atelier } = get()
+  if (!meubleVide(get())) return
+  supprimerInstance(atelier!.instance!)
+  set({ atelier: null })
+  dire(`« ${atelier!.meuble.nom} » n’a plus de pièces : ce meuble est retiré du véhicule.`)
 }
 
 export const meubleVierge = (): Meuble => ({ id: nouvelId('m'), nom: 'Nouveau meuble', categorie: 'Mes meubles', taille: [0, 0, 0], pieces: [], quincaillerie: [] })
 
 export function ouvrirAtelier(meuble: Meuble, instance: string | null = null) {
+  retirerMeubleVide()
   set({ onglet: 'atelier', atelier: { meuble: structuredClone(meuble), instance, selection: [], passe: [], futur: [] } })
 }
 
@@ -491,13 +504,8 @@ export async function supprimerDeBibliotheque(id: string) {
 }
 
 export function validerAtelier() {
+  if (meubleVide(get())) { retirerMeubleVide(); set({ onglet: 'amenagement' }); return }
   const a = get().atelier
-  if (a?.instance && !a.meuble.pieces.length && encorePose(get())) {
-    supprimerInstance(a.instance)
-    set({ onglet: 'amenagement', atelier: null })
-    dire(`« ${a.meuble.nom} » est retiré du véhicule. Ctrl+Z pour le remettre.`)
-    return
-  }
   if (!a || !a.meuble.pieces.length) { dire('Ajoute au moins une pièce avant de placer le meuble.', true); return }
   if (a.instance && get().projet.instances.some((i) => i.id === a.instance)) {
     majInstance(a.instance, (i) => {
