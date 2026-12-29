@@ -7,7 +7,7 @@ import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } f
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
 import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
-import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesElectricite, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -351,6 +351,9 @@ export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p,
 
 /** Réglage de l'électricité ; undefined revient à la valeur proposée. */
 export const changerElectricite = (c: ReglagesElectricite) => modifierProjet((p) => ({ ...p, electricite: propre({ ...p.electricite, ...c }) }))
+
+/** Réponses et pièces prêtes du dossier d'homologation. */
+export const changerHomologation = (c: ReglagesHomologation) => modifierProjet((p) => ({ ...p, homologation: propre({ ...p.homologation, ...c }) }))
 
 /** Retire un point de la vérification, ou l'y remet. */
 export const mettreDeCote = (cle: string, oui: boolean) => modifierProjet((p) => {
