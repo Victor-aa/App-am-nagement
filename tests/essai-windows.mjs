@@ -27,6 +27,9 @@ async function ouvrir() {
   const page = await app.firstWindow()
   // Sans carte graphique, une seule capture peut dépasser 30 secondes.
   page.setDefaultTimeout(90000)
+  page.on('console', (m) => { if (m.type() === 'error') console.log('Console :', m.text()) })
+  await app.evaluate(({ app: a }) => { a.on('child-process-gone', (_e, d) => console.log('Processus arrêté :', JSON.stringify(d))) })
+  app.process().stdout.on('data', (d) => { if (String(d).includes('Processus arrêté')) console.log(String(d)) })
   page.on('pageerror', (e) => erreurs.push(e.message))
   await page.waitForSelector('.accueil', { timeout: 60000 })
   return { app, page }

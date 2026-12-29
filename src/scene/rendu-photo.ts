@@ -130,8 +130,27 @@ export class RenduPhoto {
     this.faits = 0
   }
 
-  /** Ajoute un passage. */
+  /** Ajoute un passage, d'un trait. */
   passer(camera: THREE.PerspectiveCamera, decor: Decor, hauteurSol: number) {
+    this.dessiner(camera, decor, hauteurSol)
+    this.additionner(0, this.somme.height)
+    this.faits++
+  }
+
+  /** Même chose par petits morceaux : Windows interrompt une carte graphique occupée trop longtemps d'affilée. */
+  async passerDoucement(camera: THREE.PerspectiveCamera, decor: Decor, hauteurSol: number) {
+    const { width: l, height: h } = this.somme, bande = Math.max(16, Math.ceil(500000 / l))
+    this.dessiner(camera, decor, hauteurSol)
+    await this.attendre()
+    for (let y = 0; y < h; y += bande) {
+      this.additionner(y, Math.min(bande, h - y))
+      await this.attendre()
+    }
+    this.faits++
+  }
+
+  /** Dessine la scène, un peu décalée à chaque passage. */
+  private dessiner(camera: THREE.PerspectiveCamera, decor: Decor, hauteurSol: number) {
     const { rendu, scene } = this, { width: l, height: h } = this.image, k = this.faits
     const avant = { fond: scene.background, cible: rendu.getRenderTarget(), auto: rendu.autoClear, couleur: rendu.getClearColor(new THREE.Color()), alpha: rendu.getClearAlpha() }
     try {
@@ -141,24 +160,19 @@ export class RenduPhoto {
       rendu.setClearColor(0, 0)
       rendu.setRenderTarget(this.image)
       rendu.render(scene, camera)
+      if (!k) { rendu.setRenderTarget(this.somme); rendu.clear() }
       const u = this.composer.uniforms
       u.image.value = this.image.texture
       u.profondeur.value = this.image.depthTexture
-      u.projection.value = camera.projectionMatrix
-      u.inverse.value = camera.projectionMatrixInverse
-      u.monde.value = camera.matrixWorld
+      u.projection.value = camera.projectionMatrix.clone()
+      u.inverse.value = camera.projectionMatrixInverse.clone()
+      u.monde.value = camera.matrixWorld.clone()
       u.oeil.value = camera.getWorldPosition(new THREE.Vector3())
       u.sol.value = new THREE.Color(decor.sol)
       u.mur.value = new THREE.Color(decor.mur)
       u.halo.value = decor.halo
       u.hauteurSol.value = hauteurSol
       u.passage.value = k
-      this.feuille.material = this.composer
-      rendu.setRenderTarget(this.somme)
-      if (!k) rendu.clear()
-      rendu.autoClear = false
-      rendu.render(this.feuille, this.objectif)
-      this.faits++
     } finally {
       camera.clearViewOffset()
       scene.background = avant.fond
@@ -166,6 +180,20 @@ export class RenduPhoto {
       rendu.setClearColor(avant.couleur, avant.alpha)
       rendu.setRenderTarget(avant.cible)
     }
+  }
+
+  /** Ajoute au total les lignes `y` à `y + n` de l'image dessinée. */
+  private additionner(y: number, n: number) {
+    const { rendu, somme } = this, cible = rendu.getRenderTarget(), auto = rendu.autoClear
+    this.feuille.material = this.composer
+    somme.scissorTest = true
+    somme.scissor.set(0, y, somme.width, n)
+    rendu.autoClear = false
+    rendu.setRenderTarget(somme)
+    rendu.render(this.feuille, this.objectif)
+    somme.scissorTest = false
+    rendu.autoClear = auto
+    rendu.setRenderTarget(cible)
   }
 
   /** Attend que la carte graphique ait fini : sans cela, les passages s'empilent et elle peut décrocher. */

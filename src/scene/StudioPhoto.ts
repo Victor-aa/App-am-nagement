@@ -23,6 +23,9 @@ export class StudioPhoto {
   private lampes = [0, 1].map(() => new THREE.PointLight('#ffc98a', 0))
   private reglage: Reglage = { van: 'ouvert', portes: [] }
   private traversees: Porte[] = []
+  /** Change avec les meubles, la lumière, les portes et les parois. */
+  private version = 0
+  private cle = ''
   /** Une image est en cours : l'aperçu attend. */
   private occupe = false
 
@@ -32,9 +35,13 @@ export class StudioPhoto {
     s.avecCotes = false
     s.vue.scene.add(...this.lampes)
     s.vue.dessin = () => {
-      cancelAnimationFrame(this.suite)
-      if (this.occupe || !this.vehicule) return
+      if (this.occupe || !this.vehicule) { cancelAnimationFrame(this.suite); return }
       const { width: l, height: h } = s.vue.rendu.domElement
+      // Les petites images remettent la vue exactement comme avant : l'aperçu n'a pas à recommencer.
+      const cle = [l, h, this.version, ...this.camera.matrixWorld.elements.map((x) => x.toFixed(2)), this.camera.fov].join()
+      if (cle === this.cle && this.apercu?.faits) { cancelAnimationFrame(this.suite); if (this.apercu.faits < LISSES) this.affiner(); return }
+      this.cle = cle
+      cancelAnimationFrame(this.suite)
       this.apercu ??= new RenduPhoto(s.vue.rendu, s.vue.scene, l, h, 4)
       this.apercu.taille(l, h)
       this.apercu.faits = 0
@@ -53,7 +60,8 @@ export class StudioPhoto {
     if (a.faits < LISSES) this.suite = requestAnimationFrame(this.affiner)
   }
 
-  private passer(r: RenduPhoto) { r.passer(this.scene.vue.camera as THREE.PerspectiveCamera, this.ambiance, -(this.vehicule?.chargement.position.y ?? 0)) }
+  private get sol() { return -(this.vehicule?.chargement.position.y ?? 0) }
+  private passer(r: RenduPhoto) { r.passer(this.camera, this.ambiance, this.sol) }
 
   async charger(v: Vehicule, octets: ArrayBuffer | null) {
     await this.scene.definirVehicule(v, octets)
@@ -79,13 +87,16 @@ export class StudioPhoto {
 
   eclairer(a: Ambiance) {
     this.ambiance = a
+    this.version++
     this.scene.vue.scene.environmentIntensity = INTENSITE * (a.soir ? 0.3 : 1)
     // Intensité en mm² : la lampe éclaire surtout ce qui l'entoure.
     for (const l of this.lampes) l.intensity = a.soir ? 1.5e6 : 0
     this.scene.vue.demander()
   }
 
-  regler(r: Reglage) {
+  regler(r: Reglage) { this.version++; this.poser(r) }
+
+  private poser(r: Reglage) {
     this.reglage = r
     this.scene.definirMode(MODES[r.van])
     this.scene.definirParois(r.van === 'ouvert' ? null : new Set())
@@ -115,10 +126,9 @@ export class StudioPhoto {
       const debut = performance.now()
       while (r.faits < passages && (r.faits < MINIMUM || performance.now() - debut < PATIENCE)) {
         if (vue.rendu.getContext().isContextLost()) throw new Error('La carte graphique s’est interrompue')
-        this.passer(r)
+        // Rend la main à chaque morceau : l'écran ne se fige pas.
+        await r.passerDoucement(this.camera, this.ambiance, this.sol)
         suivi?.(r.faits / passages)
-        // Rend la main entre deux passages : l'écran ne se fige pas.
-        await r.attendre()
         if (arret?.aborted || vue.detruit) throw new DOMException('Arrêté', 'AbortError')
       }
       return await r.copier()
@@ -137,7 +147,7 @@ export class StudioPhoto {
     const oeil = this.camera.position.clone(), cible = vue.orbite.target.clone(), { fov, aspect } = this.camera
     return () => {
       if (vue.detruit) return
-      this.regler(reglage)
+      this.poser(reglage)
       this.scene.placer(oeil, cible, dedans)
       for (const c of [vue.perspective, vue.interieure]) { c.aspect = aspect; c.updateProjectionMatrix() }
       this.camera.fov = fov
@@ -152,7 +162,7 @@ export class StudioPhoto {
     this.occupe = true
     try {
       for (const [k, p] of prises.entries()) {
-        this.regler(p)
+        this.poser(p)
         this.viser(p.id, l / h)
         await chaque(p, await this.tirer(l, h, PASSAGES, (x) => suivi?.((k + x) / prises.length), arret))
       }
@@ -167,7 +177,7 @@ export class StudioPhoto {
     const { vue } = this.scene, r = new RenduPhoto(vue.rendu, vue.scene, l, h), remettre = this.retenir()
     try {
       try {
-        this.regler(p)
+        this.poser(p)
         this.viser(p.id, l / h)
         for (const f of vue.avantRendu) f()
         while (r.faits < 6) this.passer(r)
