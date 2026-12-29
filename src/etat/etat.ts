@@ -352,6 +352,12 @@ export const changerPoids = (c: ReglagesPoids) => modifierProjet((p) => ({ ...p,
 /** Réglage de l'électricité ; undefined revient à la valeur proposée. */
 export const changerElectricite = (c: ReglagesElectricite) => modifierProjet((p) => ({ ...p, electricite: propre({ ...p.electricite, ...c }) }))
 
+/** Retire un point de la vérification, ou l'y remet. */
+export const mettreDeCote = (cle: string, oui: boolean) => modifierProjet((p) => {
+  const vus = (p.vus ?? []).filter((x) => x !== cle)
+  return { ...p, vus: oui ? [...vus, cle] : vus }
+})
+
 /** Masse du véhicule, lue sur la carte grise ou à la bascule ; undefined l'efface. */
 export function changerMasses(c: Masses) {
   const id = get().projet.vehicule.id

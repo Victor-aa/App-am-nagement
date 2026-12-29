@@ -9,6 +9,7 @@ import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
 import { controlerOuvertures, toutOuvert } from '../modele/ouvertures'
 import { construireMeuble, MODELES, modele, type ModeleMeuble } from '../modele/meublesPrets'
+import { approximations, verifier } from '../modele/verification'
 import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { ecrireJson, type ReponseClaude } from '../plateforme'
@@ -105,6 +106,15 @@ function electricitePourClaude() {
   }
 }
 
+function verificationPourClaude() {
+  const p = get().projet
+  return {
+    // La place, le poids et l'électricité ont déjà leur rubrique.
+    points: verifier(p).filter((c) => c.theme !== 'poids' && c.theme !== 'electricite' && !c.cle.startsWith('place|')).map((c) => ({ niveau: c.niveau, texte: c.texte, conseil: c.aide, repere: c.estime, id_vehicule: c.instance, mis_de_cote: p.vus?.includes(c.cle) || undefined })),
+    estimations: approximations(p).map((a) => a.texte),
+  }
+}
+
 async function ecrireBibliotheque(liste: Meuble[]) {
   await ecrireJson('meubles.json', liste)
   useEtat.setState({ meublesPerso: liste })
@@ -177,6 +187,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       },
       meubles_poses: projet.instances.map((i) => ({ id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, position: i.pos, rotation: i.rotY, modele: i.meuble.modele })),
       problemes_de_placement: alertes(),
+      verification: projetId && verificationPourClaude(),
       poids_et_equilibre: projetId && poidsPourClaude(),
       electricite: projetId && electricitePourClaude(),
       bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),

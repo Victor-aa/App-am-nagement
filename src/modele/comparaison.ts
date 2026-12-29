@@ -34,7 +34,7 @@ export interface PlaceAuSol {
 }
 
 /** Points du meuble dans le véhicule, pièce par pièce, selon ce qui est ouvert. */
-function pointsPieces(i: Instance) {
+export function pointsPieces(i: Instance) {
   const mi = matriceInstance(i), mv = mouvements(i.meuble, i.ouvert)
   return i.meuble.pieces.map((piece) => {
     const m = mi.clone()
@@ -45,7 +45,7 @@ function pointsPieces(i: Instance) {
   })
 }
 
-function enveloppe(pts: Point[]): Point[] {
+export function enveloppe(pts: Point[]): Point[] {
   const l = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const demi = (s: Point[]) => {
     const r: Point[] = []
@@ -62,7 +62,7 @@ function enveloppe(pts: Point[]): Point[] {
   return [...demi(l), ...demi(l.reverse())]
 }
 
-const dedans = (h: Point[], x: number, z: number) => h.every((a, k) => {
+export const dedans = (h: Point[], x: number, z: number) => h.every((a, k) => {
   const b = h[(k + 1) % h.length]
   return (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0
 })

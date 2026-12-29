@@ -65,7 +65,7 @@ const outil = (name, title, description, properties = {}, required = [], lecture
 })
 
 const OUTILS = [
-  outil('voir_amenagement', 'Voir l’aménagement', 'Donne le projet ouvert et la liste des projets, le véhicule et ses cotes intérieures, les meubles posés, ceux de la bibliothèque de l’utilisateur, les matériaux disponibles et les problèmes de placement. À appeler en premier.', {}, [], true),
+  outil('voir_amenagement', 'Voir l’aménagement', 'Donne le projet ouvert et la liste des projets, le véhicule et ses cotes intérieures, les meubles posés, ceux de la bibliothèque de l’utilisateur, les matériaux disponibles, les problèmes de placement et la vérification du projet (portes, passages, gaz, aération, eau). À appeler en premier.', {}, [], true),
   outil('ouvrir_projet', 'Ouvrir un projet', 'Ouvre un projet de la liste donnée par voir_amenagement. Le projet en cours est enregistré avant. À utiliser quand aucun projet n’est ouvert ou quand l’utilisateur nomme un autre projet.', { id: texte('Identifiant du projet') }, ['id']),
   outil('lister_modeles', 'Lister les meubles prêts', 'Liste les modèles paramétrables fournis avec l’application : dimensions limites et options.', {}, [], true),
   outil('lire_meuble', 'Lire un meuble', 'Renvoie toutes les pièces d’un meuble posé, de la bibliothèque ou d’un modèle prêt, avec une image.', { id: texte('Identifiant du meuble') }, ['id'], true),
