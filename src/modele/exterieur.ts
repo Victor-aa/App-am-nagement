@@ -72,7 +72,8 @@ export function rangerDehors(instances: Instance[], v: Vehicule): Instance[] {
       rotY = ANGLES[f]
       if (f === 'arriere') pos[2] = -d.longueur / 2 - p.z - P / 2
       else pos[0] = (f === 'gauche' ? 1 : -1) * (d.largeur / 2 + P / 2) - p.x
-      pos[1] = Math.max(0, Math.min(toit - H, pos[1]))
+      // Sur un van bas, les équerres d'un store le portent au-dessus de la porte, plus haut que le toit.
+      pos[1] = Math.max(0, Math.min(estStore(i.meuble) ? toit : toit - H, pos[1]))
     }
     const net = pos.map(arrondi) as V3
     if (rotY === i.rotY && net.every((x, k) => x === i.pos[k])) return i
@@ -207,9 +208,9 @@ export function verifierDehors(p: Projet): Constat[] {
       })
     }
   }
-  const toit = l.filter((i) => i.meuble.toit), saillie = Math.max(0, ...toit.map((i) => i.pos[1] + i.meuble.taille[1] - hauteurToit(v)))
+  const toit = l.filter((i) => i.meuble.toit), saillie = Math.max(0, ...l.map((i) => i.pos[1] + i.meuble.taille[1] - hauteurToit(v)))
   if (saillie >= 10) res.push({
-    cle: 'dehors|hauteur', theme: 'exterieur', niveau: 'conseil', texte: `Avec ce qui est sur le toit, le van mesure environ ${metres(v.dimensions.hauteur + saillie)} de haut.`,
+    cle: 'dehors|hauteur', theme: 'exterieur', niveau: 'conseil', texte: `Avec ce qui dépasse du toit, le van mesure environ ${metres(v.dimensions.hauteur + saillie)} de haut.`,
     aide: 'Note cette hauteur dans la cabine, pour les parkings et les barrières. Mesure-la une fois tout posé.',
     estime: 'Hauteur du véhicule publiée, plus celle des équipements. D’après les sociétés d’autoroutes (ASFA), ce qui est attaché au toit ne compte pas au péage.',
   })

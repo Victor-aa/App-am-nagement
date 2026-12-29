@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { changerInstance, changerMasses, changerPoids, useEtat } from '../etat/etat'
 import { instancesReelles } from '../modele/adaptation'
 import { avantMinimal, publiee } from '../modele/masses'
+import { dehors } from '../modele/exterieur'
 import { bilanPoids, chassis, NOMS_CHARGES, reglagesPoids, type AlertePoids, type BilanPoids } from '../modele/poids'
 import type { Masses, Projet } from '../modele/types'
 import { Cote, Fenetre, nombre } from './commun'
@@ -121,7 +122,7 @@ function Schema({ projet, b }: { projet: Projet; b: BilanPoids }) {
       {[ch.avant, ch.arriere].flatMap((z) => [1, -1].map((s) => roue((s * d.largeur * 0.95) / 2, z)))}
       <rect className="caisse" x={-demi} y={Y(avant)} width={d.largeur} height={avant - arriere} rx={260} />
       <rect className="plancher" x={-c.largeur / 2} y={Y(c.longueur / 2)} width={c.largeur} height={c.longueur} rx={30} />
-      {instancesReelles(projet).map((i) => <rect key={i.id} className={i.meuble.toit ? 'meuble toit' : 'meuble'} x={-i.meuble.taille[0] / 2} y={-i.meuble.taille[2] / 2} width={i.meuble.taille[0]} height={i.meuble.taille[2]} rx={20}
+      {instancesReelles(projet).map((i) => <rect key={i.id} className={dehors(i.meuble) ? 'meuble toit' : 'meuble'} x={-i.meuble.taille[0] / 2} y={-i.meuble.taille[2] / 2} width={i.meuble.taille[0]} height={i.meuble.taille[2]} rx={20}
         transform={`translate(${X(i.pos[0])} ${Y(i.pos[2])}) rotate(${-i.rotY})`} />)}
       {([['avant', ch.avant], ['arriere', ch.arriere]] as const).map(([nom, z]) => <g key={nom}>
         <line className="axe" x1={-demi} x2={demi} y1={Y(z)} y2={Y(z)} />

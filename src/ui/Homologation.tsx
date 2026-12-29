@@ -136,7 +136,7 @@ export function FicheHomologation({ projet }: { projet: Projet }) {
         <table>
           <thead><tr><th>N°</th><th>Élément</th><th className="n">Largeur × hauteur × profondeur</th><th className="n">Dessous à</th><th className="n">Volume d’eau</th><th className="n">À l’essieu avant</th></tr></thead>
           <tbody>
-            {elements.map((e) => <tr key={e.id}><td>{e.numero}</td><td>{e.nom}{e.toit && ', sur le toit'}</td><td className="n">{e.taille.map(mm).join(' × ')}</td><td className="n">{e.toit ? '' : mm(Math.round(e.pose))}</td><td className="n">{e.litres === null ? '' : `${e.litres} L`}</td><td className="n">{metres(e.essieu)}</td></tr>)}
+            {elements.map((e) => <tr key={e.id}><td>{e.numero}</td><td>{e.nom}{e.toit ? ', sur le toit' : e.flanc && ', à l’extérieur'}</td><td className="n">{e.taille.map(mm).join(' × ')}</td><td className="n">{e.toit ? '' : mm(Math.round(e.pose))}</td><td className="n">{e.litres === null ? '' : `${e.litres} L`}</td><td className="n">{metres(e.essieu)}</td></tr>)}
             {portes.map((d) => <tr key={d.nom}><td /><td>{d.nom}</td><td className="n">{mm(Math.round(d.largeur))} × {mm(Math.round(d.hauteur))}</td><td /><td /><td className="n">{metres(d.essieu)}</td></tr>)}
             {['Sièges avant', ...(r.sieges ? ['Sièges ajoutés, utilisés en roulant'] : [])].map((n) => <tr key={n}><td /><td>{n}</td><td className="n">à mesurer</td><td /><td /><td className="n">à mesurer</td></tr>)}
           </tbody>
@@ -167,7 +167,7 @@ function Plan({ projet, l }: { projet: Projet; l: ElementPlan[] }) {
       {[ch.avant, ch.arriere].flatMap((z) => [-1, 1].map((s) => <rect key={`${s} ${z}`} className="roue" x={s * d.largeur * 0.46 - 95} y={-z - 320} width={190} height={640} rx={60} />))}
       <rect className="caisse" x={-demi} y={-avant} width={d.largeur} height={avant - arriere} rx={220} />
       <rect className="plancher" x={-c.largeur / 2} y={-c.longueur / 2} width={c.largeur} height={c.longueur} />
-      {l.map((e) => { const i = reelles.get(e.id)!; return <rect key={e.id} className={e.toit ? 'meuble toit' : 'meuble'} x={-e.taille[0] / 2} y={-e.taille[2] / 2} width={e.taille[0]} height={e.taille[2]} transform={`translate(${-i.pos[0]} ${-i.pos[2]}) rotate(${-i.rotY})`} /> })}
+      {l.map((e) => { const i = reelles.get(e.id)!; return <rect key={e.id} className={e.toit || e.flanc ? 'meuble toit' : 'meuble'} x={-e.taille[0] / 2} y={-e.taille[2] / 2} width={e.taille[0]} height={e.taille[2]} transform={`translate(${-i.pos[0]} ${-i.pos[2]}) rotate(${-i.rotY})`} /> })}
       {portes?.laterale && <path className="porte" d={`M${(portes.laterale.cote === 'droite' ? 1 : -1) * demi} ${-portes.laterale.z - portes.laterale.largeur / 2}v${portes.laterale.largeur}`} />}
       {portes?.arriere && <path className="porte" d={`M${-portes.arriere.largeur / 2} ${-arriere}h${portes.arriere.largeur}`} />}
       {[ch.avant, ch.arriere].map((z) => <line key={z} className="axe" x1={-demi - 560} x2={demi + 120} y1={-z} y2={-z} />)}

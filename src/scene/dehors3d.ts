@@ -142,9 +142,17 @@ export class Exterieur {
       for (let k = 0; k < n; k++) {
         // Équerres : elles vont chercher la tôle, qui rentre vers le toit.
         const x = 120 + ((L - 240) * k) / (n - 1)
-        for (const y of [H * 0.24, H * 0.76]) {
-          const s = this.peau(f, i.pos[2] + dir * (x - L / 2), i.pos[1] + y), e = Math.max(6, Math.min(260, Number.isFinite(s) ? avant - s + 10 : 40))
-          ajouts.add(bloc([70, 34, e], unie('#c3c8c8', 0.45), [x, y, 1 - e / 2], 2))
+        const z = i.pos[2] + dir * (x - L / 2), gris = unie('#c3c8c8', 0.45)
+        const creux = (y: number) => avant - this.peau(f, z, i.pos[1] + y)
+        const loin = (y: number) => !(creux(y) < 90)
+        for (const y of [H * 0.24, H * 0.76]) if (!loin(y)) ajouts.add(bloc([70, 34, Math.max(6, creux(y) + 10)], gris, [x, y, 1 - Math.max(6, creux(y) + 10) / 2], 2))
+        if (loin(H * 0.76)) {
+          // La tôle s'arrondit déjà vers le toit : l'équerre passe par-dessus et s'y pose.
+          const bas = H * 0.1, bras = 190, t = this.peau('toit', (f === 'gauche' ? 1 : -1) * (avant - bras + 30), z), y = Number.isFinite(t) ? t - i.pos[1] : H * 0.4
+          const haut = Math.max(H * 0.76 + 17, y + 8)
+          ajouts.add(bloc([70, haut - bas, 8], gris, [x, (haut + bas) / 2, -3], 2))
+          ajouts.add(bloc([70, 8, bras], gris, [x, haut - 4, 1 - bras / 2], 2))
+          if (haut - 8 > y) ajouts.add(bloc([70, haut - y, 60], gris, [x, (haut + y) / 2 - 2, 1 - bras + 30], 2))
         }
       }
     } else if (plat && estPorteur(m)) {
