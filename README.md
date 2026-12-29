@@ -15,6 +15,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Adapter à la paroi** : le meuble choisi est recoupé selon la courbe du véhicule ; les pièces recoupées ont leur dessin coté dans les plans de découpe.
 - **Images** : huit points de vue tout prêts ou celui de son choix, quatre ambiances et quatre formats, à enregistrer en JPEG ou à copier. Le rendu est affiné en plusieurs passages, sans soleil ni ombre portée ; le projet n'est pas modifié.
 - **Équipements** : électricité, cuisine, eau, chauffage, avec plusieurs modèles à leurs vraies cotes (batteries de 20 à 300 Ah, cartouches et bouteilles de gaz, jerricans, réservoirs…). Le poids, le prix et l'autonomie suivent le modèle choisi. Chacun apporte à la liste ses câbles, fusibles et raccords, estimés d'après sa puissance et les longueurs indiquées ; à faire vérifier avant de brancher.
+- **Personnages** : une femme ou un homme à sa taille, debout, assis ou allongé. L’application cherche la meilleure place, déplie le lit au besoin et dit ce qui reste au-dessus de la tête ou au bout des pieds, ou ce qui gêne. Ils ne comptent ni dans le poids ni dans les achats.
 - **Poids et équilibre** : charge comparée au maximum de la carte grise, partage entre l'avant et l'arrière, la gauche et la droite, avec l'eau, les passagers et les bagages. Alerte en cas de dépassement ou de déséquilibre.
 - **Solidité** : prévient si une étagère, un plateau, une assise, un sommier ou une latte plie trop ou risque de casser, et propose un appui, une épaisseur ou un autre panneau. Estimation : les vis, les colles, les pieds, les ferrures, les pièces inclinées et la fixation au van ne sont pas vérifiés.
 - **Autonomie électrique** : consommation par jour des appareils placés, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
@@ -57,6 +58,8 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
 
 Les modèles d'équipements (cotes, poids, contenance) sont dans `src/modele/equipements.ts`, leurs dessins dans `src/scene/appareils.ts`. Les prix indicatifs et leurs sources sont dans `src/modele/prix.ts` ; changer `RELEVE` quand ils sont relevés à nouveau.
+
+Les personnages viennent de MakeHuman (CC0) ; `public/personnages/LICENCES.md` dit comment les refaire. Leur squelette et leurs postures sont dans `src/modele/personnage.ts`, partagés par le dessin et la vérification.
 
 Les matériaux d'isolation et d'habillage (épaisseur, poids, conductivité) sont dans `src/modele/habillage.ts`. Le véhicule d'un projet isolé porte les cotes du van fini ; celles d'avant sont dans `vehicule.habille.nu`.
 
