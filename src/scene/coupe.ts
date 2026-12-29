@@ -11,7 +11,33 @@ export interface Coupe {
   avant: number
   /** Passage de roue arrière gardé entier : z et y du centre, rayon. */
   roue: THREE.Vector3
+  /** Découpes des fenêtres, partagées par toutes les matières du véhicule. */
+  trous?: Trous
 }
+
+/** Nombre de découpes que l'image sait faire à la fois. */
+export const TROUS_MAX = 12
+/** Chaque découpe : du véhicule fermé vers son repère (z vers dehors) ; demi-largeur, demi-hauteur, rayon des angles et profondeur. */
+export interface Trous { matrices: THREE.IUniform<THREE.Matrix4[]>; tailles: THREE.IUniform<THREE.Vector4[]>; nombre: THREE.IUniform<number> }
+export const sansTrou = (): Trous => ({
+  matrices: { value: Array.from({ length: TROUS_MAX }, () => new THREE.Matrix4()) }, tailles: { value: Array.from({ length: TROUS_MAX }, () => new THREE.Vector4()) }, nombre: { value: 0 },
+})
+const VIDE = sansTrou()
+const DEVANT = 160
+
+/** Le point, pris portes fermées, tombe-t-il dans une découpe ? Même calcul que dans l'image. */
+export function perce(t: Trous, p: THREE.Vector3) {
+  const q = new THREE.Vector3()
+  for (let i = 0; i < t.nombre.value; i++) {
+    q.copy(p).applyMatrix4(t.matrices.value[i])
+    const { x, y, z: r, w } = t.tailles.value[i]
+    if (q.z > DEVANT || q.z < -w) continue
+    const a = Math.abs(q.x) - x + r, b = Math.abs(q.y) - y + r
+    if (Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) < r) return true
+  }
+  return false
+}
+const IMMOBILE = { value: new THREE.Matrix4() }
 
 /** Hauteur sous laquelle la carrosserie reste en place : le plancher, et l'arrondi de l'aile autour de la roue. */
 export function hauteurGardee(c: Coupe, z: number) {
@@ -33,6 +59,17 @@ const FONCTION = /* glsl */ `
     if (p.y > murs.x) return true;
     if (p.x <= murs.y && -p.x <= murs.z && -p.z <= murs.w - marge) return false;
     return basGarde < .5 || (p.y > 0. && length(p.zy - roue.xy) > roue.z);
+  }
+  varying vec3 vTrou; uniform mat4 trous[${TROUS_MAX}]; uniform vec4 taillesTrous[${TROUS_MAX}]; uniform int nombreTrous;
+  bool perce(vec3 p) {
+    for (int i = 0; i < ${TROUS_MAX}; i++) {
+      if (i >= nombreTrous) break;
+      vec3 q = (trous[i] * vec4(p, 1.)).xyz; vec4 t = taillesTrous[i];
+      if (q.z > ${DEVANT}. || q.z < -t.w) continue;
+      vec2 d = abs(q.xy) - t.xy + t.z;
+      if (length(max(d, 0.)) + min(max(d.x, d.y), 0.) < t.z) return true;
+    }
+    return false;
   }`
 
 const suivies = new WeakMap<THREE.Material, (p: THREE.Vector3) => boolean>()
@@ -45,19 +82,21 @@ const numero = (o: object) => { if (!numeros.has(o)) numeros.set(o, ++dernier); 
 export const decoupe = (m: THREE.Material) => decoupes.get(m)
 
 /** Retire d'une matière ce que la coupe enlève. S'ajoute à ce que la matière change déjà au dessin (son grain). */
-export function couper(m: THREE.Material, c: Coupe, basGarde: { value: number }, marge = 0) {
+/** `ecart` ramène un point d'une porte ouverte à sa place fermée : sa fenêtre part avec elle. */
+export function couper(m: THREE.Material, c: Coupe, basGarde: { value: number }, marge = 0, ecart: { value: THREE.Matrix4 } = IMMOBILE) {
+  const t = c.trous ?? VIDE
   const avantCompile = m.onBeforeCompile, cle = m.customProgramCacheKey.call(m)
   m.onBeforeCompile = (s, r) => {
     avantCompile.call(m, s, r)
-    Object.assign(s.uniforms, { murs: { value: c.murs }, avant: { value: c.avant }, roue: { value: c.roue }, basGarde, marge: { value: marge } })
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoupe;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvCoupe = (modelMatrix * vec4(transformed, 1.)).xyz;')
+    Object.assign(s.uniforms, { murs: { value: c.murs }, avant: { value: c.avant }, roue: { value: c.roue }, basGarde, marge: { value: marge }, ecart, trous: t.matrices, taillesTrous: t.tailles, nombreTrous: t.nombre })
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoupe, vTrou; uniform mat4 ecart;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvCoupe = (modelMatrix * vec4(transformed, 1.)).xyz; vTrou = (ecart * vec4(vCoupe, 1.)).xyz;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${FONCTION}`)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (enleve(vCoupe)) discard;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (enleve(vCoupe) || perce(vTrou)) discard;')
   }
   m.customProgramCacheKey = () => `coupe-${cle}`
-  decoupes.set(m, { cle: `coupe ${numero(basGarde)} ${marge}`, refaire: (x) => couper(x, c, basGarde, marge) })
-  suivies.set(m, (p) => enleve(c, p, basGarde.value > 0.5, marge))
+  decoupes.set(m, { cle: `coupe ${numero(basGarde)} ${marge} ${numero(ecart)}`, refaire: (x) => couper(x, c, basGarde, marge, ecart) })
+  suivies.set(m, (p) => enleve(c, p, basGarde.value > 0.5, marge) || (t.nombre.value > 0 && perce(t, p.clone().applyMatrix4(ecart.value))))
 }
 
 /** Retire ce qui est à moins de `axe` du milieu du véhicule, ou devant `fin` : l'essieu, le tablier. */

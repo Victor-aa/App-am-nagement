@@ -1,4 +1,5 @@
 // Ce qui permet de comparer deux projets : place au sol, couchage, meubles propres à chacun, réglages qui faussent la comparaison.
+import { dehors } from './exterieur'
 import { instancesReelles } from './adaptation'
 import { bilanEauGaz } from './eauGaz'
 import { reglagesElectricite } from './electricite'
@@ -85,7 +86,7 @@ export function placeAuSol(projet: Projet): PlaceAuSol {
         if (dedans(h, (i + 0.5) * px - l / 2, (j + 0.5) * pz - L / 2)) pris[j * nx + i] = 1
   }
   for (const { centre: [x, , z], taille: [a, , b] } of boitesPassages(v)) couvrir([[x - a / 2, z - b / 2], [x + a / 2, z - b / 2], [x + a / 2, z + b / 2], [x - a / 2, z + b / 2]])
-  for (const i of instancesReelles(projet)) if (!i.meuble.toit)
+  for (const i of instancesReelles(projet)) if (!dehors(i.meuble))
     for (const { points } of pointsPieces(i)) if (points.some((p) => p.y < haut)) couvrir(points.map((p) => [p.x, p.z]))
 
   // Plus grand rectangle libre : pour chaque rangée, hauteur libre au-dessus de chaque colonne.

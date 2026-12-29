@@ -1,5 +1,6 @@
 import { Matrix3, Matrix4, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
+import { malPose } from './exterieur'
 import { contourTouche, profilDe, solidesPassages, sommets } from './formes'
 import type { Instance, Piece, Vehicule } from './types'
 
@@ -81,6 +82,13 @@ export interface Alerte { instance: string; texte: string }
 /** Hauteur du toit au-dessus du plancher de chargement. */
 export const hauteurToit = (v: Vehicule) => Math.max(v.chargement.hauteur, v.dimensions.hauteur - v.chargement.position.y)
 
+/** Longueur de toit plat devant la zone de chargement, et largeur du toit de chaque côté au-delà du plafond : ordres de grandeur. */
+const AU_DESSUS_CABINE = 400, ARRONDI_TOIT = 60
+const emprise = (i: Instance) => {
+  const a = (i.rotY * Math.PI) / 180, demi = (Math.abs(Math.sin(a)) * i.meuble.taille[0] + Math.abs(Math.cos(a)) * i.meuble.taille[2]) / 2
+  return { min: i.pos[2] - demi, max: i.pos[2] + demi }
+}
+
 export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   const alertes: Alerte[] = []
   const obbs = new Map(instances.map((i) => [i.id, boites(i)]))
@@ -92,6 +100,7 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   })
   const c = v.chargement
   for (const i of instances) {
+    if (i.meuble.flanc) { for (const texte of malPose(i, v)) alertes.push({ instance: i.id, texte }); continue }
     const mi = matriceInstance(i)
     let haut = 0, long = 0, larg = 0
     for (const p of i.meuble.pieces) {
@@ -104,8 +113,9 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
       }
     }
     if (i.meuble.toit) {
-      // Le toit est plus étroit que les parois : sa largeur utile est celle du haut du véhicule.
-      const b = Math.max(long, larg)
+      // Le toit est plus étroit que les parois : sa largeur utile est celle du haut du véhicule, tôle et arrondi en plus.
+      // Il se prolonge au-dessus de la cabine.
+      const e = emprise(i), b = Math.max(-c.longueur / 2 - e.min, e.max - c.longueur / 2 - AU_DESSUS_CABINE, larg - ARRONDI_TOIT)
       if (b > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du bord du toit de ${Math.round(b)} mm` })
       continue
     }

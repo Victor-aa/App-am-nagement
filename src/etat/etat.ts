@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { vehiculeExemple } from '../modele/exemple'
 import { completerMateriaux, MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
+import { dehors, estStore, faceDe, placeDehors, rangerDehors, tailleAdaptee } from '../modele/exterieur'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { habiller, vehiculeNu } from '../modele/habillage'
@@ -88,8 +89,10 @@ export function dire(texte: string, erreur = false) {
 
 export function modifierProjet(f: (p: Projet) => Projet) {
   const { projet, passe } = get()
-  const n = f(projet)
+  let n = f(projet)
   if (n === projet) return
+  const instances = rangerDehors(n.instances, n.vehicule)
+  if (instances !== n.instances) n = { ...n, instances }
   set({ projet: n, passe: [...passe.slice(-99), projet], futur: [], modifie: true })
 }
 
@@ -141,7 +144,7 @@ export function choisirModele(m: Meuble, v: Variante): Meuble {
 /** Change le modèle ou une option d'un équipement posé : son dos reste contre la paroi, et il ne sort pas du véhicule. */
 export function remplacerEquipement(i: Instance, meuble: Meuble) {
   const pos: V3 = [...i.pos], { largeur, longueur, hauteur } = get().projet.vehicule.chargement
-  if (!meuble.toit && meuble.taille.some((t, a) => t !== i.meuble.taille[a])) {
+  if (!dehors(meuble) && meuble.taille.some((t, a) => t !== i.meuble.taille[a])) {
     const a = (i.rotY * Math.PI) / 180, dz = (meuble.taille[2] - i.meuble.taille[2]) / 2, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a))
     const dans = (v: number, place: number, t: number) => (t > place ? v : Math.max(-(place - t) / 2, Math.min((place - t) / 2, v)))
     pos[0] = dans(pos[0] + Math.sin(a) * dz, largeur, meuble.taille[0] * c + meuble.taille[2] * s)
@@ -186,6 +189,7 @@ export function tournerInstance(id: string) {
   const { projet } = get()
   const i = projet.instances.find((x) => x.id === id)
   if (!i) return
+  if (i.meuble.flanc) { changerInstance(id, { rotY: estStore(i.meuble) ? (faceDe(i) === 'droite' ? 90 : 270) : (i.rotY % 270) + 90, pos: [0, i.pos[1], faceDe(i) === 'arriere' ? 0 : i.pos[2]] }); return }
   const n = { ...i, rotY: (i.rotY + 90) % 360 }
   changerInstance(id, { rotY: n.rotY, meuble: versPortesArriere(i.meuble, n.rotY), pos: aimanter(n, i.pos, projet, false) })
 }
@@ -242,7 +246,8 @@ function placeLibre(m: Meuble, projet: Projet, y: number, auCentre: boolean, fac
   const v = projet.vehicule, c = v.chargement
   const [L, H, P] = m.taille
   const essai = (pos: V3, rotY: number) => {
-    const i: Instance = { id: '?', meuble: m, pos, rotY }
+    // Un panneau posé là où il y a une galerie monte dessus.
+    const [i] = rangerDehors([{ id: '?', meuble: m, pos, rotY }, ...poses], v)
     return controler([...poses, i], v).every((a) => a.instance !== '?') &&
       poses.every((x) => !controler([x, i], v).some((a) => a.texte.startsWith('et')))
   }
@@ -272,11 +277,19 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   const { projet } = get()
   const id = nouvelId('i')
   const mod = modele(m.modele)
+  // Sorti de la bibliothèque à sa taille de départ, un équipement extérieur prend celle qui va sur ce véhicule.
+  const adaptee = mod && m.taille.every((t, a) => t === mod.taille[a]) && tailleAdaptee(m, projet.vehicule, mod.modeles)
+  if (adaptee) m = construireMeuble(mod, projet.materiaux, { id: m.id, nom: m.nom, taille: adaptee.taille, params: { ...m.params, ...('params' in adaptee ? adaptee.params : {}) }, materiaux: m.materiaux })
   const copie: Meuble = { ...structuredClone(m), id: nouvelId('m'), materiauxInclus: undefined }
   const plafond = projet.vehicule.chargement.hauteur
   const y = m.toit ? hauteurToit(projet.vehicule) : Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
   const face = mod?.versArriere ? 180 : 0
-  const place = ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
+  const poses = instancesReelles(projet)
+  const libre = (pos: V3, rotY: number) => {
+    const n = rangerDehors([...poses, { id: '?', meuble: copie, pos, rotY }], projet.vehicule)
+    return controler([n[n.length - 1]], projet.vehicule).length === 0 && poses.every((x) => !controler([x, n[n.length - 1]], projet.vehicule).some((a) => a.texte.startsWith('et')))
+  }
+  const place = m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
   const manque = besoin(m, projet)
@@ -526,21 +539,18 @@ function replacerGens(p: Projet, avant?: Projet): Projet {
   }) }
 }
 
-/** Ce qui est sur le toit suit sa hauteur au-dessus du plancher. */
-const surLeToit = (l: Instance[], v: Vehicule) => l.map((i) => (i.meuble.toit && i.pos[1] !== hauteurToit(v) ? { ...i, pos: [i.pos[0], hauteurToit(v), i.pos[2]] as V3 } : i))
-
 /** L'isolation choisie se reporte dans le nouveau véhicule ; ce qui a été mesuré dans l'ancien, non. */
 export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
   const h = p.vehicule.habille?.choix, sansMesure = (c?: Couche) => c && { ...c, surface: undefined, creux: undefined }
   const v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
-  return replacerGens({ ...p, vehicule: v, instances: surLeToit(p.instances, v) })
+  return replacerGens({ ...p, vehicule: v, instances: rangerDehors(p.instances, v) })
 })
 
 /** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
 export function avecCotes(p: Projet, nu: Vehicule, choix = p.vehicule.habille?.choix): { projet: Projet; bilan: Recalage } {
   const v = habiller(vehiculeNu(nu), choix)
   const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
-  return { projet: replacerGens({ ...p, vehicule: v, instances: surLeToit(bilan.instances, v) }, p), bilan }
+  return { projet: replacerGens({ ...p, vehicule: v, instances: rangerDehors(bilan.instances, v) }, p), bilan }
 }
 
 /** Projet avec cette isolation. Le poids d'habillage saisi à la main cède la place à celui des matériaux. */

@@ -151,6 +151,8 @@ export interface ElementPlan {
   essieu: number
   litres: number | null
   toit: boolean
+  /** Posé contre un côté du van, à l'extérieur. */
+  flanc: boolean
 }
 
 /** Éléments à montrer sur le plan, de l'avant vers l'arrière. Les prises, spots et petits accessoires sont laissés de côté. */
@@ -159,7 +161,7 @@ export function elementsPlan(p: Projet): ElementPlan[] {
   const utile = (i: Instance) => i.meuble.taille[0] * i.meuble.taille[1] * i.meuble.taille[2] >= 2e6 || i.meuble.pieces.some((x) => reservoir(x) || GAZ.test(x.nom))
   return instancesReelles(p).filter(utile).sort((a, b) => b.pos[2] - a.pos[2]).map((i, k) => {
     const eau = i.meuble.pieces.map(reservoir).filter((x) => x !== null)
-    return { numero: k + 1, id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, pose: i.pos[1], essieu: avant - i.pos[2], litres: eau.length ? Math.round(eau.reduce((s, e) => s + e.litres, 0)) : null, toit: !!i.meuble.toit }
+    return { numero: k + 1, id: i.id, nom: i.meuble.nom, taille: i.meuble.taille, pose: i.pos[1], essieu: avant - i.pos[2], litres: eau.length ? Math.round(eau.reduce((s, e) => s + e.litres, 0)) : null, toit: !!i.meuble.toit, flanc: !!i.meuble.flanc }
   })
 }
 

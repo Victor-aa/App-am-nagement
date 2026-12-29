@@ -4,6 +4,7 @@ import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
 import { instancesReelles } from './adaptation'
 import { boitesPassages, largeurA, matriceInstance, matricePiece } from './controles'
+import { dehors } from './exterieur'
 import donnees from './corps.json'
 import { mouvements } from './ouvertures'
 import type { Corps, Instance, Personnage, Posture, Projet, V3, Vehicule } from './types'
@@ -173,7 +174,7 @@ function obstacle(nom: string, m: Matrix4, taille: V3, instance?: string, mou = 
 export function decorDe(p: Projet, lits?: 0 | 1): Decor {
   const obstacles: Obstacle[] = [], bouges: string[] = []
   for (const i of instancesReelles(p) as Instance[]) {
-    if (i.meuble.toit) continue
+    if (dehors(i.meuble)) continue
     const mi = matriceInstance(i), etat: Record<string, number> = { ...i.ouvert }
     if (lits !== undefined) for (const o of i.meuble.ouvertures ?? []) if (o.genre === 'lit' && (etat[o.id] ?? 0) !== lits) { etat[o.id] = lits; bouges.push(i.id) }
     const mv = mouvements(i.meuble, etat)

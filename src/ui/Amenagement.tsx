@@ -7,6 +7,7 @@ import {
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, remplacerEquipement,
 } from '../etat/etat'
+import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
 import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
@@ -30,7 +31,7 @@ import { nomVehicule, Vehicules } from './Vehicules'
 import { ResumeVerification } from './Verification'
 
 const VUES: { v: NomVue; t: string }[] = [
-  { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
+  { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'exterieur', t: 'Extérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
 ]
 const MODES: { v: ModeCarrosserie; t: string }[] = [
   { v: 'pleine', t: 'Pleine' }, { v: 'transparente', t: 'Transparente' }, { v: 'masquee', t: 'Aménagement seul' },
@@ -135,7 +136,12 @@ export function Amenagement() {
       }
       if (!i) return
       const decaler = (dx: number, dy: number, dz: number) => { e.preventDefault(); changerInstance(i.id, { pos: [i.pos[0] + dx, Math.max(0, i.pos[1] + dy), i.pos[2] + dz] }) }
-      if (e.key === 'Delete' || e.key === 'Backspace') supprimerInstance(i.id)
+      // Sur un flanc, les flèches suivent ce qu'on voit de dehors.
+      if (i.meuble.flanc && e.key.startsWith('Arrow')) {
+        const f = faceDe(i), s = e.key === 'ArrowRight' ? pas : e.key === 'ArrowLeft' ? -pas : 0, y = e.key === 'ArrowUp' ? pas : e.key === 'ArrowDown' ? -pas : 0
+        decaler(f === 'arriere' ? -s : 0, y, f === 'droite' ? s : f === 'gauche' ? -s : 0)
+      }
+      else if (e.key === 'Delete' || e.key === 'Backspace') supprimerInstance(i.id)
       else if (e.key === 'Escape') useEtat.setState({ selection: null })
       else if (e.key.toLowerCase() === 'd' && e.ctrlKey) { e.preventDefault(); dupliquerInstance(i.id) }
       else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) tournerInstance(i.id)
@@ -155,9 +161,12 @@ export function Amenagement() {
   }, [])
 
   const regarder = (x: NomVue) => {
-    // On entre dans un véhicule entier ; en ressortant, on retrouve les parois choisies avant.
-    if (x === 'interieur' && enVue.current !== 'interieur') { avantEntree.current = choix; setChoix(null) }
-    else if (x !== 'interieur' && enVue.current === 'interieur') setChoix(avantEntree.current)
+    // De l'intérieur comme de l'extérieur, le véhicule est entier ; ensuite, on retrouve les parois choisies avant.
+    const entier = (n: NomVue) => n === 'interieur' || n === 'exterieur'
+    if (entier(x) && !entier(enVue.current)) avantEntree.current = choix
+    if (x === 'interieur') setChoix(null)
+    else if (x === 'exterieur') { setChoix(new Set()); if (mode !== 'pleine') { setMode('pleine'); scene.current?.definirMode('pleine') } }
+    else if (entier(enVue.current)) setChoix(avantEntree.current)
     // La vue intérieure part des portes arrière : fermées, elles cacheraient tout.
     if (x === 'interieur') setOuvertes((o) => { if (o.arriere) return o; ouvertesEnEntrant.current = true; return { ...o, arriere: true } })
     else if (ouvertesEnEntrant.current) { ouvertesEnEntrant.current = false; setOuvertes((o) => ({ ...o, arriere: false })) }
@@ -387,6 +396,23 @@ function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
   )
 }
 
+const COTES: { v: Exclude<Face, 'toit'>; t: string }[] = [{ v: 'gauche', t: 'Côté conducteur (gauche)' }, { v: 'droite', t: 'Côté passager (droite)' }, { v: 'arriere', t: 'Portes arrière' }]
+/** Place d'un équipement posé sur la carrosserie : elle suit la tôle, il ne reste qu'à le faire glisser. */
+function PositionDehors({ i, position }: { i: Instance; position: (a: number, v: number) => void }) {
+  const m = i.meuble, f = faceDe(i), trou = decoupeDe(m)
+  return (
+    <Section titre="Position">
+      {f !== 'toit' && <Choix nom="Côté" valeur={f} options={estStore(m) ? COTES.slice(0, 2) : COTES} surChange={(v) => changerInstance(i.id, { rotY: angleDe(v), pos: [0, i.pos[1], (v === 'arriere') === (f === 'arriere') ? i.pos[2] : 0] })} />}
+      {(f === 'toit' || f === 'arriere') && <Cote nom="Décalage à gauche" valeur={i.pos[0]} surChange={(v) => position(0, v)} />}
+      {f !== 'toit' && <Cote nom="Hauteur au-dessus du plancher" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />}
+      {f !== 'arriere' && <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />}
+      {f === 'toit' && <button onClick={() => tournerInstance(i.id)}><RotateCw />Tourner de 90°</button>}
+      {trou && <p className="total"><span>Découpe dans la tôle</span><b>{trou.r === trou.l / 2 ? `Ø ${nombre(trou.l)}` : `${nombre(trou.l)} × ${nombre(trou.h)}`} mm</b></p>}
+      {trou && <p className="aide">Suis toujours le gabarit fourni avec l’équipement : il donne aussi l’arrondi des angles et l’épaisseur de paroi admise.</p>}
+    </Section>
+  )
+}
+
 function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }) {
   const { projet } = useEtat()
   const m = i.meuble
@@ -409,7 +435,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   return (
     <aside className="panneau droite">
       <div className="defile">
-        <Section titre="Meuble" action={<button className="lien" onClick={() => useEtat.setState({ selection: null })}>Fermer</button>}>
+        <Section titre={dehors(m) ? 'Équipement extérieur' : 'Meuble'} action={<button className="lien" onClick={() => useEtat.setState({ selection: null })}>Fermer</button>}>
           <Texte nom="Nom" valeur={m.nom} surChange={(nom) => changerInstance(i.id, { meuble: { ...m, nom } })} />
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a) => <li key={a.cle} className={a.niveau === 'grave' ? 'grave' : undefined}>{insecables(a.texte)}</li>)}</ul>}
           {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
@@ -431,13 +457,13 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {ROLES.map((r) => <Choix key={r.cle} nom={r.nom} valeur={m.materiaux![r.cle]} options={panneaux.map((x) => ({ v: x.id, t: x.nom }))}
             surChange={(id) => changerInstance(i.id, { meuble: reconstruire(m, { materiaux: { ...m.materiaux!, [r.cle]: id } }) })} />)}
         </Section>}
-        <Section titre="Position">
+        {dehors(m) ? <PositionDehors i={i} position={position} /> : <Section titre="Position">
           <Cote nom="Décalage à gauche" valeur={i.pos[0]} surChange={(v) => position(0, v)} />
           <Cote nom="Hauteur de pose" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />
           <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />
           <Cote nom="Rotation" valeur={i.rotY} unite="°" pas={15} surChange={(v) => changerInstance(i.id, { rotY: ((v % 360) + 360) % 360 })} />
           <button onClick={() => tournerInstance(i.id)}><RotateCw />Tourner de 90°</button>
-        </Section>
+        </Section>}
         <div className="actions">
           <button className="principal" onClick={() => ouvrirAtelier(m, i.id)}><Hammer />Modifier les pièces dans l’atelier</button>
           {!equipement && <button onClick={() => useEtat.setState({ onglet: 'notice', selection: i.id })}><BookOpen />Voir sa notice de montage</button>}

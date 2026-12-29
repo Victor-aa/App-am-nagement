@@ -38,7 +38,7 @@ export function prixIndicatifMateriau(m: Materiau): number | null {
 export const notePrixMateriau = (m: Materiau) => MATERIAUX[m.id]?.note
 export const prixMateriau = (m: Materiau) => m.prix ?? prixIndicatifMateriau(m)
 
-export const RAYONS = ['Isolation et habillage', 'Quincaillerie', 'Électricité', 'Cuisine', 'Eau', 'Chauffage et sécurité', 'Couchage', 'Autres équipements'] as const
+export const RAYONS = ['Isolation et habillage', 'Quincaillerie', 'Électricité', 'Cuisine', 'Eau', 'Chauffage et sécurité', 'Couchage', 'Extérieur', 'Autres équipements'] as const
 export type Rayon = (typeof RAYONS)[number]
 
 export interface Article {
@@ -68,6 +68,9 @@ interface Regle {
 
 /** Prix du plus petit modèle vendu qui convient ; au-delà du plus grand, pas de prix. */
 const palier = (t: [number, number][]) => (n: number) => t.find(([v]) => v >= n)?.[1] ?? null
+
+/** Pareil, mais au-delà du plus grand modèle son prix sert de repère. */
+const auPlus = (t: [number, number][]) => (n: number) => palier(t)(Math.min(n, t[t.length - 1][0]))
 
 const H2R = 'https://www.h2r-equipements.com/'
 const MCC = 'https://www.mon-camping-car.com/'
@@ -182,6 +185,19 @@ const REGLES: Regle[] = [
   { motif: /^Aérateur de toit/, rayon: 'Chauffage et sécurité', prix: 8.2, note: 'modèle de 28 cm²', source: `${H2R}354-aerateur-de-toit-camping-car-et-fourgon` },
   { motif: /^Grille d’aération \d+ cm²$/, rayon: 'Chauffage et sécurité', prix: 7, note: 'modèle de 42 cm²', source: `${H2R}353-grille-d-aeration-pour-camping-car-et-fourgon` },
   { motif: /^Détecteur de monoxyde/, rayon: 'Chauffage et sécurité', prix: 31, source: `${H2R}759-controle-securite-gaz-pour-camping-car` },
+
+  // Extérieur
+  { motif: new RegExp(`^Fenêtre projetable ${N} × ${N} mm$`), rayon: 'Extérieur', prix: (l, h) => auPlus([[0.107, 261.3], [0.246, 299], [0.258, 329], [0.261, 339], [0.35, 349], [0.358, 329], [0.433, 426], [0.459, 465]])((l * h) / 1e6), source: `${H2R}baies-fenetres-pour-camping-car/4884-dometic-seitz-baie-s7p-projetable.html` },
+  { motif: new RegExp(`^Fenêtre coulissante ${N} × ${N} mm$`), rayon: 'Extérieur', prix: (l, h) => auPlus([[0.15, 169.15], [0.21, 211.65], [0.32, 239], [0.5, 185.99], [0.9, 335.9]])((l * h) / 1e6), source: `${MCC}categorie-baies-coulissantes.html` },
+  { motif: new RegExp(`^Vitre collée ${N} × ${N} mm$`), rayon: 'Extérieur', prix: (l, h) => auPlus([[0.55, 99], [0.751, 129], [0.796, 149], [0.931, 139]])((l * h) / 1e6), note: 'faite pour un modèle de fourgon précis', source: `${H2R}18848-carbest-baie-laterale-arriere-ducato-x250-x290.html` },
+  { motif: new RegExp(`^Store à coffre ${N} m$`), rayon: 'Extérieur', prix: auPlus([[1.85, 699.99], [2.31, 691.99], [2.63, 683.99], [3.08, 759.99], [3.23, 809.99], [3.48, 849.99], [3.75, 889.99], [3.98, 867.99], [4.48, 983.99]]), source: 'https://www.camping-car-plus.com/camping-stores/stores-et-auvents/stores-de-parois-fiamma/store-fiamma-f45s-noir-7638.html' },
+  { motif: new RegExp(`^Store léger ${N} m$`), rayon: 'Extérieur', prix: auPlus([[1.83, 469.99], [2.23, 474.99], [2.53, 499.99], [2.73, 479.99], [3.03, 514.99]]), source: 'https://www.camping-car-plus.com/camping-stores/stores-et-auvents/stores-de-toit-fiamma/store-fiamma-f35-pro-titanium-royal-grey-7688.html' },
+  { motif: new RegExp(`^Galerie de toit ${N} × `), rayon: 'Extérieur', prix: auPlus([[230, 635], [298, 1695]]), note: 'change beaucoup selon le véhicule', source: 'https://www.dometic.com/fr-fr/produit/fca-van-l2-h2-136-wb-high-roof-van-rack-kit-bp' },
+  { motif: /^Barres de toit/, rayon: 'Extérieur', prix: 166, note: 'relevé pour un Kangoo', source: 'https://accessauto4x4.com/en/roof-bars/38911-roof-bars-renault-kangoo-2008-2020-transversal-aluminum-2-bars-100kgs.html' },
+  { motif: new RegExp(`^Panneau solaire souple ${N} W$`), rayon: 'Électricité', prix: auPlus([[105, 179.99], [210, 246]]), source: `${MCC}panneau-solaire-souple-100w-vechline.html` },
+  { motif: /^Mastic d’étanchéité$/, rayon: 'Extérieur', prix: 10.5, source: `${H2R}colle-mastic-pour-camping-car/5725-6076-sika-sikaflex-221.html` },
+  { motif: /^Colle pour vitrage$/, rayon: 'Extérieur', prix: 16.89, source: `${MCC}sikaflex-555-colle-vitrage.html` },
+  { motif: /^Colle de carrosserie$/, rayon: 'Extérieur', prix: 14.9, source: `${H2R}colle-mastic-pour-camping-car/5763-sika-sikaflex-252.html` },
 
   // Couchage : mousse à la découpe, 8 € par m² et par cm d'épaisseur.
   { motif: new RegExp(`^(?:Matelas|Coussin|Dossier).*? ${N} × ${N} × ${N} mm$`), rayon: 'Couchage', note: 'mousse seule, sans housse', prix: (a, b, e) => Math.round(((a * b) / 1e6) * (e / 10) * 8 * 100) / 100, source: 'https://polpal-mousse.fr/products/mousse-polyether-sg35-sur-mesure' },

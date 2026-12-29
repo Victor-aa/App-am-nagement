@@ -1,5 +1,7 @@
 // Petites images des véhicules et des projets, pour l'accueil et le choix du véhicule.
 import * as THREE from 'three'
+import { dehors, faceDe } from '../modele/exterieur'
+import { Exterieur } from './dehors3d'
 import { instancesReelles } from '../modele/adaptation'
 import type { Projet, Vehicule } from '../modele/types'
 import { INTENSITE, studio } from './eclairage'
@@ -28,16 +30,19 @@ async function dessiner(v: Vehicule, octets: ArrayBuffer | null, projet: Projet 
   const { x, y, z } = v.chargement.position
   modele.position.set(-x, -y, -z)
   const caisse = new THREE.Group().add(modele)
-  const peau = new Carrosserie(caisse, v)
+  const peau = new Carrosserie(caisse, v), exterieur = new Exterieur(peau, null, v), retirees = new Set<Paroi>(['toit', 'droite', 'arriere'])
+  const instances = projet ? instancesReelles(projet) : []
   tout.add(caisse)
-  for (const i of projet ? instancesReelles(projet) : []) {
+  for (const i of instances) {
+    if (dehors(i.meuble) && retirees.has(faceDe(i))) continue
     const g = groupeMeuble(i.meuble, projet!.materiaux)
     ouvrirGroupe(g, i.meuble, i.ouvert)
-    placerGroupe(g, i)
+    if (dehors(i.meuble)) { exterieur.habiller(g, i, instances); ouvrirGroupe(g, i.meuble, i.ouvert) } else placerGroupe(g, i)
     tout.add(g)
   }
+  exterieur.percer(instances)
   // Un projet se montre ouvert, vu de l'arrière droit ; un véhicule à choisir se montre entier, vu de l'avant.
-  if (projet) peau.retirer(new Set<Paroi>(['toit', 'droite', 'arriere']))
+  if (projet) peau.retirer(retirees)
   scene.add(tout)
   try {
     const d = v.dimensions, c = v.chargement

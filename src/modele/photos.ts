@@ -72,10 +72,10 @@ export function portesTraversees(v: Vehicule, meubles: Boite | null): Porte[] {
 }
 
 /** Où se place l'appareil photo pour une prise de vue. */
-export function regardDe(id: string, v: Vehicule, aspect: number, meubles: Boite | null = null): Regard {
+export function regardDe(id: string, v: Vehicule, aspect: number, meubles: Boite | null = null, dehors: Boite | null = null): Regard {
   const brut = boites(v)
-  // Un tiroir sorti du van ou un panneau sur le toit reste dans l'image.
-  const van = reunir(brut.van, meubles), zone = reunir(brut.zone, meubles && { min: meubles.min, max: [meubles.max[0], Math.min(meubles.max[1], brut.van.max[1]), meubles.max[2]] })
+  // Un tiroir sorti du van ou ce qui est posé sur la carrosserie reste dans l'image.
+  const van = reunir(reunir(brut.van, meubles), dehors), zone = reunir(brut.zone, meubles && { min: meubles.min, max: [meubles.max[0], Math.min(meubles.max[1], brut.van.max[1]), meubles.max[2]] })
   const { hauteur: H, longueur: P } = v.chargement
   // Un grand angle garde à peu près la même largeur de champ dans tous les formats.
   const large = Math.min(74, (Math.atan(Math.tan((42 * Math.PI) / 180) / aspect) * 360) / Math.PI)

@@ -1,12 +1,15 @@
 import * as THREE from 'three'
 import { instanceReelle } from '../modele/adaptation'
 import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../modele/controles'
+import { dehors, faceDe, rangerDehors } from '../modele/exterieur'
 import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
+import { cadrer, boites } from '../modele/photos'
 import type { Axe, Instance, Materiau, Meuble, Personnage, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite } from './cotes'
 import type { Etat } from '../modele/ouvertures'
 import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
+import { Exterieur } from './dehors3d'
 import { groupePersonnage } from './personnage3d'
 import { Poignees } from './Poignees'
 import { Portes, type Porte } from './portes3d'
@@ -109,6 +112,7 @@ export class SceneAmenagement {
   private choix: ReadonlySet<Paroi> | null = null
   private retirees = ''
   private portes: Portes | null = null
+  private exterieur: Exterieur | null = null
   private ouvertes: Record<Porte, boolean> = { laterale: false, arriere: false }
   private interieur = false
   avecCotes = true
@@ -174,8 +178,10 @@ export class SceneAmenagement {
     const g = new THREE.Group()
     modele.position.set(-x, -y, -z)
     g.add(modele)
-    this.portes = new Portes(modele, () => this.vue.demander())
-    this.carrosserie = new Carrosserie(g, v)
+    this.portes = new Portes(modele, () => { this.suivrePortes(); this.vue.demander() })
+    this.carrosserie = new Carrosserie(g, v, this.portes.ecarts)
+    this.exterieur = new Exterieur(this.carrosserie, this.portes, v)
+    if (this.projet) { for (const i of this.projet.instances) if (dehors(i.meuble)) this.dessiner(i); this.exterieur.percer(this.projet.instances) }
     this.carrosserie.appliquer(this.mode)
     this.vue.scene.add(g)
     this.retirees = '?'
@@ -243,11 +249,29 @@ export class SceneAmenagement {
 
   private majParois(centre: THREE.Vector3) {
     const p = this.choix ?? (this.interieur ? new Set<Paroi>() : paroisGenantes(this.vue.camera, centre))
+    // On ne travaille pas sur une fenêtre dont la paroi vient de disparaître.
+    const choisi = !this.choix && this.projet?.instances.find((i) => i.id === this.selection && dehors(i.meuble))
+    if (choisi) (p as Set<Paroi>).delete(faceDe(choisi))
     const cle = [...p].join()
     if (cle === this.retirees) return
     this.retirees = cle
     this.carrosserie?.retirer(p)
+    this.retireesVues = p
+    this.montrerDehors()
     this.rappels.parois(p)
+  }
+
+  private retireesVues: ReadonlySet<Paroi> = new Set()
+  /** Ce qui est posé dehors part avec sa paroi, sauf ce qui est choisi. */
+  private montrerDehors() {
+    for (const i of this.projet?.instances ?? []) {
+      const g = this.groupes.get(i.id)
+      if (g && dehors(i.meuble)) g.groupe.visible = i.id === this.selection || (this.mode !== 'masquee' && !this.retireesVues.has(faceDe(i)))
+    }
+  }
+  private suivrePortes() {
+    for (const i of this.projet?.instances ?? []) if (i.meuble.flanc) { const g = this.groupes.get(i.id); if (g) this.exterieur?.placer(g.groupe, i.id) }
+    if (this.selection && this.projet?.instances.some((i) => i.id === this.selection && i.meuble.flanc)) this.habillerSelection()
   }
 
   definirPorte(p: Porte, ouverte: boolean) {
@@ -260,10 +284,11 @@ export class SceneAmenagement {
     if (devant && !ouverte) this.vue.entrer(new THREE.Vector3(oeil.x, oeil.y, -c.longueur / 2 + 400), this.vue.interieure.getWorldDirection(new THREE.Vector3()))
   }
 
-  /** Place occupée par les meubles tels qu'ils sont ouverts, ou null sans meuble. */
-  etendue(): THREE.Box3 | null {
+  /** Place occupée par les meubles tels qu'ils sont ouverts, ou par ce qui est posé dehors ; null s'il n'y a rien. */
+  etendue(surLeVan = false): THREE.Box3 | null {
     const b = new THREE.Box3()
-    for (const { groupe } of this.groupes.values()) {
+    for (const { groupe, meuble } of this.groupes.values()) {
+      if (dehors(meuble) !== surLeVan) continue
       groupe.updateWorldMatrix(true, true)
       for (const o of groupe.children) if (o.name !== 'ombre') b.expandByObject(o)
     }
@@ -282,9 +307,21 @@ export class SceneAmenagement {
     this.interieur = vue === 'interieur'
     this.retirees = '?'
     const c = this.projet?.vehicule.chargement
+    if (vue === 'exterieur' && this.projet) { this.regarderDehors(this.projet); return }
     if (!this.interieur || !c) { this.vue.regarder(vue); this.habillerSelection(); return }
     // Debout quand la hauteur le permet, sinon à hauteur d'une personne assise ou accroupie.
     this.vue.entrer(new THREE.Vector3(0, Math.min(1600, c.hauteur * 0.78), -c.longueur / 2 - 150), new THREE.Vector3(0, -0.16, 1))
+    this.habillerSelection()
+  }
+
+  /** Le van entier, vu de trois quarts du côté de ce qui est choisi, sinon du côté du store ou de la porte latérale. */
+  private regarderDehors(p: Projet) {
+    const v = p.vehicule, l = p.instances.filter((i) => dehors(i.meuble)), i = l.find((x) => x.id === this.selection) ?? l.find((x) => x.meuble.modele === 'eqstore') ?? l.find((x) => x.meuble.flanc)
+    const f = i ? faceDe(i) : 'droite', b = this.etendue(true), { van } = boites(v), cam = this.vue.perspective
+    const boite = b ? { min: van.min.map((x, k) => Math.min(x, b.min.getComponent(k))) as V3, max: van.max.map((x, k) => Math.max(x, b.max.getComponent(k))) as V3 } : van
+    const depuis: V3 = f === 'arriere' ? [-0.75, 0.3, -1] : f === 'toit' ? [-1, 0.75, 0.8] : [f === 'gauche' ? 1.05 : -1.05, 0.3, 0.85]
+    const r = cadrer(boite, depuis, cam.fov, cam.aspect, 1.02)
+    this.vue.placer(new THREE.Vector3(...r.oeil), new THREE.Vector3(...r.cible))
     this.habillerSelection()
   }
 
@@ -308,19 +345,22 @@ export class SceneAmenagement {
     this.mode = m
     this.carrosserie?.appliquer(m)
     if (this.ombre) this.ombre.visible = m !== 'masquee'
+    this.montrerDehors()
     for (const b of this.reperes) b.visible = this.repereVisible
     this.vue.demander()
   }
 
   synchroniser(projet: Projet, selection: string | null) {
     this.projet = projet
-    this.selection = selection
+    if (this.selection !== selection) { this.selection = selection; this.retirees = '?' }
     const vus = new Set<string>()
     for (const i of projet.instances) {
       vus.add(i.id)
       this.dessiner(i)
     }
-    for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id) }
+    for (const [id, g] of this.groupes) if (!vus.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.groupes.delete(id); this.exterieur?.oublier(id) }
+    this.exterieur?.percer(projet.instances)
+    this.montrerDehors()
     this.decor = projet.personnages?.length ? decorDe(projet) : null
     const presents = new Set((projet.personnages ?? []).map((p) => p.id))
     for (const [id, g] of this.gens) if (!presents.has(id)) { this.vue.scene.remove(g.groupe); liberer(g.groupe); this.gens.delete(id) }
@@ -397,8 +437,23 @@ export class SceneAmenagement {
       this.groupes.set(i.id, g)
       this.vue.scene.add(g.groupe)
     }
+    if (dehors(meuble)) {
+      if (!this.exterieur) { placerGroupe(g.groupe, i); return }
+      this.exterieur.habiller(g.groupe, i, this.provisoires(i))
+      // Les pieds d'un store descendent jusqu'au sol, qui dépend de sa hauteur.
+      ouvrirGroupe(g.groupe, meuble, g.ouvert)
+      return
+    }
     placerGroupe(g.groupe, i)
     this.poserOmbre(g.groupe, meuble, i.pos[1])
+  }
+
+  /** Les équipements du projet, dont un en cours de déplacement. */
+  private provisoires = (i: Instance) => this.projet!.instances.map((x) => (x.id === i.id ? i : x))
+  /** Où un meuble est dessiné : ce qui est dehors suit la tôle. */
+  private matriceVue(i: Instance) {
+    const g = dehors(i.meuble) ? this.groupes.get(i.id) : undefined
+    return g ? g.groupe.matrix.clone() : matriceInstance(i)
   }
 
   /** Ombre de contact au pied du meuble ; elle s'efface dès qu'il est accroché en hauteur. */
@@ -453,8 +508,8 @@ export class SceneAmenagement {
       return
     }
     ;(this.contour.material as THREE.LineBasicMaterial).opacity = 1
-    const m = matriceInstance(i)
-    const t = new THREE.Vector3(...i.meuble.taille)
+    const m = this.matriceVue(i)
+    const t = new THREE.Vector3(...i.meuble.taille), surLeVan = dehors(i.meuble)
     this.contour.box.set(new THREE.Vector3(), t)
     this.contour.matrixAutoUpdate = false
     const centre = t.clone().multiplyScalar(0.5)
@@ -462,9 +517,9 @@ export class SceneAmenagement {
     // Box3Helper recalcule sa matrice depuis sa boîte : on la fige sur la nôtre.
     this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
     this.poignees.montrer(this.interieur ? null : t, m)
-    this.poigneeHaut.visible = !this.interieur
+    this.poigneeHaut.visible = !this.interieur && !surLeVan
     this.poigneeHaut.position.set(i.pos[0], i.pos[1] + t.y + 130, i.pos[2])
-    if (this.avecCotes && !this.interieur) this.lignes.add(...cotesBoite(t, m, 70), ...this.ecarts(i))
+    if (this.avecCotes && !this.interieur) this.lignes.add(...cotesBoite(t, m, 70), ...(surLeVan ? [] : this.ecarts(i)))
     this.vue.demander()
   }
 
@@ -496,7 +551,7 @@ export class SceneAmenagement {
   private get prises() { return [...this.groupes.values(), ...this.gens.values()].map((g) => g.groupe) }
 
   private cibleSous(e: MouseEvent): { id: string | null; piece?: string } {
-    const t = this.vue.rayon(e).intersectObjects(this.prises, true).find((x) => (x.object as THREE.Mesh).isMesh)
+    const t = this.vue.rayon(e).intersectObjects(this.prises.filter((g) => g.visible), true).find((x) => (x.object as THREE.Mesh).isMesh)
     // Un meuble caché derrière la carrosserie ne se laisse pas attraper.
     if (t && this.mode === 'pleine' && this.carrosserie && this.carrosserie.distance(this.vue.lanceur) < t.distance - 5) return { id: null }
     for (let o: THREE.Object3D | null = t?.object ?? null; o; o = o.parent) if (o.userData.instance) return { id: o.userData.instance, piece: t!.object.userData.piece }
@@ -517,7 +572,8 @@ export class SceneAmenagement {
     el.setPointerCapture(e.pointerId)
     let plan: THREE.Plane
     const pos = new THREE.Vector3(...i.pos)
-    if (vertical || Math.abs(this.vue.lanceur.ray.direction.y) < 0.12) {
+    if ('meuble' in i && i.meuble.flanc) plan = new THREE.Plane().setFromNormalAndCoplanarPoint(faceDe(i) === 'arriere' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), this.pointTouche(id) ?? pos)
+    else if (vertical || Math.abs(this.vue.lanceur.ray.direction.y) < 0.12) {
       const n = this.vue.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
       plan = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos)
     } else {
@@ -541,7 +597,12 @@ export class SceneAmenagement {
     if (q) { this.glisserPersonnage(q, g, p); return }
     const i = this.projet.instances.find((x) => x.id === g.id)
     if (!i) return
-    if (g.vertical && i.meuble.toit) g.pos = i.pos
+    if (i.meuble.flanc) g.pos = this.glisserFlanc(i, p, e.altKey)
+    else if (i.meuble.toit) {
+      // Le long du toit ; il se recentre tout seul près du milieu.
+      const pas = (x: number) => (e.altKey ? Math.round(x) : Math.round(x / 10) * 10)
+      g.pos = Math.abs(g.plan.normal.y) > 0.9 ? [!e.altKey && Math.abs(p.x) < AIMANT ? 0 : pas(p.x), i.pos[1], pas(p.z)] : i.pos
+    }
     else if (g.vertical) {
       let y = Math.max(0, p.y)
       if (!e.altKey) {
@@ -554,9 +615,28 @@ export class SceneAmenagement {
       // En vue de côté, le plan de glissement est vertical : le meuble garde sa hauteur.
       g.pos = aimanter(i, [Math.abs(g.plan.normal.x) > 0.9 ? i.pos[0] : p.x, i.pos[1], Math.abs(g.plan.normal.z) > 0.9 ? i.pos[2] : p.z], this.projet, e.altKey)
     }
-    const provisoire = { ...i, pos: g.pos }
+    const provisoire = this.ranger({ ...i, pos: g.pos })
     this.dessiner(provisoire)
+    if (dehors(i.meuble)) this.exterieur?.percer(this.projet.instances)
     this.habiller(provisoire)
+  }
+
+  private ranger = (i: Instance) => (dehors(i.meuble) ? rangerDehors(this.provisoires(i), this.projet!.vehicule).find((x) => x.id === i.id)! : i)
+  private pointTouche = (id: string) => this.vue.lanceur.intersectObject(this.groupes.get(id)!.groupe, true)[0]?.point
+  /** Une fenêtre ou un store glisse dans le plan de sa paroi, et s'aligne sur les autres. */
+  private glisserFlanc(i: Instance, p: THREE.Vector3, libre: boolean): V3 {
+    const f = faceDe(i), k = f === 'arriere' ? 0 : 2, [L, H] = i.meuble.taille, r: V3 = [i.pos[0], p.y, i.pos[2]]
+    r[k] = p.getComponent(k)
+    if (libre) return r.map(Math.round) as V3
+    const coller = (x: number, demi: number, cibles: { centre: number; demi: number }[]) => {
+      let mieux = AIMANT / 2, val = Math.round(x / 10) * 10
+      for (const c of cibles) for (const t of [c.centre, c.centre + c.demi - demi, c.centre - c.demi + demi]) if (Math.abs(t - x) < mieux) { mieux = Math.abs(t - x); val = t }
+      return val
+    }
+    const autres = this.projet!.instances.filter((x) => x.id !== i.id && x.meuble.flanc && x.meuble.modele === i.meuble.modele)
+    r[1] = coller(r[1] + H / 2, H / 2, autres.map((x) => ({ centre: x.pos[1] + x.meuble.taille[1] / 2, demi: x.meuble.taille[1] / 2 }))) - H / 2
+    r[k] = coller(r[k], L / 2, autres.filter((x) => faceDe(x) === 'arriere' === (f === 'arriere')).map((x) => ({ centre: x.pos[k], demi: x.meuble.taille[0] / 2 })))
+    return r
   }
 
   /** Un personnage suit la souris et se pose sur ce qu'il trouve dessous : plancher, siège ou matelas. */
@@ -603,8 +683,9 @@ export class SceneAmenagement {
     if (axe === 1 && signe < 0) pos[1] = Math.max(0, pos[1] - ecart)
     const net = pos.map((x) => Math.round(x * 10) / 10) as V3
     if (fin) { this.rappels.appliquerTaille(i.id, meuble, net); return }
-    const provisoire = { ...i, meuble, pos: net }
+    const provisoire = this.ranger({ ...i, meuble, pos: net })
     this.dessiner(provisoire)
+    if (dehors(meuble)) this.exterieur?.percer(this.projet!.instances)
     this.habiller(provisoire)
   }
 

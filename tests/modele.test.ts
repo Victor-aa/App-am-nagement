@@ -74,7 +74,8 @@ describe('ouvertures', () => {
         for (let i = 0; i < boites.length; i++) {
           const pts = boites[i]
           const bas = pts.center.y - pts.halfSize.dot(new Vector3(...[0, 1, 2].map((k) => Math.abs(pts.rotation.elements[k * 3 + 1])) as V3))
-          expect(bas, `${b.pieces[i].nom} sous le plancher`).toBeGreaterThan(-0.1)
+          // Un store est accroché en haut du van : sa barre descend plus bas que lui.
+          if (!b.flanc) expect(bas, `${b.pieces[i].nom} sous le plancher`).toBeGreaterThan(-0.1)
           for (let j = i + 1; j < boites.length; j++)
             expect(boites[i].intersectsOBB(boites[j]), `${b.pieces[i].nom} et ${b.pieces[j].nom} (${Object.keys(etat)})`).toBe(false)
         }

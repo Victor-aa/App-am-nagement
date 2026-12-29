@@ -1,5 +1,6 @@
 import { Matrix3, Matrix4, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
+import { dehors } from './exterieur'
 import { coins } from './etirer'
 import { sommets } from './formes'
 import { largeurA, matriceInstance, matricePiece, type Alerte } from './controles'
@@ -102,6 +103,7 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
   }))
   const c = v.chargement
   for (const i of instances) {
+    if (dehors(i.meuble)) continue
     const mi = matriceInstance(i)
     for (const o of i.meuble.ouvertures ?? []) {
       let obstacle = ''

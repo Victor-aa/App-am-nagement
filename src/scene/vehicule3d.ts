@@ -10,7 +10,7 @@ import { ajusterInterieur } from './interieur3d'
 import { dessinerMaquette } from './maquette3d'
 import { grainer } from './grain'
 import { distanceVisible, type Porte } from './portes3d'
-import { bande, borner, couper, hauteurGardee, LOIN, peau, type Coupe, type Points } from './coupe'
+import { bande, borner, couper, hauteurGardee, LOIN, peau, sansTrou, TROUS_MAX, type Coupe, type Points } from './coupe'
 import { largeurA } from '../modele/controles'
 
 const draco = new DRACOLoader()
@@ -107,11 +107,53 @@ const HABILLAGE = /carrosserie|toit|vitrages|plafond|parois|porte/i
 /** Dessous et creux du véhicule : cachés quand la carrosserie est transparente, ils ne servent qu'à la rendre pleine. */
 const DESSOUS = (nom: string, matiere: string) => matiere === 'passage' || (matiere === 'joint' && /carrosserie|plancher/i.test(nom))
 
+/** Hauteur de la tôle sur une face, relevée une fois pour toutes sur une grille. */
+class Relief {
+  private static PAS = 12
+  private nu: number
+  private nv: number
+  private grille: Float32Array
+  private cadre: [number, number, number, number]
+  constructor(cadre: [number, number, number, number]) {
+    this.cadre = cadre
+    this.nu = Math.ceil((cadre[1] - cadre[0]) / Relief.PAS) + 1
+    this.nv = Math.ceil((cadre[3] - cadre[2]) / Relief.PAS) + 1
+    this.grille = new Float32Array(this.nu * this.nv).fill(-Infinity)
+  }
+  ajouter(g: THREE.BufferGeometry, m: THREE.Matrix4, [ia, ib, ic, sens]: [number, number, number, number]) {
+    const pos = g.getAttribute('position'), index = g.index, p = new THREE.Vector3(), pts = new Float32Array(pos.count * 3), { PAS } = Relief, [u0, , v0] = this.cadre
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(m)
+      pts[i * 3] = (p.getComponent(ia) - u0) / PAS; pts[i * 3 + 1] = (p.getComponent(ib) - v0) / PAS; pts[i * 3 + 2] = sens * p.getComponent(ic)
+    }
+    const n = index ? index.count : pos.count
+    for (let t = 0; t < n; t += 3) {
+      const i = (index ? index.getX(t) : t) * 3, j = (index ? index.getX(t + 1) : t + 1) * 3, k = (index ? index.getX(t + 2) : t + 2) * 3
+      if (pts[i + 2] < 0 && pts[j + 2] < 0 && pts[k + 2] < 0) continue
+      const xa = pts[i], xb = pts[j], xc = pts[k], ya = pts[i + 1], yb = pts[j + 1], yc = pts[k + 1], aire = (xb - xa) * (yc - ya) - (xc - xa) * (yb - ya)
+      if (Math.abs(aire) < 1e-9) continue
+      const a1 = Math.min(this.nu - 1, Math.floor(Math.max(xa, xb, xc))), b1 = Math.min(this.nv - 1, Math.floor(Math.max(ya, yb, yc)))
+      for (let y = Math.max(0, Math.ceil(Math.min(ya, yb, yc))); y <= b1; y++) for (let x = Math.max(0, Math.ceil(Math.min(xa, xb, xc))); x <= a1; x++) {
+        const u = ((x - xa) * (yc - ya) - (xc - xa) * (y - ya)) / aire, v = ((xb - xa) * (y - ya) - (x - xa) * (yb - ya)) / aire
+        if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue
+        const h = pts[i + 2] + u * (pts[j + 2] - pts[i + 2]) + v * (pts[k + 2] - pts[i + 2]), c = y * this.nu + x
+        if (h > this.grille[c]) this.grille[c] = h
+      }
+    }
+  }
+  lire(u: number, v: number) {
+    const x = Math.round((u - this.cadre[0]) / Relief.PAS), y = Math.round((v - this.cadre[2]) / Relief.PAS)
+    const h = x < 0 || y < 0 || x >= this.nu || y >= this.nv ? -Infinity : this.grille[y * this.nu + x]
+    return h > 0 ? h : NaN
+  }
+}
+
 /** Carrosserie dont on retire des parois, comme une maison de poupée. La cabine, l'avant et les bas de caisse restent entiers. */
 export class Carrosserie {
   readonly groupe: THREE.Group
   private coupe: Coupe
-  private meshes: { mesh: THREE.Mesh; nom: string; libre: boolean; habillage: boolean; origine: THREE.Material[] }[] = []
+  private meshes: { mesh: THREE.Mesh; nom: string; libre: boolean; habillage: boolean; origine: THREE.Material[]; ecart?: { value: THREE.Matrix4 } }[] = []
+  private reliefs = new Map<Paroi, Relief>()
   private v: Vehicule
   private mode: ModeCarrosserie = 'pleine'
   private parois: ReadonlySet<Paroi> = new Set()
@@ -124,7 +166,8 @@ export class Carrosserie {
   private fermee = false
   private tranches: { mesh: THREE.Mesh; visible: () => boolean }[] = []
 
-  constructor(groupe: THREE.Group, v: Vehicule) {
+  /** `ecarts` : battants des portes, avec ce qui les ramène à leur place fermée. */
+  constructor(groupe: THREE.Group, v: Vehicule, ecarts?: ReadonlyMap<THREE.Object3D, { value: THREE.Matrix4 }>) {
     this.groupe = groupe
     this.v = v
     groupe.updateWorldMatrix(true, true)
@@ -132,8 +175,8 @@ export class Carrosserie {
     groupe.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
-      let nom = ''
-      for (let p: THREE.Object3D | null = mesh; p && p !== groupe; p = p.parent) nom += `|${p.name}`
+      let nom = '', ecart: { value: THREE.Matrix4 } | undefined
+      for (let p: THREE.Object3D | null = mesh; p && p !== groupe; p = p.parent) { nom += `|${p.name}`; ecart ??= ecarts?.get(p) }
       const origine = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
         const c = m.clone()
         c.side = THREE.DoubleSide
@@ -142,7 +185,7 @@ export class Carrosserie {
         return c
       })
       mesh.raycast = () => {}
-      this.meshes.push({ mesh, nom, libre: JAMAIS_COUPE.test(nom), habillage: !nommes || HABILLAGE.test(nom), origine })
+      this.meshes.push({ mesh, nom, libre: JAMAIS_COUPE.test(nom), habillage: !nommes || HABILLAGE.test(nom), origine, ecart })
     })
     this.coupe = this.preparerCoupe()
     if (!v.perso) {
@@ -175,7 +218,7 @@ export class Carrosserie {
       const r = (pneu.max.y - pneu.min.y) / 2, y = pneu.min.y + r
       roue.set(pneu.min.z + r, y, passage.isEmpty() ? r * 1.2 + 45 : passage.max.y - y + 45)
     }
-    return { murs: new THREE.Vector4(LOIN, LOIN, LOIN, LOIN), avant, roue }
+    return { murs: new THREE.Vector4(LOIN, LOIN, LOIN, LOIN), avant, roue, trous: sansTrou() }
   }
 
   private fermer() {
@@ -247,7 +290,7 @@ export class Carrosserie {
 
   appliquer(mode: ModeCarrosserie) {
     this.mode = mode
-    for (const { mesh, nom, libre, habillage, origine } of this.meshes) {
+    for (const { mesh, nom, libre, habillage, origine, ecart } of this.meshes) {
       // Masquée : l'aménagement reste seul, sans roues ni cabine.
       mesh.visible = mode !== 'masquee' && !(mode === 'transparente' && !this.v.perso && DESSOUS(nom, origine[0].name))
       const mats = origine.map((o) => {
@@ -255,7 +298,7 @@ export class Carrosserie {
         if (!this.v.perso) grainer(m)
         if (!libre) {
           const arriere = /portes_arriere/i.test(nom)
-          couper(m, this.coupe, arriere ? this.bas.arriere : /porte_laterale/i.test(nom) ? this.bas.laterale : this.bas.caisse, arriere ? 700 : 0)
+          couper(m, this.coupe, arriere ? this.bas.arriere : /porte_laterale/i.test(nom) ? this.bas.laterale : this.bas.caisse, arriere ? 700 : 0, ecart)
         }
         if (mode === 'transparente' && !this.v.perso) {
           if (/roues/i.test(nom)) borner(m, this.creux.axe, LOIN)
@@ -275,6 +318,35 @@ export class Carrosserie {
   }
 
   private montrerTranches() { for (const t of this.tranches) t.mesh.visible = this.mode === 'pleine' && t.visible() }
+
+  /** Découpes des fenêtres et des lanterneaux. */
+  percer(l: { matrice: THREE.Matrix4; taille: THREE.Vector4 }[]) {
+    const t = this.coupe.trous!
+    t.nombre.value = Math.min(TROUS_MAX, l.length)
+    l.slice(0, TROUS_MAX).forEach((x, k) => { t.matrices.value[k].copy(x.matrice); t.tailles.value[k].copy(x.taille) })
+  }
+
+  /** Faux pour un modèle sans tôle reconnue. */
+  get connue() { return this.meshes.some((m) => m.habillage) }
+
+  /** Sortie de la tôle, portes fermées, au point (u, v) de la face : (z, y) sur un flanc, (x, z) sur le toit, (x, y) à l'arrière. NaN s'il n'y en a pas. */
+  relief(face: Paroi, u: number, v: number): number {
+    let r = this.reliefs.get(face)
+    if (!r) {
+      const ecartes = /chrome|feu|plaque|lettres|optique|phare|reflecteur|interieur|garniture/
+      const tole = this.meshes.filter((m) => m.habillage && !/_habillage|parois|plafond|roues/i.test(m.nom) && !ecartes.test(m.origine[0].name))
+      const { largeur: l, longueur: g, hauteur: h } = this.v.dimensions, p = this.v.chargement.position
+      const cadres: Record<Paroi, [number, number, number, number]> = {
+        gauche: [-g / 2 - p.z, g / 2 - p.z, -p.y, h - p.y], droite: [-g / 2 - p.z, g / 2 - p.z, -p.y, h - p.y],
+        toit: [-l / 2 - p.x, l / 2 - p.x, -g / 2 - p.z, g / 2 - p.z], arriere: [-l / 2 - p.x, l / 2 - p.x, -p.y, h - p.y],
+      }
+      const AXES: Record<Paroi, [number, number, number, number]> = { gauche: [2, 1, 0, 1], droite: [2, 1, 0, -1], toit: [0, 2, 1, 1], arriere: [0, 1, 2, -1] }
+      r = new Relief(cadres[face])
+      for (const m of tole) { m.mesh.updateWorldMatrix(true, false); r.ajouter(m.mesh.geometry, m.ecart ? m.ecart.value.clone().multiply(m.mesh.matrixWorld) : m.mesh.matrixWorld, AXES[face]) }
+      this.reliefs.set(face, r)
+    }
+    return r.lire(u, v)
+  }
 
   /** Distance de la carrosserie opaque sous le rayon : ce qui est derrière n'est pas visible. */
   distance(lanceur: THREE.Raycaster) {

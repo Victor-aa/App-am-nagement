@@ -1,4 +1,5 @@
 // Équipements achetés : électricité, cuisine, eau, chauffage. Chacun apporte ses câbles, fusibles et tuyaux à la liste de courses.
+import { BORDS } from './fenetres'
 import type { Contexte, ModeleMeuble, Parametre, Variante } from './meublesPrets'
 
 /** Sections de câble (mm²) et calibres de fusible (A) courants. */
@@ -82,7 +83,7 @@ type Description = Pick<ModeleMeuble, 'id' | 'nom' | 'categorie' | 'description'
 // Tailles, poids et prix des modèles : relevés chez les vendeurs en décembre 2026, les pages sont citées dans prix.ts.
 const eq = (d: Description): ModeleMeuble => ({ min: [20, 20, 20], max: [2000, 2000, 2000], raisons: [RAISON, RAISON, RAISON], ...d })
 
-const ELEC = 'Électricité', CUISINE = 'Cuisine', EAU = 'Eau', CHAUFFAGE = 'Chauffage et sécurité'
+const ELEC = 'Électricité', CUISINE = 'Cuisine', EAU = 'Eau', CHAUFFAGE = 'Chauffage et sécurité', DEHORS = 'Extérieur'
 const TUYAU = 'Tuyau d’eau potable souple'
 const fcapa = (c: Contexte, cle: string) => String(Math.round(c.param(cle) * 100) / 100).replace('.', ',')
 
@@ -102,6 +103,16 @@ const reservoir = (id: string, nom: string, piece: string, description: string, 
 const JERRICANS: [string, string, string][] = [['À poignée', 'à poignée', 'jerrican'], ['Plat', 'plat', 'jerrican-plat'], ['À robinet', 'à robinet', 'jerrican-robinet'], ['Souple, pliable', 'souple', 'bidon-souple']]
 const RECHAUDS: [string, string, string][] = [['1 feu, rond', 'Réchaud 1 feu rond', 'rechaud-rond'], ['1 feu, à cartouche', 'Réchaud 1 feu à cartouche', 'rechaud-cartouche'], ['2 feux', 'Réchaud 2 feux', 'rechaud'], ['2 feux, pliable', 'Réchaud 2 feux pliable', 'rechaud-pliable']]
 const BOUTEILLES: [string, string][] = [['Petite, à poignée', 'bouteille-petite'], ['Grande, à collerette', 'bouteille'], ['Cube', 'bouteille-cube']]
+
+const metres = (mm: number) => (Math.round(mm / 10) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })
+/** Fenêtres vendues par leur découpe ; une vitre collée, par son verre. */
+const FENETRES: [string, string][] = [['Fenêtre projetable', 'fenetre-projetable'], ['Fenêtre coulissante', 'fenetre-coulissante'], ['Vitre collée', 'fenetre-collee']]
+const fenetre = (genre: number, l: number, h: number, kg: number, dehors?: [number, number]) => {
+  const b = genre === 2 ? 0 : BORDS[FENETRES[genre][1]]
+  return v(`${['Projetable', 'Coulissante', 'Fixe, collée'][genre]}, ${l} × ${h}`, dehors?.[0] ?? l + b, dehors?.[1] ?? h + b, [24, 24, 8][genre], kg, { genre })
+}
+/** Longueur du coffre et avancée de la toile. */
+const store = (genre: number, L: number, avancee: number, kg: number) => v(`${metres(L)} m, ${genre ? 'léger, ' : ''}avancée ${metres(avancee)} m`, L, genre ? 80 : 120, 95, kg, { genre, avancee })
 
 export const EQUIPEMENTS: ModeleMeuble[] = [
   eq({
@@ -323,9 +334,16 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
   }),
   // Surfaces d'aération données par les vendeurs ; hauteur de l'aérateur et poids des trois articles estimés.
   eq({
-    id: 'eqlanterneau', nom: 'Lanterneau', categorie: CHAUFFAGE, description: 'Fenêtre de toit 40 × 40 cm avec aération permanente', toit: true, auCentre: true,
+    id: 'eqlanterneau', nom: 'Lanterneau', categorie: DEHORS, description: 'Fenêtre de toit 40 × 40 cm avec aération permanente', toit: true, auCentre: true,
     taille: [530, 90, 480], params: [q('aeration', 'Aération permanente', 0, 400, 80, 5, 'cm²'), poids(3)],
-    construire(c) { objet(c, `Lanterneau 40 × 40, aération ${c.param('aeration')} cm²`, 'lanterneau', '#e9ecea') },
+    construire(c) {
+      const cadre = c.H * 0.4, b = Math.min(c.L, c.P) * 0.06
+      c.equipement(`Lanterneau 40 × 40, aération ${c.param('aeration')} cm²`, [c.L, cadre, c.P], [0, 0, 0], '#e9ecea', c.param('poids'))
+      c.pieces[0].dessin = 'lanterneau-cadre'
+      const dome = c.groupe(() => c.equipement('Dôme', [c.L - 2 * b, c.H - cadre, c.P - 2 * b], [b, cadre, b], '#39454a', 0, true))
+      c.pieces[1].dessin = 'dome'
+      c.ouverture('Dôme', 'couvercle', [{ pieces: dome, type: 'tourner', axe: 0, pivot: [0, cadre, b], valeur: -45, de: 0, a: 1 }])
+    },
   }),
   eq({
     id: 'eqaerateur', nom: 'Aérateur de toit', categorie: CHAUFFAGE, description: 'Petite aération permanente en forme de champignon', toit: true, auCentre: true,
@@ -341,5 +359,67 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqco', nom: 'Détecteur de monoxyde de carbone', categorie: CHAUFFAGE, description: 'Indispensable avec du gaz ou un chauffage', poseHauteur: 800,
     taille: [120, 70, 40], params: [poids(0.2)],
     construire(c) { objet(c, 'Détecteur de monoxyde de carbone', 'detecteur', '#eef0ee') },
+  }),
+  eq({
+    id: 'eqfenetre', nom: 'Fenêtre', categorie: DEHORS, description: 'Projetable, coulissante ou fixe, sur un flanc ou une porte arrière', flanc: true,
+    taille: [588, 493, 24], min: [200, 150, 5], max: [1550, 725, 60], params: [choix('genre', 'Type', 0, 'Projetable', 'Coulissante', 'Fixe, collée'), poids(4.5)],
+    modeles: [
+      fenetre(0, 280, 380, 2.9), fenetre(0, 490, 500, 4), fenetre(0, 560, 465, 4.5), fenetre(0, 700, 510, 4.8), fenetre(0, 750, 465, 4.8),
+      fenetre(0, 818, 315, 4.6, [843, 343]), fenetre(0, 960, 450, 5.6), fenetre(0, 985, 465, 6.1),
+      // Le vendeur ne donne pas le poids des coulissantes : 17 kg par m², comme les autres.
+      fenetre(1, 500, 300, 2.6), fenetre(1, 600, 350, 3.6), fenetre(1, 700, 300, 3.6), fenetre(1, 800, 400, 5.4), fenetre(1, 1000, 500, 8.5), fenetre(1, 1500, 600, 15),
+      fenetre(2, 826, 665, 5.3), fenetre(2, 1128, 665, 7.3), fenetre(2, 1360, 585, 8.5), fenetre(2, 1400, 665, 9),
+    ],
+    construire(c) {
+      const g = c.param('genre'), [nom, dessin] = FENETRES[g], b = g === 2 ? 0 : BORDS[dessin], e = Math.min(8, c.P / 3)
+      const piece = (n: string, taille: [number, number, number], pos: [number, number, number], d: string, kg = 0, compris = false) => { c.equipement(n, taille, pos, '#2b3236', kg, compris); c.pieces[c.pieces.length - 1].dessin = d }
+      const titre = `${nom} ${c.L - b} × ${c.H - b} mm`
+      if (g === 2) piece(titre, [c.L, c.H, c.P], [0, 0, 0], dessin, c.param('poids'))
+      else if (g === 1) {
+        // Un vantail fixe, l'autre glisse derrière lui.
+        const t = b / 2 + 4, l = (c.L - 2 * t) / 2 + 12
+        piece(titre, [c.L, c.H, c.P - e], [0, 0, e], dessin, c.param('poids'))
+        const vantail = c.groupe(() => piece('Vantail coulissant', [l, c.H - 2 * t, e], [t, t, 0], 'vitre-coulissante', 0, true))
+        c.ouverture('Vantail', 'couvercle', [{ pieces: vantail, type: 'glisser', axe: 0, pivot: [0, 0, 0], valeur: c.L - 2 * t - l, de: 0, a: 1 }])
+      } else {
+        piece(titre, [c.L, c.H, c.P - e], [0, 0, 0], dessin, c.param('poids'))
+        const vitre = c.groupe(() => piece('Vitre', [c.L - 16, c.H - 16, e], [8, 8, c.P - e], 'vitre', 0, true))
+        c.ouverture('Vitre', 'couvercle', [{ pieces: vitre, type: 'tourner', axe: 0, pivot: [0, c.H - 8, c.P - e], valeur: -50, de: 0, a: 1 }])
+      }
+      c.quinc(g === 2 ? 'Colle pour vitrage' : 'Mastic d’étanchéité', 1)
+    },
+  }),
+  eq({
+    id: 'eqstore', nom: 'Store', categorie: DEHORS, description: 'Fixé en haut d’un flanc, au-dessus de la porte latérale', flanc: true,
+    taille: [2630, 120, 95], min: [1200, 60, 60], max: [4480, 200, 160],
+    params: [choix('genre', 'Type', 0, 'Coffre rigide', 'Léger'), q('avancee', 'Avancée de la toile', 800, 3000, 2000, 50, 'mm'), poids(19.5)],
+    modeles: [
+      store(0, 1850, 1000, 11.5), store(0, 2310, 1500, 16.5), store(0, 2630, 2000, 19.5), store(0, 3080, 2500, 23), store(0, 3230, 2500, 23), store(0, 3480, 2500, 25), store(0, 3750, 2500, 26), store(0, 3980, 2500, 27), store(0, 4480, 2500, 29.5),
+      store(1, 1830, 1800, 8.5), store(1, 2230, 2250, 10.5), store(1, 2530, 2250, 11.5), store(1, 2730, 2250, 13), store(1, 3030, 2250, 14),
+    ],
+    construire(c) {
+      const e = 14, a = c.param('avancee')
+      c.equipement(`Store ${c.param('genre') ? 'léger' : 'à coffre'} ${metres(c.L)} m`, [c.L, c.H, c.P - e], [0, 0, 0], '#e9ebea', c.param('poids'))
+      c.pieces[0].dessin = 'store'
+      const barre = c.groupe(() => c.equipement('Barre frontale', [c.L - 8, c.H - 12, e], [4, 6, c.P - e], '#e9ebea', 0, true))
+      c.pieces[1].dessin = 'store-barre'
+      c.ouverture('Store', 'couvercle', [{ pieces: barre, type: 'glisser', axe: 2, pivot: [0, 0, 0], valeur: a, de: 0, a: 1 }, { pieces: barre, type: 'glisser', axe: 1, pivot: [0, 0, 0], valeur: -Math.round(a * 0.14), de: 0, a: 1 }])
+    },
+  }),
+  eq({
+    id: 'eqgalerie', nom: 'Galerie de toit', categorie: DEHORS, description: 'Porte des panneaux solaires ou des bagages', toit: true, auCentre: true,
+    taille: [1260, 127, 2300], min: [800, 60, 900], max: [1700, 250, 3600], params: [poids(25)],
+    modeles: [v('Fourgonnette, 2,30 × 1,26 m', 1260, 127, 2300, 25), v('Fourgon, 2,97 × 1,57 m', 1565, 127, 2974, 31.5)],
+    construire(c) { objet(c, `Galerie de toit ${Math.round(c.P / 10)} × ${Math.round(c.L / 10)} cm`, 'galerie', '#23282b') },
+  }),
+  eq({
+    id: 'eqbarres', nom: 'Barres de toit', categorie: DEHORS, description: 'Deux barres, pour un panneau solaire ou des bagages', toit: true, auCentre: true,
+    taille: [1260, 90, 1000], min: [800, 60, 400], max: [1700, 250, 2500], params: [poids(5.4)],
+    construire(c) { objet(c, 'Barres de toit, la paire', 'barres', '#b9bfc2') },
+  }),
+  eq({
+    id: 'eqsouple', nom: 'Panneau solaire souple', categorie: DEHORS, description: '100 W, collé sur le toit dont il suit la forme', toit: true, auCentre: true,
+    taille: [570, 3, 1240], min: [300, 2, 400], params: [q('puissance', 'Puissance', 50, 300, 100, 10, 'W'), poids(1.8)],
+    construire(c) { objet(c, `Panneau solaire souple ${c.param('puissance')} W`, 'panneau-souple', '#17233a'); c.quinc('Colle de carrosserie', 2); c.quinc('Passe-toit étanche', 1) },
   }),
 ]
