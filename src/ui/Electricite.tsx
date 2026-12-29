@@ -1,5 +1,5 @@
 import '../electricite.css'
-import { Plus, Trash2, Zap } from 'lucide-react'
+import { Cable, Plus, Trash2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { changerElectricite, dire, poserMeuble, useEtat } from '../etat/etat'
 import { bilanElectrique, cleReglage, MOIS, moisCouverts, REGIONS, reglagesElectricite, type AlerteElectrique, type BilanElectrique, type LigneConso, type Region } from '../modele/electricite'
@@ -45,6 +45,7 @@ export function ResumeElectricite() {
         <Alertes l={b.alertes} />
       </>}
       <button onClick={() => setOuvert(true)}><Zap />{vide ? 'Prévoir mon électricité' : 'Régler et voir le détail'}</button>
+      {!vide && <button onClick={() => useEtat.setState({ onglet: 'notice', schema: true })}><Cable />Voir le schéma électrique</button>}
       {ouvert && <FenetreElectricite projet={projet} b={b} fermer={() => setOuvert(false)} />}
     </section>
   )
