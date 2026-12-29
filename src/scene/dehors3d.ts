@@ -107,6 +107,23 @@ export class Exterieur {
     return { g, fond }
   }
 
+  /** Point le plus haut du toit sous un pied : il s'y pose, sans percer la tôle bombée. Au-delà du bord, la gouttière. */
+  private sousPied(x: number, z: number) {
+    const sous = (d: number) => Math.max(...[-42, -21, 0, 21, 42].flatMap((e) => [-45, 0, 45].map((k) => this.peau('toit', x - Math.sign(x) * d + e, z + k))).map((h) => (Number.isFinite(h) ? h : -Infinity)))
+    let t = sous(0)
+    for (let d = 10; !Number.isFinite(t) && d < 200; d += 10) t = sous(d)
+    return t
+  }
+
+  /** Hauteur d'une galerie ou de barres : pieds sur la tôle, et traverses au-dessus du point le plus haut du toit. */
+  private portage(i: Instance) {
+    const [L, H, P] = i.meuble.taille, a = (i.rotY * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a))
+    const barres = i.meuble.pieces[0].dessin === 'barres', zs = barres ? [-P / 2 + 30, P / 2 - 30] : pieds(P), x0 = barres ? L / 2 - 75 : L / 2 - 15
+    const pts = this.relever('toit', i.pos[0], i.pos[2], c * L + s * P, s * L + c * P, 0, 14).map((p) => p[2]), m = matriceInstance(i)
+    const appuis = [-1, 1].flatMap((k) => zs.map((z) => { const w = V(L / 2 + k * x0, 0, P / 2 + z).applyMatrix4(m); return this.sousPied(w.x, w.z) })).filter(Number.isFinite)
+    return { y: pts.length ? Math.max(Math.max(...pts) + 25 - (H - HAUT_BARRE), ...appuis) : i.pos[1], zs, x0 }
+  }
+
   /** Place et habille le groupe d'un équipement ; `instances` sert à trouver la galerie qui le porte. */
   habiller(groupe: THREE.Group, i: Instance, instances: Instance[]) {
     for (const o of [...groupe.children]) if (o.name === SUR_MESURE) { o.traverse((x) => (x as THREE.Mesh).geometry?.dispose()); groupe.remove(o) }
@@ -156,15 +173,11 @@ export class Exterieur {
         }
       }
     } else if (plat && estPorteur(m)) {
-      const pts = this.relever('toit', u, v, du, dv, 0, 14).map((p) => p[2]), haut = pts.length ? Math.max(...pts) : i.pos[1]
-      const y = haut + 25 - (H - HAUT_BARRE)
+      const { y, zs, x0 } = this.portage(i), barres = m.pieces[0].dessin === 'barres'
       matrice = matriceInstance({ ...i, pos: [i.pos[0], y, i.pos[2]] })
-      const barres = m.pieces[0].dessin === 'barres', zs = barres ? [-P / 2 + 30, P / 2 - 30] : pieds(P), x0 = barres ? L / 2 - 75 : L / 2 - 15
       for (const s of [-1, 1]) for (const z of zs) {
         const q = V(L / 2 + s * x0, 0, P / 2 + z), w = q.clone().applyMatrix4(matrice)
-        // Au-delà du bord du toit, le pied s'arrête sur la gouttière.
-        let t = this.peau('toit', w.x, w.z)
-        for (let d = 10; !Number.isFinite(t) && d < 200; d += 10) t = this.peau('toit', w.x - Math.sign(w.x) * d, w.z)
+        const t = this.sousPied(w.x, w.z)
         const bas = (Number.isFinite(t) ? t : y) - y
         if (bas < 0) ajouts.add(bloc([barres ? 60 : 26, -bas + 6, barres ? 44 : 56], unie('#1b2023', 0.5), [q.x, bas / 2, q.z], 4))
         ajouts.add(bloc([barres ? 84 : 62, 9, barres ? 60 : 100], unie('#111415', 0.75), [q.x, Math.max(-150, bas) + 3, q.z], 3))
@@ -172,9 +185,7 @@ export class Exterieur {
     } else if (plat) {
       const porteur = porteurDe(i, instances), souple = m.pieces[0].dessin === 'panneau-souple'
       if (porteur && this.c.connue) {
-        const [Lg, , Pg] = porteur.meuble.taille, ag = (porteur.rotY * Math.PI) / 180, c = Math.abs(Math.cos(ag)), s = Math.abs(Math.sin(ag))
-        const pts = this.relever('toit', porteur.pos[0], porteur.pos[2], c * Lg + s * Pg, s * Lg + c * Pg, 0, 14).map((p) => p[2])
-        if (pts.length) matrice = matriceInstance({ ...i, pos: [i.pos[0], Math.max(...pts) + 25 + HAUT_BARRE, i.pos[2]] })
+        matrice = matriceInstance({ ...i, pos: [i.pos[0], this.portage(porteur).y + porteur.meuble.taille[1], i.pos[2]] })
       } else {
         const pts = this.relever('toit', u, v, du, dv, 0, 14)
         if (pts.length > 20) {

@@ -147,6 +147,17 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .alertes li, .alertes > p { background: var(--cote-clair); border-radius: 9px; padding: 9px 11px; }
 .alertes button { all: unset; cursor: pointer; }
 .alertes button:focus-visible { outline: 2px solid var(--sapin); }
+.postures { display: grid; gap: 6px; }
+.postures button { width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; justify-content: stretch; text-align: left; padding: 9px 11px; border-color: transparent; background: var(--creux); font-weight: 400; }
+.postures button:hover:not(:disabled) { background: var(--survol); }
+.postures [aria-pressed=true] { border-color: var(--sapin); }
+.postures i { width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; background: var(--sapin); color: var(--sur-sapin); }
+.postures i.non { background: var(--cote); }
+.postures i svg { width: 13px; height: 13px; stroke-width: 3; }
+.postures b { font-weight: 600; }
+.postures small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--encre2); }
+.liste .gens { width: 17px; height: 17px; color: var(--sapin); }
+.liste small.gene { color: var(--cote); }
 .touches { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
 .touches dt { font-weight: 550; } .touches dd { color: var(--encre2); }
 .raccourcis summary { display: flex; justify-content: space-between; align-items: center; list-style: none; color: var(--encre2); font-size: 13px; }
@@ -172,7 +183,8 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .volet-corps { position: absolute; right: -4px; top: calc(100% + 10px); width: 344px; background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; box-shadow: var(--ombre-forte); padding: 8px 16px 16px; display: grid; gap: 9px; }
 .segments { display: flex; background: var(--creux); border-radius: 10px; padding: 3px; }
 .segments button { flex: 1 1 auto; white-space: nowrap; font-size: 13px; padding: 6px 8px; color: var(--encre2); }
-.segments [aria-pressed=true], .segments [aria-pressed=true]:hover { background: var(--actif); color: var(--encre); box-shadow: 0 1px 3px #3a2f1c26; }
+.section .segments button { border: 0; background: none; border-radius: 8px; }
+.segments [aria-pressed=true], .section .segments [aria-pressed=true], .segments [aria-pressed=true]:hover { background: var(--actif); color: var(--encre); box-shadow: 0 1px 3px #3a2f1c26; }
 .volet-corps .puces button { border-radius: 99px; padding: 5px 13px; background: var(--creux); }
 .volet-corps .puces [aria-pressed=true] { background: var(--sapin-clair); }
 .battants { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 290px); }

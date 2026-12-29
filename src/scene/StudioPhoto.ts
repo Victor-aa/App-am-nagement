@@ -33,6 +33,7 @@ export class StudioPhoto {
     const s = (this.scene = new SceneAmenagement(hote))
     s.epuree = true
     s.avecCotes = false
+    s.surPersonnage = () => { this.version++ }
     s.vue.scene.add(...this.lampes)
     s.vue.dessin = () => {
       if (this.occupe || !this.vehicule) { cancelAnimationFrame(this.suite); return }
