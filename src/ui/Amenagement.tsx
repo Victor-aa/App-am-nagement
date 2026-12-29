@@ -20,6 +20,7 @@ import type { NomVue } from '../scene/Vue3D'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeElectricite } from './Electricite'
 import { ResumeHabillage } from './Habillage'
+import { ResumeHomologation } from './Homologation'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { SoliditeInstance } from './Solidite'
@@ -308,6 +309,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeVerification mesurer={mesurer} />
         <ResumePoids />
         <ResumeElectricite />
+        <ResumeHomologation />
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
