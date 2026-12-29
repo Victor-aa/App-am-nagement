@@ -5,6 +5,7 @@ import { controler } from '../modele/controles'
 import { poidsMeuble } from '../modele/debit'
 import { recadrer } from '../modele/etirer'
 import { toutMesure } from '../modele/mesures'
+import { bilanEauGaz } from '../modele/eauGaz'
 import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
 import { constatsMeuble, soliditeMeuble } from '../modele/solidite'
@@ -119,6 +120,15 @@ function verificationPourClaude() {
   }
 }
 
+function eauGazPourClaude() {
+  const b = bilanEauGaz(get().projet), arrondi = (n: number) => Math.round(n * 10) / 10
+  const reserve = (k: keyof typeof b.reserves) => { const r = b.reserves[k]; return { contenance: r.quantite, par_jour: arrondi(r.parJour), jours: !r.nombre ? 'aucune réserve placée' : Number.isFinite(r.jours) ? arrondi(r.jours) : 'ne se vide pas', contenance_conseillee: r.conseil } }
+  return {
+    personnes: b.personnes, eau_propre_litres: reserve('propre'), eaux_usees_litres: reserve('usee'), gaz_grammes: reserve('gaz'),
+    note: 'Consommations estimées, modifiables par l’utilisateur.', alertes: b.alertes.map((a) => a.texte),
+  }
+}
+
 async function ecrireBibliotheque(liste: Meuble[]) {
   await ecrireJson('meubles.json', liste)
   useEtat.setState({ meublesPerso: liste })
@@ -194,6 +204,7 @@ const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaud
       verification: projetId && verificationPourClaude(),
       poids_et_equilibre: projetId && poidsPourClaude(),
       electricite: projetId && electricitePourClaude(),
+      eau_et_gaz: projetId && eauGazPourClaude(),
       bibliotheque: meublesPerso.map((m) => ({ id: m.id, nom: m.nom, taille: m.taille })),
       materiaux: projet.materiaux.map((m) => ({ id: m.id, nom: m.nom, genre: m.genre, epaisseur: m.epaisseur, ...(m.genre === 'barre' && { largeur: m.largeur }), format: m.genre === 'barre' ? [m.longueur] : [m.longueur, m.largeur] })),
     }) }

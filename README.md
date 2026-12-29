@@ -20,6 +20,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Solidité** : prévient si une étagère, un plateau, une assise, un sommier ou une latte plie trop ou risque de casser, et propose un appui, une épaisseur ou un autre panneau. Estimation : les vis, les colles, les pieds, les ferrures, les pièces inclinées et la fixation au van ne sont pas vérifiés.
 - **Autonomie électrique** : consommation par jour des appareils placés, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
 - **Extérieur** : fenêtres projetables, coulissantes ou collées, lanterneau, store, galerie, barres de toit et panneaux solaires. Ils suivent la forme de la carrosserie, la tôle se découpe vraiment dans la vue 3D, et une fenêtre posée sur une porte bouge avec elle. La fiche donne la découpe à faire ; la place exacte des renforts du van n'est pas connue.
+- **Eau et gaz** : jours tenus par l'eau propre, les eaux usées et le gaz selon le nombre de personnes, les douches et la cuisson, et taille des réserves à prévoir. Les quantités de départ sont des estimations modifiables.
 - **Vérification** : une liste de ce qui coince, du plus grave au simple conseil. Place des meubles, portes du van bouchées, passages étroits, solidité, aération et gaz, eau, électricité, poids. Chaque point se met de côté, et ce qui est estimé est indiqué. Pour ajouter un contrôle : une fonction dans `SOURCES` (`src/modele/verification.ts`).
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
 - **Schéma électrique** : dans l'onglet Montage, qui se branche où, avec chaque câble numéroté (section, longueur, fusible, perte), ce qui manque, ce qu'il reste à acheter et l'ordre de branchement ; à imprimer ou en PDF. Il part des mêmes courants que la liste de courses (`courantDe` dans `src/modele/equipements.ts`) : un nouvel appareil électrique s'y déclare, et `src/modele/cablage.ts` dit où il se branche. Schéma estimé, à faire vérifier.
@@ -66,7 +67,7 @@ Les matériaux d'isolation et d'habillage (épaisseur, poids, conductivité) son
 
 Les masses publiées des véhicules et leurs sources sont dans `src/modele/masses.ts` ; un véhicule absent demande les chiffres de la carte grise.
 
-Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources sont dans `src/modele/electricite.ts`.
+Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources sont dans `src/modele/electricite.ts` ; ceux de l'eau et du gaz dans `src/modele/eauGaz.ts`.
 
 Les équipements extérieurs portent `toit` ou `flanc` dans `src/modele/equipements.ts`. Leur place et leurs contrôles sont dans `src/modele/exterieur.ts`, leurs dessins dans `src/scene/dessins-dehors.ts`, leur pose sur la carrosserie dans `src/scene/dehors3d.ts` et la découpe dans `src/scene/coupe.ts` (12 ouvertures au plus à l'image).
 
