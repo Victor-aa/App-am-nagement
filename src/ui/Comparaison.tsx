@@ -5,10 +5,10 @@ import { dire, octetsVehicule, ouvrirProjet, projetOuvert, useEtat, type ProjetR
 import { auMoment, couchages, meublesPropres, PASSAGE_MIN, placeAuSol, poidsAmenagement, reserves, type Moment, type PlaceAuSol } from '../modele/comparaison'
 import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
+import { aRegler } from '../modele/verification'
 import type { Projet, Vehicule } from '../modele/types'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { NomVue } from '../scene/Vue3D'
-import { toutesAlertes } from './Amenagement'
 import { dansUnChamp, nombre } from './commun'
 import { jours } from './Electricite'
 import { usePlans } from './plans'
@@ -158,7 +158,7 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
   const fixes = useMemo(() => [a, b].map((p) => {
     const poids = bilanPoids(p)
     return { poids, elec: bilanElectrique(p), amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
-      alertes: [...toutesAlertes(p).map((x) => `« ${p.instances.find((i) => i.id === x.instance)?.meuble.nom} » ${x.texte}`), ...poids.alertes.map((x) => x.texte), ...bilanElectrique(p).alertes.map((x) => x.texte)] }
+      alertes: aRegler(p).map((x) => x.texte) }
   }), [a, b])
   const propres = useMemo<Paire<string[]>>(() => [meublesPropres(a, b), meublesPropres(b, a)], [a, b])
   const ca = pa.courses, cb = pb.courses

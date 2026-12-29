@@ -290,6 +290,22 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
       circuit(c, 10)
     },
   }),
+  // Surfaces d'aération données par les vendeurs ; hauteur de l'aérateur et poids des trois articles estimés.
+  eq({
+    id: 'eqlanterneau', nom: 'Lanterneau', categorie: CHAUFFAGE, description: 'Fenêtre de toit 40 × 40 cm avec aération permanente', toit: true, auCentre: true,
+    taille: [530, 90, 480], params: [q('aeration', 'Aération permanente', 0, 400, 80, 5, 'cm²'), poids(3)],
+    construire(c) { objet(c, `Lanterneau 40 × 40, aération ${c.param('aeration')} cm²`, 'lanterneau', '#e9ecea') },
+  }),
+  eq({
+    id: 'eqaerateur', nom: 'Aérateur de toit', categorie: CHAUFFAGE, description: 'Petite aération permanente en forme de champignon', toit: true, auCentre: true,
+    taille: [205, 40, 205], params: [q('aeration', 'Aération', 1, 400, 28, 1, 'cm²'), poids(0.3)],
+    construire(c) { objet(c, `Aérateur de toit ${c.param('aeration')} cm²`, 'aerateur', '#e9ecea') },
+  }),
+  eq({
+    id: 'eqgrille', nom: 'Grille d’aération', categorie: CHAUFFAGE, description: 'À poser à moins de 10 cm du plancher, pour l’air et le gaz', poseHauteur: 20,
+    taille: [200, 100, 20], params: [q('aeration', 'Aération', 1, 400, 42, 1, 'cm²'), poids(0.1)],
+    construire(c) { objet(c, `Grille d’aération ${c.param('aeration')} cm²`, 'grille-aeration', '#c9cfce') },
+  }),
   eq({
     id: 'eqco', nom: 'Détecteur de monoxyde de carbone', categorie: CHAUFFAGE, description: 'Indispensable avec du gaz ou un chauffage', poseHauteur: 800,
     taille: [120, 70, 40], params: [poids(0.2)],

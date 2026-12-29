@@ -133,6 +133,9 @@ export interface Chargement {
   profil?: { hauteur: number; largeur: number }[]
 }
 
+/** Passages libres des portes de chargement. `z` : milieu de la porte latérale, depuis le centre du plancher. */
+export interface Portes { laterale?: { largeur: number; hauteur: number; cote: 'droite' | 'gauche'; z: number }; arriere?: { largeur: number; hauteur: number } }
+
 export interface PassagesRoue { longueur: number; largeur: number; hauteur: number; z: number }
 
 /** Cotes relevées dans le vrai véhicule, telles que mesurées. */
@@ -161,6 +164,8 @@ export interface Vehicule {
   dimensions: { longueur: number; largeur: number; hauteur: number }
   chargement: Chargement
   passagesRoue: PassagesRoue | null
+  /** Ouvertures de chargement ; absentes d'un véhicule importé. */
+  portes?: Portes
   /** Distance entre les essieux ; absente d'un véhicule importé. */
   empattement?: number
   /** Champs du catalogue, donnés à l'utilisateur pour qu'il sache quoi mesurer. */
@@ -242,6 +247,8 @@ export interface Projet {
   prix?: Record<string, number>
   poids?: ReglagesPoids
   electricite?: ReglagesElectricite
+  /** Points de la vérification que l'utilisateur a mis de côté, par clé. */
+  vus?: string[]
   /** Masses saisies, par identifiant de véhicule. */
   masses?: Record<string, Masses>
 }
