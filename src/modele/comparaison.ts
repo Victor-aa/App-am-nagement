@@ -5,6 +5,7 @@ import { boitesPassages, largeurA, matriceInstance, matricePiece } from './contr
 import type { Courses } from './courses'
 import { sommets } from './formes'
 import { mouvements } from './ouvertures'
+import { vehiculeNu } from './habillage'
 import { bilanPoids, reglagesPoids } from './poids'
 import type { Instance, Point, Projet } from './types'
 
@@ -138,9 +139,10 @@ export const poidsAmenagement = (b: ReturnType<typeof bilanPoids>) =>
 export function reserves(a: Projet, b: Projet, courses?: [Courses, Courses]): string[] {
   const l: string[] = []
   const va = a.vehicule, vb = b.vehicule
-  const interieur = (p: Projet) => JSON.stringify([p.vehicule.chargement, p.vehicule.passagesRoue])
+  const interieur = (p: Projet) => { const v = vehiculeNu(p.vehicule); return JSON.stringify([v.chargement, v.passagesRoue]) }
   if (va.id !== vb.id) l.push('Les deux projets n’ont pas le même van.')
   else if (interieur(a) !== interieur(b)) l.push('Les cotes du van ne sont pas les mêmes dans les deux projets : reporte tes mesures dans l’autre pour comparer à égalité.')
+  if (JSON.stringify(va.habille?.choix) !== JSON.stringify(vb.habille?.choix)) l.push('L’isolation et l’habillage ne sont pas les mêmes : la place, le poids et le prix en dépendent.')
   const ra = reglagesPoids(a), rb = reglagesPoids(b)
   // L'habillage estimé suit la taille du van : il ne compte que pour un même van.
   if ((Object.keys(ra) as (keyof typeof ra)[]).some((k) => (k !== 'habillage' || va.id === vb.id) && ra[k] !== rb[k]))

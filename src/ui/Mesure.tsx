@@ -156,7 +156,7 @@ function Habillage({ r, maj }: { r: Releve; maj: (x: Partial<Saisie>) => void })
       <div className="mesure-texte seul">
         <h3>Isolation et habillage encore à poser</h3>
         <p>Si tu as mesuré la tôle nue, indique l’épaisseur de ce que tu vas ajouter. L’application la retire de tes mesures, pour que les meubles tiennent dans le van fini.</p>
-        <p className="aide">Laisse 0 si tout est déjà posé, ou si tu n’ajoutes rien. Compte les tasseaux, l’isolant et le panneau.</p>
+        <p className="aide">Laisse 0 si tout est déjà posé, ou si tu n’ajoutes rien. Compte les tasseaux, l’isolant et le panneau. Si tu choisis tes matériaux dans « Isolation et habillage », leur épaisseur remplace celle notée ici.</p>
         <Cote nom="Sur chaque paroi" valeur={h.parois} min={0} max={150} pas={1} surChange={(parois) => change({ parois })} />
         <Cote nom="Au plancher" valeur={h.plancher} min={0} max={150} pas={1} surChange={(plancher) => change({ plancher })} />
         <Cote nom="Au plafond" valeur={h.plafond} min={0} max={150} pas={1} surChange={(plafond) => change({ plafond })} />
@@ -173,10 +173,10 @@ function Resultat({ v, r, liste, aller, fermer, fiche }: { v: Vehicule; r: Relev
   const [enCours, setEnCours] = useState(false)
   const attendues = cotesRelevees(v, { ...r, valeurs: {} }), retenues = cotesRelevees(v, r)
   const nouveau = useMemo(() => vehiculeMesure(v, r), [v, r])
-  const bilan = useMemo(() => avecCotes(projet, nouveau).bilan, [projet, nouveau])
+  const { bilan, projet: futur } = useMemo(() => avecCotes(projet, nouveau), [projet, nouveau])
   const rien = !Object.keys(r.valeurs).length
   const complet = toutMesure({ ...v, releve: r })
-  const c = nouveau.chargement, habille = r.habillage.parois + r.habillage.plancher + r.habillage.plafond > 0
+  const c = futur.vehicule.chargement, habille = !!futur.vehicule.habille || r.habillage.parois + r.habillage.plancher + r.habillage.plafond > 0
   const nom = (id: string) => projet.instances.find((i) => i.id === id)!.meuble.nom
   const redim = new Set(bilan.tailles.map((t) => t.id)), bouges = bilan.deplaces.filter((id) => !redim.has(id))
   const appliquer = async () => {

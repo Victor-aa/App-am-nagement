@@ -152,6 +152,24 @@ export interface Releve {
   date?: number
 }
 
+export type Surface = 'parois' | 'plafond' | 'plancher'
+
+/** Ce qui est posé sur une surface, de la tôle vers l'intérieur : identifiants des produits de habillage.ts. */
+export interface Couche {
+  isolant?: string
+  tasseau?: string
+  panneau?: string
+  revetement?: string
+  /** Profondeur des creux de la tôle où l'isolant se loge sans prendre de place, en mm. */
+  creux?: number
+  /** Surface à couvrir en m², si l'utilisateur corrige celle calculée. */
+  surface?: number
+}
+export interface Habillage extends Partial<Record<Surface, Couche>> {
+  /** Garnir aussi la porte latérale et les portes arrière. */
+  portes?: boolean
+}
+
 export type Silhouette = 'fourgonnette' | 'van' | 'fourgon'
 
 export interface Vehicule {
@@ -182,6 +200,8 @@ export interface Vehicule {
   /** Van dessiné par l'application à partir des cotes saisies : il n'a pas de GLB. */
   maquette?: CotesMaquette
   releve?: Releve
+  /** Isolation du projet : `chargement` et `passagesRoue` sont alors ceux du van fini, et `nu` garde ceux d'avant. */
+  habille?: { nu: { chargement: Chargement; passagesRoue: PassagesRoue | null }; choix: Habillage }
   /** Ajustements appliqués au GLB importé. */
   ajustement?: { echelle: number; rotX: number; rotY: number; decalage: V3 }
 }

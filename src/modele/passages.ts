@@ -1,6 +1,7 @@
 // Où l'on passe dans le van : largeur du chemin jusqu'à chaque endroit du plancher, et place libre dans les portes.
 import { pointsPieces, dedans, enveloppe } from './comparaison'
 import { boitesPassages, largeurA, largeurEntre } from './controles'
+import { vehiculeNu } from './habillage'
 import type { Instance, Point, Portes, Vehicule } from './types'
 
 const PAS = 10
@@ -14,6 +15,11 @@ export type NomPorte = 'laterale' | 'arriere'
 
 /** Portes du véhicule ; null quand rien ne permet de les connaître. */
 export function portesDe(v: Vehicule): Portes | null {
+  if (v.habille) {
+    // Isoler ne change pas l'ouverture, mais le plancher fini monte devant elle.
+    const nu = vehiculeNu(v), p = portesDe(nu), monte = v.chargement.position.y - nu.chargement.position.y
+    return p && { ...(p.laterale && { laterale: { ...p.laterale, hauteur: p.laterale.hauteur - monte } }), ...(p.arriere && { arriere: { ...p.arriere, hauteur: p.arriere.hauteur - monte } }) }
+  }
   if (v.portes) return v.portes
   const c = v.chargement, m = v.maquette
   if (!m) return null

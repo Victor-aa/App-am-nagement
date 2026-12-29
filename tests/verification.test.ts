@@ -6,6 +6,7 @@ import { vehiculeDepuisCotes, COTES_DE_DEPART } from '../src/modele/maquette'
 import { construireMeuble, modele } from '../src/modele/meublesPrets'
 import { circulation, ouvertureLibre, portesDe } from '../src/modele/passages'
 import type { Projet, V3, Vehicule } from '../src/modele/types'
+import { habiller } from '../src/modele/habillage'
 import { aerationRequise, approximations, aRegler, verifier } from '../src/modele/verification'
 
 const { vehicules } = JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: Vehicule[] }
@@ -46,6 +47,13 @@ describe('largeur des passages', () => {
 })
 
 describe('portes du van', () => {
+  it('un van isolé et vide ne déclenche rien, et le plancher fini réduit la hauteur des portes', () => {
+    for (const nu of vehicules) {
+      const v = habiller(nu, { parois: { isolant: 'mousse19', panneau: 'cp5' }, plafond: { isolant: 'mousse19', panneau: 'cp5' }, plancher: { isolant: 'xps20', panneau: 'okoume15' } })
+      expect(verifier(projet(v)).filter((c) => c.theme !== 'poids'), nu.id).toEqual([])
+      if (nu.portes?.arriere) expect(portesDe(v)!.arriere!.hauteur).toBeCloseTo(nu.portes.arriere.hauteur - 35, 1)
+    }
+  })
   // La porte latérale du Ducato est à droite, centrée sur z = 1238.
   const mur: Pose = ['basportes', [-650, 0, 1200], 90, [1300, 1700, 500]]
   it('signale la porte latérale bouchée, et ce qui la bouche', () => {
