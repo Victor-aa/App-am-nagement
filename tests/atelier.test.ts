@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../src/scene/SceneAmenagement', () => ({ aimanter: (_i: unknown, pos: unknown) => pos }))
 vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
 
-import { annuler, atelierEnCours, atelierOrphelin, enregistrerDansBibliotheque, modifierAtelier, modifierPieces, ouvrirAtelier, poserMeuble, projetVide, supprimerInstance, useEtat, validerAtelier, VEHICULE_DE_SECOURS } from '../src/etat/etat'
+import { annuler, atelierEnCours, atelierOrphelin, enregistrerDansBibliotheque, modifierAtelier, modifierPieces, ouvrirAtelier, poserMeuble, projetVide, retirerMeubleVide, supprimerInstance, useEtat, validerAtelier, VEHICULE_DE_SECOURS } from '../src/etat/etat'
 import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 
@@ -51,6 +51,29 @@ describe('meuble en cours dans l’atelier', () => {
     renommer()
     expect(atelierEnCours(get())).toBe(true)
     modifierPieces(() => [], [])
+    expect(atelierEnCours(get())).toBe(false)
+  })
+
+  it('retire du véhicule un meuble vidé dès qu’on quitte l’atelier ou qu’on en ouvre un autre', () => {
+    const vider = () => { ouvrirAtelier(get().projet.instances[0].meuble, id); modifierPieces(() => [], []) }
+    vider()
+    retirerMeubleVide()
+    expect(get().projet.instances).toEqual([])
+    expect(atelierEnCours(get())).toBe(false)
+    useEtat.setState({ onglet: 'amenagement' })
+    annuler()
+    vider()
+    ouvrirAtelier(glaciere())
+    expect(get().projet.instances).toEqual([])
+    expect(get().atelier?.instance).toBeNull()
+  })
+
+  it('garde dans le véhicule un meuble dont les pièces sont revenues', () => {
+    ouvrirAtelier(get().projet.instances[0].meuble, id)
+    modifierPieces(() => [], [])
+    annuler()
+    retirerMeubleVide()
+    expect(get().projet.instances.map((i) => i.id)).toEqual([id])
     expect(atelierEnCours(get())).toBe(false)
   })
 })
