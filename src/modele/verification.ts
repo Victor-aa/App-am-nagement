@@ -1,5 +1,6 @@
 // Vérification du projet : une seule liste, qui réunit les contrôles de placement, de passage, de gaz, d'eau, d'électricité et de poids.
 import { instancesReelles, paroiEstimee } from './adaptation'
+import { cablage } from './cablage'
 import { auMoment, couchages, pointsPieces } from './comparaison'
 import { controler, largeurA } from './controles'
 import { bilanElectrique } from './electricite'
@@ -312,11 +313,21 @@ function poids(p: Projet): Constat[] {
   return repris('poids', b.alertes, b.masses.ptacEstime || b.masses.videEstime ? 'Calculé sans les chiffres de ta carte grise.' : undefined)
 }
 
+/** Ce que seul le schéma électrique voit ; batterie, régulateur et convertisseur absents sont déjà signalés par l'autonomie. */
+function cables(p: Projet): Constat[] {
+  const c = cablage(p), estime = 'Courants et trajets estimés. Le détail est dans l’onglet Montage, « Schéma électrique ».'
+  if (!c) return []
+  return [
+    ...c.alertes.flatMap((a): Constat[] => (a.cle ? [{ cle: `cablage|${a.cle}`, theme: 'electricite', niveau: a.grave ? 'attention' : 'conseil', texte: a.texte, estime }] : [])),
+    ...c.manque.filter((m) => m.modele === 'eqtableau').slice(0, 1).map((m): Constat => ({ cle: 'cablage|tableau', theme: 'electricite', niveau: 'conseil', texte: `Il manque un tableau électrique 12 V. ${m.raison}`, ajouter: ['eqtableau'], estime })),
+  ]
+}
+
 /** Dans la liste, chaque planche est précédée du nom de son meuble. */
 const solidite = (p: Projet): Constat[] => verifierSolidite(p).map((c) => ({ ...c, texte: `${nomDe(p.instances, c.instance!)} : ${c.texte}` }))
 
 /** Contrôles réunis dans la liste. Pour en ajouter un : une fonction `(p: Projet) => Constat[]`, et une ligne ici. */
-export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), poids]
+export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), cables, poids]
 
 const ORDRE: Record<Niveau, number> = { grave: 0, attention: 1, conseil: 2 }
 let dernier: { p: Projet; l: Constat[] } | null = null
