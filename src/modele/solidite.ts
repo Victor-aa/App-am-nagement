@@ -8,6 +8,7 @@ import { poidsMeuble } from './debit'
 import { barreChargee, PlaqueAppuyee, type Raidisseur, type Zone } from './flexion'
 import { construireMeuble, modele } from './meublesPrets'
 import type { Constat } from './verification'
+import { APPUI_VOISIN } from './notice'
 import { mouvements } from './ouvertures'
 import { reservoir } from './poids'
 import { resistance, type Resistance } from './resistance'
@@ -71,7 +72,7 @@ const boite = (m: Matrix4, t: V3): Boite => {
 const recouvre = (a: Boite, b: Boite, k: number) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k])
 const dimension = (b: Boite, k: number) => b.max[k] - b.min[k]
 const COUCHAGE = /^(matelas|coussin)/i
-const ASSIS = /^(assise|banc|si[èe]ge|sommier|couchage)/i
+const ASSIS = /^(assise|banc|si[èe]ge|sommier|couchage|planche de lit)/i
 const CONTACT = 1.5
 
 function corpsDe(m: Meuble, deplie: boolean): Corps[] {
@@ -148,7 +149,8 @@ function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: P
       return s.p.genre === 'barre' || c.p.genre === 'barre' || s.axe === cote || c.axe === cote
     })
     const appuisPoutre = (b: Corps, sauf: Corps | null, k: 0 | 2): [number, number][] => [
-      ...(auSol(b) ? [[0, dimension(b, k)] as [number, number]] : []),
+      // Vissé sur toute sa longueur au meuble voisin, un tasseau d'appui ne plie pas.
+      ...(auSol(b) || APPUI_VOISIN.test(b.p.nom) ? [[0, dimension(b, k)] as [number, number]] : []),
       ...porteurs(b).filter((s) => s !== sauf).map((s): [number, number] => {
         const x = Math.max(0, s.min[k] - b.min[k]), y = Math.min(dimension(b, k), s.max[k] - b.min[k])
         return x > y ? [y, x] : [x, y]

@@ -92,7 +92,12 @@ export function nettoyerOuvertures(m: Meuble): Meuble {
 const boite = (m: Matrix4, taille: V3) =>
   new OBB(new Vector3().setFromMatrixPosition(m), new Vector3(...taille).multiplyScalar(0.5).subScalar(2).max(new Vector3(0.1, 0.1, 0.1)), new Matrix3().setFromMatrix4(m))
 
-const ACTION: Record<GenreOuverture, string> = { porte: 'ne s’ouvre pas entièrement', tiroir: 'ne s’ouvre pas entièrement', couvercle: 'ne s’ouvre pas entièrement', lit: 'ne se déplie pas entièrement' }
+const ACTION: Record<GenreOuverture, string> = { porte: 'ne s’ouvre pas entièrement', tiroir: 'ne s’ouvre pas entièrement', couvercle: 'ne s’ouvre pas entièrement', lit: 'ne se déplie pas entièrement', table: 'ne se met pas en place' }
+
+/** État d'une ouverture quand on dort : lits dépliés, planches remises dans le lit. */
+export const etatNuit = (o: Ouverture): 0 | 1 => (o.genre === 'lit' ? 1 : 0)
+/** Et le jour : lits repliés, planches sorties du lit. */
+export const etatJour = (o: Ouverture): 0 | 1 => (o.genre === 'table' ? 1 : 0)
 
 /** Portes, tiroirs et lits gênés par un autre meuble ou par le véhicule. */
 export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[] {
@@ -106,13 +111,14 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
     if (dehors(i.meuble)) continue
     const mi = matriceInstance(i)
     for (const o of i.meuble.ouvertures ?? []) {
+      const dedans = o.genre === 'lit' || o.genre === 'table'
       let obstacle = ''
       for (const t of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
         const mv = mouvements(i.meuble, { [o.id]: t })
         for (const p of i.meuble.pieces) {
           const d = mv.get(p.id)
           // Un coussin plie et se soulève à la main : seule sa place finale compte.
-          if (!d || obstacle || (t < 1 && o.genre === 'lit' && p.genre === 'equipement')) continue
+          if (!d || obstacle || (t < 1 && dedans && p.genre === 'equipement')) continue
           const mp = mi.clone().multiply(d).multiply(matricePiece(p))
           const b = boite(mp, p.taille)
           const voisin = instances.find((x) => x.id !== i.id && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
@@ -121,8 +127,8 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
             const q = s.applyMatrix4(mp)
             if (q.y > c.hauteur + 2) obstacle ||= 'le plafond'
             // Une porte ou un tiroir peut sortir par les portes du véhicule ; un lit doit tenir dedans.
-            else if (o.genre === 'lit' && Math.abs(q.x) > largeurA(v, q.y) / 2 + 2) obstacle ||= 'la paroi'
-            else if (o.genre === 'lit' && Math.abs(q.z) > c.longueur / 2 + 2) obstacle ||= 'le bout de la zone de chargement'
+            else if (dedans && Math.abs(q.x) > largeurA(v, q.y) / 2 + 2) obstacle ||= 'la paroi'
+            else if (dedans && Math.abs(q.z) > c.longueur / 2 + 2) obstacle ||= 'le bout de la zone de chargement'
           }
         }
         if (obstacle) break

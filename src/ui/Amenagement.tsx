@@ -350,7 +350,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
   )
 }
 
-const VERBES = (o: Ouverture, ouvert: boolean) => (o.genre === 'lit' ? (ouvert ? 'Replier' : 'Déplier') : ouvert ? 'Fermer' : 'Ouvrir')
+const VERBES = (o: Ouverture, ouvert: boolean) => (o.genre === 'table' ? (ouvert ? 'Remettre dans le lit' : /table/i.test(o.nom) ? 'Monter' : 'Ranger') : o.genre === 'lit' ? (ouvert ? 'Replier' : 'Déplier') : ouvert ? 'Fermer' : 'Ouvrir')
 
 function Ouvertures({ i }: { i: Instance }) {
   const l = i.meuble.ouvertures!
@@ -358,7 +358,7 @@ function Ouvertures({ i }: { i: Instance }) {
   const deplie = lits.length ? encombrementOuvert(i.meuble, Object.fromEntries(lits.map((o) => [o.id, 1]))) : null
   const un = l.some((o) => estOuvert(i, o))
   return (
-    <Section titre={lits.length ? 'Déplier et ouvrir' : 'Ouvrir'} action={l.length > 1 && <button className="lien" onClick={() => ouvrir({ [i.id]: Object.fromEntries(l.map((o) => [o.id, un ? 0 : 1])) })}>{un ? 'Tout fermer' : 'Tout ouvrir'}</button>}>
+    <Section titre={l.every((o) => o.genre === 'table') ? 'Utiliser la planche' : lits.length ? 'Déplier et ouvrir' : 'Ouvrir'} action={l.length > 1 && <button className="lien" onClick={() => ouvrir({ [i.id]: Object.fromEntries(l.map((o) => [o.id, un ? 0 : 1])) })}>{un ? 'Tout fermer' : 'Tout ouvrir'}</button>}>
       {l.map((o) => <div className="ouverture" key={o.id}>
         <span>{o.nom}</span>
         <input type="range" min={0} max={1} step={0.02} aria-label={`Ouverture : ${o.nom}`} value={i.ouvert?.[o.id] ?? 0} onPointerUp={(e) => e.currentTarget.blur()} onChange={(e) => ouvrir({ [i.id]: { [o.id]: Number(e.target.value) } })} />
@@ -373,7 +373,7 @@ const ROLES: { cle: keyof ChoixMateriaux; nom: string }[] = [{ cle: 'structure',
 
 const noteOption = (q: Parametre, l: OptionLimitee[]) => {
   const x = l.find((o) => o.cle === q.cle)
-  return x && `Ramené à ${nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
+  return x && `Ramené à ${q.choix ? `« ${q.choix[x.valeur - q.min]} »` : nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
 }
 
 function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
@@ -453,7 +453,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {mod && mod.params.length > 0 && <Section titre="Options">
           {mod.modeles && <Choix nom="Modèle" valeur={String(mod.modeles.indexOf(vendu!))} options={[...(vendu ? [] : [{ v: '-1', t: 'À mes cotes' }]), ...mod.modeles.map((v, k) => ({ v: String(k), t: v.nom }))]}
             surChange={(k) => { if (k !== '-1') remplacerEquipement(i, choisirModele(m, mod.modeles![Number(k)])) }} />}
-          {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))}
+          {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, Number(v))} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, q.unite ? v : Math.round(v))} />)}
         </Section>}

@@ -6,7 +6,7 @@ import { reglagesElectricite } from './electricite'
 import { boitesPassages, largeurA, matriceInstance, matricePiece } from './controles'
 import type { Courses } from './courses'
 import { sommets } from './formes'
-import { mouvements } from './ouvertures'
+import { etatJour, etatNuit, mouvements } from './ouvertures'
 import { vehiculeNu } from './habillage'
 import { bilanPoids, reglagesPoids } from './poids'
 import type { Instance, Point, Projet } from './types'
@@ -17,7 +17,7 @@ export type Moment = 'jour' | 'nuit' | 'ouvert'
 export const auMoment = (p: Projet, moment: Moment): Projet => ({
   ...p,
   instances: p.instances.map((i) => ({
-    ...i, ouvert: Object.fromEntries((i.meuble.ouvertures ?? []).map((o) => [o.id, moment === 'ouvert' || (moment === 'nuit' && o.genre === 'lit') ? 1 : 0])),
+    ...i, ouvert: Object.fromEntries((i.meuble.ouvertures ?? []).map((o) => [o.id, moment === 'ouvert' ? 1 : moment === 'nuit' ? etatNuit(o) : etatJour(o)])),
   })),
 })
 
@@ -115,6 +115,8 @@ export interface Couchage { nom: string; longueur: number; largeur: number; /** 
 export function couchages(projet: Projet): Couchage[] {
   return instancesReelles(auMoment(projet, 'nuit')).flatMap((i) => {
     const m = i.meuble
+    // Une planche complète un lit, elle n'en est pas un.
+    if (m.ouvertures?.some((o) => o.genre === 'table')) return []
     if (!m.ouvertures?.some((o) => o.genre === 'lit') && !/\blit\b/i.test(m.nom) && !m.pieces.some((p) => /matelas/i.test(p.nom))) return []
     const toutes = pointsPieces(i)
     const mousse = toutes.filter(({ piece: p }) => p.genre === 'equipement' && /matelas|coussin|dossier/i.test(p.nom))

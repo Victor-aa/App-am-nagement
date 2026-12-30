@@ -7,13 +7,14 @@ import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/con
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
-import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
+import { decorDe, etatPourLits, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
 import type { Couche, Gabarit, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesEauGaz, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
 import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter, boiteInstance } from '../modele/aimants'
+import { videEntreMeubles } from '../modele/planche'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
 export type Onglet = 'amenagement' | 'atelier' | 'decoupe' | 'notice'
@@ -284,6 +285,9 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
   // Sorti de la bibliothèque à sa taille de départ, un équipement extérieur prend celle qui va sur ce véhicule.
   const adaptee = mod && m.taille.every((t, a) => t === mod.taille[a]) && tailleAdaptee(m, projet.vehicule, mod.modeles)
   if (adaptee) m = construireMeuble(mod, projet.materiaux, { id: m.id, nom: m.nom, taille: adaptee.taille, params: { ...m.params, ...('params' in adaptee ? adaptee.params : {}) }, materiaux: m.materiaux })
+  // Une planche sortie de la bibliothèque prend la taille du vide à combler entre deux meubles.
+  const vide = mod?.id === 'planchetable' && m.taille.every((t, a) => t === mod.taille[a]) ? videEntreMeubles(projet, ou) : null
+  if (vide) m = construireMeuble(mod!, projet.materiaux, { id: m.id, nom: m.nom, taille: vide.taille, params: m.params, materiaux: m.materiaux })
   const copie: Meuble = { ...structuredClone(m), id: nouvelId('m'), materiauxInclus: undefined }
   const plafond = projet.vehicule.chargement.hauteur
   const y = m.toit ? hauteurToit(projet.vehicule) : Math.max(0, Math.min(mod?.poseHauteur ?? 0, plafond - m.taille[1]))
@@ -293,7 +297,7 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
     const n = rangerDehors([...poses, { id: '?', meuble: copie, pos, rotY }], projet.vehicule)
     return controler([n[n.length - 1]], projet.vehicule).length === 0 && poses.every((x) => !controler([x, n[n.length - 1]], projet.vehicule).some((a) => a.texte.startsWith('et')))
   }
-  const place = m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
+  const place = vide ? { pos: vide.pos, rotY: vide.rotY } : m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
   const manque = besoin(m, projet)
@@ -344,7 +348,7 @@ export function installerPersonnage(posture: Posture, place: Place, id?: string)
   }
   set({ selection: id })
   if (lits) ouvrir(Object.fromEntries(get().projet.instances.filter((i) => lits.ids.includes(i.id))
-    .map((i) => [i.id, Object.fromEntries((i.meuble.ouvertures ?? []).filter((o) => o.genre === 'lit').map((o) => [o.id, lits.etat]))])))
+    .map((i) => [i.id, Object.fromEntries((i.meuble.ouvertures ?? []).flatMap((o) => { const e = etatPourLits(o, lits.etat); return e === null ? [] : [[o.id, e]] }))])))
 }
 
 export function supprimerPersonnage(id: string) {

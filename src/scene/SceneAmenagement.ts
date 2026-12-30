@@ -439,7 +439,7 @@ export class SceneAmenagement {
         for (const o of i.meuble.ouvertures ?? []) {
           const cible = i.ouvert?.[o.id] ?? 0, v = g.ouvert[o.id] ?? 0
           if (v === cible) continue
-          const max = this.epuree ? 1 : dt / (o.genre === 'lit' ? 2200 : 550)
+          const max = this.epuree ? 1 : dt / (o.genre === 'lit' || o.genre === 'table' ? 2200 : 550)
           g.ouvert[o.id] = Math.abs(cible - v) <= max ? cible : v + Math.sign(cible - v) * max
           bouge = true
           if (g.ouvert[o.id] !== cible) encore = true

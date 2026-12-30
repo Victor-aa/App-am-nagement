@@ -7,7 +7,7 @@ import { boitesPassages, largeurA, matriceInstance, matricePiece } from './contr
 import { dehors } from './exterieur'
 import donnees from './corps.json'
 import { mouvements } from './ouvertures'
-import type { Corps, Gabarit, Instance, Personnage, Posture, Projet, V3, Vehicule } from './types'
+import type { Corps, Gabarit, Instance, Ouverture, Personnage, Posture, Projet, V3, Vehicule } from './types'
 
 export const POSTURES: { v: Posture; t: string }[] = [{ v: 'debout', t: 'Debout' }, { v: 'assis', t: 'Assis' }, { v: 'allonge', t: 'Allongé' }]
 export const TAILLE_MIN = 1400, TAILLE_MAX = 2150
@@ -211,13 +211,19 @@ function obstacle(nom: string, m: Matrix4, taille: V3, instance?: string, mou = 
   return { nom, instance, mou, obb, inverse: m.clone().invert(), demi, min: c.clone().sub(d), max: c.clone().add(d) }
 }
 
+/** État à donner à une ouverture quand les lits passent à `lits` ; null si elle ne change pas. Pour s'allonger, les planches reviennent dans le lit. */
+export const etatPourLits = (o: Ouverture, lits: 0 | 1): 0 | 1 | null => (o.genre === 'lit' ? lits : o.genre === 'table' && lits ? 0 : null)
+
 /** Meubles tels qu'ils sont ouverts, et passages de roue. `lits` force l'état des lits : 1 dépliés, 0 repliés. */
 export function decorDe(p: Projet, lits?: 0 | 1): Decor {
   const obstacles: Obstacle[] = [], bouges: string[] = []
   for (const i of instancesReelles(p) as Instance[]) {
     if (dehors(i.meuble)) continue
     const mi = matriceInstance(i), etat: Record<string, number> = { ...i.ouvert }
-    if (lits !== undefined) for (const o of i.meuble.ouvertures ?? []) if (o.genre === 'lit' && (etat[o.id] ?? 0) !== lits) { etat[o.id] = lits; bouges.push(i.id) }
+    if (lits !== undefined) for (const o of i.meuble.ouvertures ?? []) {
+      const voulu = etatPourLits(o, lits)
+      if (voulu !== null && (etat[o.id] ?? 0) !== voulu) { etat[o.id] = voulu; bouges.push(i.id) }
+    }
     const mv = mouvements(i.meuble, etat)
     for (const q of i.meuble.pieces) {
       const d = mv.get(q.id), m = d ? mi.clone().multiply(d) : mi.clone()

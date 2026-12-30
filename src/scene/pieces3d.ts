@@ -186,8 +186,8 @@ export function vignette(m: Meuble, materiaux: Materiau[]): string {
   }
   const { scene, camera, rendu, creux } = vignettes
   const g = groupeMeuble(m, materiaux)
-  // Un lit ou un store se reconnaît mieux déplié.
-  ouvrirGroupe(g, m, Object.fromEntries((m.ouvertures ?? []).filter((o) => o.genre === 'lit' || m.modele === 'eqstore').map((o) => [o.id, 1])))
+  // Un lit, une table amovible ou un store se reconnaissent mieux dépliés.
+  ouvrirGroupe(g, m, Object.fromEntries((m.ouvertures ?? []).filter((o) => o.genre === 'lit' || o.genre === 'table' || m.modele === 'eqstore').map((o) => [o.id, 1])))
   scene.add(g)
   g.updateMatrixWorld(true)
   const b = new THREE.Box3().setFromObject(g)
