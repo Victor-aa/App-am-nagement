@@ -1,5 +1,6 @@
 import type { Axe, Meuble, Piece, V3 } from './types'
 import { axesPlan } from './types'
+import { suivreVolume } from './contenance'
 
 const sansRotation = (p: Piece) => p.rot.every((r) => Math.abs(r) < 1e-6)
 
@@ -92,7 +93,7 @@ export function etirer(meuble: Meuble, taille: V3): Meuble {
       }
     }
   }
-  return { ...meuble, taille: nouvelle, pieces, ouvertures }
+  return { ...meuble, taille: nouvelle, pieces: pieces.map((p, k) => suivreVolume(meuble.pieces[k], p)), ouvertures }
 }
 
 /** Boîte englobante des pièces, rotations comprises. */
@@ -132,4 +133,11 @@ export function recadrer(meuble: Meuble): { meuble: Meuble; decalage: V3 } {
     },
     decalage: min,
   }
+}
+
+/** Déplace toutes les pièces d'un meuble, et les charnières avec elles. */
+export function decaler(m: Meuble, d: V3): Meuble {
+  if (d.every((x) => !x)) return m
+  const vers = (p: V3) => p.map((v, a) => Math.round((v + d[a]) * 10) / 10) as V3
+  return { ...m, pieces: m.pieces.map((p) => ({ ...p, pos: vers(p.pos) })), ouvertures: m.ouvertures?.map((o) => ({ ...o, etapes: o.etapes.map((e) => ({ ...e, pivot: vers(e.pivot) })) })) }
 }

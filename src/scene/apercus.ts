@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { dehors, faceDe } from '../modele/exterieur'
 import { Exterieur } from './dehors3d'
 import { instancesReelles } from '../modele/adaptation'
+import { montees } from '../modele/ouvertures'
 import type { Projet, Vehicule } from '../modele/types'
 import { INTENSITE, studio } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
@@ -31,7 +32,7 @@ async function dessiner(v: Vehicule, octets: ArrayBuffer | null, projet: Projet 
   modele.position.set(-x, -y, -z)
   const caisse = new THREE.Group().add(modele)
   const peau = new Carrosserie(caisse, v), exterieur = new Exterieur(peau, null, v), retirees = new Set<Paroi>(['toit', 'droite', 'arriere'])
-  const instances = projet ? instancesReelles(projet) : []
+  const instances = projet ? montees(instancesReelles(projet)) : []
   tout.add(caisse)
   for (const i of instances) {
     if (dehors(i.meuble) && retirees.has(faceDe(i))) continue

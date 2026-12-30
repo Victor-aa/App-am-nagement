@@ -4,7 +4,7 @@ import { retirer } from '../src/modele/habillage'
 import { amenagerExemple } from '../src/modele/exemple'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, modele } from '../src/modele/meublesPrets'
-import { decorDe, hauteurAssise, placer, pointsDe, poser, reponse, reposer, verifier } from '../src/modele/personnage'
+import { bornesBuste, busteMoyen, decorDe, hauteurAssise, placer, pointsDe, poser, reponse, reposer, verifier } from '../src/modele/personnage'
 import type { Corps, Instance, Projet, V3, Vehicule } from '../src/modele/types'
 
 const projetVide = (vehicule: Vehicule): Projet => ({ version: 1, nom: 'x', vehicule, instances: [], materiaux: MATERIAUX_DE_BASE, reglages: { trait: 3, bord: 0 } })
@@ -16,13 +16,13 @@ const meuble = (p: Projet, id: string, pos: V3, rotY: number, taille?: V3): Inst
 describe('corps', () => {
   for (const corps of ['homme', 'femme'] as Corps[]) for (const taille of [1500, 1800, 2100]) it(`${corps} de ${taille} mm a la bonne taille`, () => {
     const mesure = (pts: { x: number; y: number; z: number }[], a: 'x' | 'y' | 'z') => Math.max(...pts.map((p) => p[a])) - Math.min(...pts.map((p) => p[a]))
-    const debout = mesure(pointsDe(poser(corps, taille, 'debout')), 'y')
+    const debout = mesure(pointsDe(poser({ corps, taille }, 'debout')), 'y')
     expect(debout).toBeGreaterThan(taille)
     expect(debout).toBeLessThan(taille + 30) // les semelles
-    const couche = pointsDe(poser(corps, taille, 'allonge'))
+    const couche = pointsDe(poser({ corps, taille }, 'allonge'))
     expect(mesure(couche, 'z')).toBeGreaterThan(taille - 15)
     expect(mesure(couche, 'z')).toBeLessThan(taille + 110) // pointe des pieds
-    const assis = pointsDe(poser(corps, taille, 'assis', 440))
+    const assis = pointsDe(poser({ corps, taille }, 'assis', 440))
     const buste = Math.max(...assis.map((p) => p.y)) / taille
     expect(buste).toBeGreaterThan(0.49)
     expect(buste).toBeLessThan(0.55)
@@ -30,9 +30,9 @@ describe('corps', () => {
     expect(epaules).toBeLessThan(0.42)
   })
   it('pose les pieds par terre selon la hauteur du siège', () => {
-    for (const h of [0, 250, 350, 440]) expect(Math.min(...pointsDe(poser('homme', 1800, 'assis', h)).map((p) => p.y))).toBeCloseTo(-h, -1.5)
+    for (const h of [0, 250, 350, 440]) expect(Math.min(...pointsDe(poser({ corps: 'homme', taille: 1800 }, 'assis', h)).map((p) => p.y))).toBeCloseTo(-h, -1.5)
     // Trop haut, ils pendent.
-    expect(Math.min(...pointsDe(poser('homme', 1800, 'assis', 800)).map((p) => p.y))).toBeGreaterThan(-650)
+    expect(Math.min(...pointsDe(poser({ corps: 'homme', taille: 1800 }, 'assis', 800)).map((p) => p.y))).toBeGreaterThan(-650)
   })
 })
 
@@ -112,5 +112,25 @@ describe('les deux réponses affichées', () => {
       const ici = verifier({ id: 'x', nom: 'x', corps: 'homme', taille: 1760, posture, pos: q.pos, rotY: q.rotY }, decorDe(p, q.lits?.etat))
       expect([id, posture, ici.ok, ici.marge]).toEqual([id, posture, q.verdict.ok, q.verdict.marge])
     }
+  })
+})
+
+describe('buste', () => {
+  const haut = (g: Parameters<typeof poser>[0], posture: 'debout' | 'assis', assise?: number) => Math.max(...pointsDe(poser(g, posture, assise)).map((p) => p.y))
+  for (const corps of ['homme', 'femme'] as Corps[]) for (const taille of [1400, 1720, 2150]) it(`${corps} de ${taille} mm : le buste saisi est celui du corps, sans changer la taille`, () => {
+    expect(haut({ corps, taille }, 'assis', taille * 0.2)).toBeCloseTo(busteMoyen(corps, taille), 0)
+    const [min, max] = bornesBuste(taille)
+    expect(busteMoyen(corps, taille)).toBeGreaterThan(min)
+    expect(busteMoyen(corps, taille)).toBeLessThan(max)
+    for (const buste of [min, max]) {
+      expect(Math.abs(haut({ corps, taille, buste }, 'assis', taille * 0.2) - buste)).toBeLessThan(1)
+      for (const assise of [0, 250, 500]) expect(Math.abs(haut({ corps, taille, buste }, 'assis', assise) - buste)).toBeLessThan(12)
+      expect(Math.abs(haut({ corps, taille, buste }, 'debout') - haut({ corps, taille }, 'debout'))).toBeLessThan(5)
+    }
+  })
+  it('décide si on tient assis', () => {
+    const p = projetVide(van('renault-kangoo-2-maxi')), marge = (buste?: number) => placer({ corps: 'homme', taille: 1720, buste }, 'assis', p).verdict.marge
+    expect(Math.abs(marge(870) - marge(930) - 60)).toBeLessThanOrEqual(2)
+    expect(marge()).toBeLessThan(marge(870))
   })
 })

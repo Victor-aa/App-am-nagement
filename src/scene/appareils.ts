@@ -402,6 +402,82 @@ function glaciere([L, H, P]: V3) {
   return corps
 }
 
+/* Glacière à tiroir : chaque fonction dessine une pièce du meuble. Formes relevées sur les photos du vendeur, sans son logo. */
+
+const laque = () => unie('#1b1d1f', 0.42)
+/** Tôle pliée, sans arrondi : les pièces voisines se raccordent sans joint. */
+const toleFroid = (t: V3) => bloc(t, laque())
+/** Compartiment du compresseur, avec ses grilles et sa prise à l'arrière. */
+function dosFroid([L, H, P]: V3) {
+  const corps = bloc([L, H, P], laque())
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 8; k++) corps.add(bloc([1.4, H * 0.42, 4], unie(SOMBRE, 0.9), [s * L / 2, 0, -P / 2 + 34 + k * 11], 0.6))
+    for (const y of [-0.3, -0.38]) corps.add(rond(4, 2, metal('zingue'), [s * L / 2, y * H, P / 2 - 24], COTE))
+  }
+  corps.add(...ouies(10, L * 0.55, 4, 11, [-L * 0.12, 0, -P / 2]), bloc([44, 26, 3], unie(SOMBRE, 0.7), [L * 0.34, -H * 0.3, -P / 2], 1.2))
+  return corps
+}
+/** Couvercle plat, et bandeau avancé qui porte les commandes à gauche. */
+function dessusFroid([L, H, P]: V3) {
+  const lip = 58, corps = bloc([L - 10, H, P - 20], laque())
+  corps.geometry.translate(0, 0, -10)
+  corps.add(bloc([L, H, lip], unie('#1b1d1f', 0.36), [0, 0, P / 2 - lip / 2], 9))
+  const l = 176, h = 25
+  corps.add(bloc([l + 4, h + 3, 3], unie('#08090a', 0.18), [-L / 2 + 22 + l / 2, 0, P / 2 - 1], 1.2))
+  corps.add(etiquette(l, h, imprime('commandes froid', 1408, 200, (g, a, b) => {
+    g.fillStyle = '#08090a'
+    g.fillRect(0, 0, a, b)
+    g.lineWidth = 7
+    g.strokeStyle = '#e9eeef'
+    const cercle = (x: number) => { g.beginPath(); g.arc(x, b / 2, 56, 0, Math.PI * 2); g.stroke() }
+    for (const x of [100, 340, 1040, 1290]) cercle(x)
+    g.beginPath(); g.arc(100, b / 2 + 4, 24, -Math.PI * 0.3, Math.PI * 1.3); g.stroke()
+    g.beginPath(); g.moveTo(100, b / 2 - 32); g.lineTo(100, b / 2); g.stroke()
+    g.beginPath(); g.arc(340, b / 2, 18, 0, Math.PI * 2); g.stroke()
+    for (let k = 0; k < 8; k++) { const t = (k * Math.PI) / 4; g.beginPath(); g.moveTo(340 + Math.cos(t) * 24, b / 2 + Math.sin(t) * 24); g.lineTo(340 + Math.cos(t) * 34, b / 2 + Math.sin(t) * 34); g.stroke() }
+    for (const x of [1040, 1290]) { g.beginPath(); g.moveTo(x - 27, b / 2); g.lineTo(x + 27, b / 2); g.stroke() }
+    g.beginPath(); g.moveTo(1040, b / 2 - 27); g.lineTo(1040, b / 2 + 27); g.stroke()
+    texte(g, '4 °C', 690, b / 2 + 6, 118, '#bfe6ff', 600, 'center')
+    g.fillStyle = '#4db4ff'
+    for (const x of [480, 900]) { g.beginPath(); g.arc(x, b / 2 - 28, 11, 0, Math.PI * 2); g.fill() }
+  }, { roughness: 0.18, clearcoat: 1 }), [-L / 2 + 22 + l / 2, 0, P / 2 + 0.7]))
+  return corps
+}
+/** Façade : poignée creusée au milieu, sous un loquet argenté, et deux fines rainures. */
+function facadeFroid([L, H, P]: V3) {
+  const l = 98, h = 66, haut = H / 2 - 22, contour = doux(new THREE.Shape(), rect(-L / 2, -H / 2, L / 2, H / 2), 9)
+  contour.holes.push(doux(new THREE.Path(), rect(-l / 2, haut - h, l / 2, haut).reverse(), 5))
+  const corps = coque(contour, P, 5, unie('#1b1d1f', 0.4))
+  corps.add(bloc([l + 8, h + 8, 6], unie('#0c0d0e', 0.6), [0, haut - h / 2, -P / 2 + 7]))
+  const creux = bloc([l - 2, 5, P - 10], unie('#141617', 0.5), [0, haut - h + 11, 0], 2)
+  creux.rotation.x = 0.5
+  const loquet = bloc([l - 5, 28, 8], metal('alu'), [0, haut - 17, P / 2 - 5], 3)
+  loquet.rotation.x = -0.12
+  corps.add(creux, loquet, bloc([l - 22, 1.6, 1.4], unie('#6f777a', 0.5), [0, haut - 22, P / 2 - 0.8]))
+  for (const y of [-H * 0.14, -H * 0.27]) corps.add(bloc([L - 6, 1.6, 1], unie('#050606', 0.9), [0, y, P / 2 - 0.3]))
+  corps.add(bloc([34, 3, 12], unie(SOMBRE, 0.8), [0, H / 2 - 1, 0], 1))
+  return corps
+}
+/** Bac isolé blanc, deux séparations en fil et une glissière de chaque côté. */
+function bacFroid([L, H, P]: V3) {
+  const g = 11, l = L - 2 * g, e = 25, h = H, blanc = unie('#eef1f1', 0.38), b = -H / 2, fond = 36
+  const corps = bloc([l, fond, P], blanc)
+  corps.geometry.translate(0, b + fond / 2, 0)
+  for (const s of [-1, 1]) {
+    corps.add(bloc([e, h - fond, P], blanc, [s * (l / 2 - e / 2), b + fond + (h - fond) / 2, 0], 3))
+    corps.add(bloc([g - 2, 45, P], metal('zingue'), [s * (l / 2 + (g - 2) / 2), -H * 0.05, 0], 1.5), bloc([2, 20, P - 8], unie('#3b4144', 0.5), [s * (l / 2 + g - 1.6), -H * 0.05, 0]))
+    for (let k = 0; k < 4; k++) corps.add(bloc([2, h * 0.36, 5], unie('#d5dbdb', 0.5), [s * (l / 2 - e - 0.4), h * 0.18, P * (k * 0.2 - 0.3)], 0.8))
+  }
+  // Le devant du bac est la face intérieure de la façade.
+  corps.add(bloc([l - 2 * e, h - fond, 1.5], blanc, [0, b + fond + (h - fond) / 2, P / 2 - 1]), bloc([l - 2 * e + 4, h - fond, e], blanc, [0, b + fond + (h - fond) / 2, -P / 2 + e / 2], 3))
+  const fil = unie('#f7f9f9', 0.3), a = l / 2 - e - 5, bas = b + fond + 4, y = H / 2 - 16
+  for (const z of [-0.1, 0.2]) {
+    corps.add(tige([[-a, bas, P * z], [-a, y, P * z], [a, y, P * z], [a, bas, P * z]], 2.2, fil, true, 0.03))
+    for (let k = 1; k < 8; k++) corps.add(rond(1.5, y - bas, fil, [-a + (2 * a * k) / 8, (bas + y) / 2, P * z]))
+  }
+  return corps
+}
+
 /* Électricité */
 
 function batterie([L, H, P]: V3, nom: string) {
@@ -641,17 +717,44 @@ function grilleAeration([L, H, P]: V3) {
   return corps
 }
 
+/** Tube rond, dans le sens de sa longueur, avec ses bouts plus fins qui entrent dans les embases. */
+function piedTable([l, h, p]: V3) {
+  const k = [l, h, p].indexOf(Math.max(l, h, p)), long = [l, h, p][k], r = Math.min(...[l, h, p].filter((_, i) => i !== k)) / 2, bout = Math.min(40, long / 4)
+  // La géométrie est tournée, pas l'objet : c'est la pièce qui porte la rotation.
+  const troncon = (rayon: number, h: number, m: THREE.Material, d = 0) => {
+    const o = rond(rayon, h, m)
+    if (k === 0) o.geometry.rotateZ(Math.PI / 2)
+    else if (k === 2) o.geometry.rotateX(Math.PI / 2)
+    o.position.setComponent(k, d)
+    return o
+  }
+  const corps = troncon(r, long - 2 * bout, metal('alu'))
+  for (const s of [-1, 1]) corps.add(troncon(r * 0.94, bout, metal('zingue'), (s * (long - bout)) / 2))
+  return corps
+}
+/** Embase ronde vissée à plat, avec le logement du tube au milieu. */
+function embaseTable([l, h, p]: V3, sens = 1) {
+  const r = Math.min(l, p) / 2
+  const profil: P2[] = [[0, -h / 2], [r, -h / 2], [r, -h / 2 + 3], [r * 0.5, h / 2], [r * 0.37, h / 2], [r * 0.36, -h / 2 + 4], [0, -h / 2 + 4]]
+  const corps = tour(profil, metal('alu'))
+  for (let k = 0; k < 4; k++) { const t = (k + 0.5) * Math.PI / 2; corps.add(rond(4, 1.5, metal('zingue'), [Math.cos(t) * r * 0.82, sens * (-h / 2 + 8), Math.sin(t) * r * 0.82])) }
+  // Sous la planche, l'embase est la même, tête en bas.
+  if (sens < 0) corps.geometry.rotateX(Math.PI)
+  return corps
+}
+
 /* Choix du dessin */
 
 type Dessin = (t: V3, p: Piece) => THREE.Mesh
 const eau = (p: Piece) => p.couleur ?? '#7fb0c9'
 const DESSINS: Record<string, Dessin> = {
+  'pied-table': piedTable, 'embase-table': (t) => embaseTable(t), 'embase-table-dessous': (t) => embaseTable(t, -1),
   jerrican: (t, p) => jerrican(t, eau(p)), 'jerrican-plat': (t, p) => jerrican(t, eau(p)), 'jerrican-robinet': (t, p) => jerrican(t, eau(p), { robinet: true }), 'bidon-souple': (t, p) => souple(t, eau(p)),
   reservoir: (t, p) => reservoir(t, eau(p)), 'reservoir-rond': (t, p) => reservoirRond(t, eau(p)),
   cartouche: (t, p) => cartouche(t, p.nom), 'cartouche-longue': (t, p) => cartoucheLongue(t, p.nom), 'bouteille-petite': bouteillePetite, bouteille: bouteilleGrande, 'bouteille-cube': bouteilleCube,
   rechaud: (t) => rechaud(t), 'rechaud-pliable': (t) => rechaud(t, true), 'rechaud-rond': rechaudRond, 'rechaud-cartouche': rechaudCartouche,
   'plaque-1': (t) => plaque(t, 1), 'plaque-2': (t) => plaque(t, 2), 'plaque-3': (t) => plaque(t, 3),
-  frigo, glaciere, batterie: (t, p) => batterie(t, p.nom), boitier, convertisseur: (t, p) => convertisseur(t, p.nom), tableau, panneau, spot,
+  frigo, glaciere, 'tiroir-froid-dos': dosFroid, 'tiroir-froid-dessus': dessusFroid, 'tiroir-froid-tole': toleFroid, 'tiroir-froid-facade': facadeFroid, 'tiroir-froid-bac': bacFroid, batterie: (t, p) => batterie(t, p.nom), boitier, convertisseur: (t, p) => convertisseur(t, p.nom), tableau, panneau, spot,
   pompe, douchette, 'chauffe-eau': chauffeEau, chauffage, detecteur, lanterneau, aerateur, 'grille-aeration': grilleAeration,
   'fenetre-projetable': d.fenetreProjetable, 'fenetre-coulissante': d.fenetreCoulissante, 'fenetre-collee': d.fenetreCollee, vitre: d.vitre, 'vitre-coulissante': d.vitreCoulissante,
   'lanterneau-cadre': d.lanterneauCadre, dome: d.dome, store: d.store, 'store-barre': d.storeBarre, galerie: d.galerie, barres: d.barres, 'panneau-souple': d.panneauSouple,
@@ -662,7 +765,7 @@ const NOMS: [RegExp, string][] = [
   [/^réchaud/i, 'rechaud'], [/^plaque de cuisson/i, 'plaque-2'], [/^chauffe-eau/i, 'chauffe-eau'], [/^chauffage/i, 'chauffage'], [/^bouteille de gaz/i, 'bouteille-petite'],
 ]
 /** Plus petite cote sous laquelle les détails n'auraient plus de place. */
-const PLANCHER: Record<string, number> = { spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30, 'fenetre-projetable': 3, 'fenetre-coulissante': 3, 'fenetre-collee': 3, vitre: 1, 'vitre-coulissante': 1, 'lanterneau-cadre': 4, dome: 4, 'store-barre': 5, 'panneau-souple': 1 }
+const PLANCHER: Record<string, number> = { 'embase-table': 10, 'embase-table-dessous': 10, spot: 10, 'tiroir-froid-tole': 5, 'tiroir-froid-facade': 20, 'tiroir-froid-dessus': 30, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30, 'fenetre-projetable': 3, 'fenetre-coulissante': 3, 'fenetre-collee': 3, vitre: 1, 'vitre-coulissante': 1, 'lanterneau-cadre': 4, dome: 4, 'store-barre': 5, 'panneau-souple': 1 }
 
 /** Dessin d'un appareil dans son encombrement, ou null si la pièce n'en est pas un. */
 export function dessinerAppareil(p: Piece): THREE.Mesh | null {

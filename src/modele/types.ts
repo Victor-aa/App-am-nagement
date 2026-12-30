@@ -67,9 +67,38 @@ export interface Piece {
   dessin?: string
   /** Détail d'un équipement, acheté avec lui : il n'est pas compté à part. */
   compris?: boolean
+  /** Bloc à modeler : façade et zone auxquelles la pièce appartient, « avant/z1 ». */
+  zone?: string
 }
 
-export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit'
+export type CoteBloc = 'avant' | 'arriere' | 'gauche' | 'droite'
+export type FaceBloc = CoteBloc | 'dessus'
+/** `long` : tiroir qui prend toute la profondeur du bloc. `vide` : façade enlevée. */
+export type GenreZone = 'panneau' | 'tiroir' | 'long' | 'porte' | 'vide'
+/** Partie d'une façade de bloc, et ce qu'on y met. */
+export interface ZoneBloc {
+  id: string
+  genre: GenreZone
+  /** Tiroir ordinaire : profondeur souhaitée de sa caisse. */
+  profondeur?: number
+  /** Placard ou façade enlevée. */
+  tablettes?: number
+  battants?: 1 | 2
+  charniere?: 'gauche' | 'droite' | 'haut' | 'bas'
+}
+/** Façade coupée en colonnes (de gauche à droite) ou en rangs (de bas en haut) ; `parts` sont leurs proportions. */
+export interface CoupeBloc { sens: 'colonnes' | 'rangs'; parts: number[]; zones: NoeudBloc[] }
+export type NoeudBloc = ZoneBloc | CoupeBloc
+export type DessusBloc = 'panneau' | 'lattes' | 'couvercle' | 'vide'
+/** Ce que l'utilisateur a fait d'un bloc ; une face absente est un panneau plein. */
+export interface ReglagesBloc {
+  faces?: Partial<Record<CoteBloc, NoeudBloc>>
+  dessus?: DessusBloc
+  /** Le dessus devient un lit peigne : une latte sur deux sort de ce côté, de `sortie` mm. */
+  peigne?: { face: CoteBloc; sortie: number }
+}
+
+export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit' | 'table'
 
 /** Un mouvement simple. Pivot et axe sont donnés meuble fermé, dans le repère du meuble. */
 export interface Etape {
@@ -103,6 +132,8 @@ export interface Meuble {
   modele?: string
   params?: Record<string, number>
   materiaux?: ChoixMateriaux
+  /** Façades d'un bloc à modeler. */
+  bloc?: ReglagesBloc
   /** Se pose sur le toit du véhicule, et non dedans. */
   toit?: boolean
   /** Se pose sur un flanc ou une porte arrière, à l'extérieur. */
@@ -111,6 +142,8 @@ export interface Meuble {
   materiauxInclus?: Materiau[]
 }
 
+/** Un tiroir d'un meuble posé. */
+export interface Dans { meuble: string; ouverture: string }
 export interface Instance {
   id: string
   meuble: Meuble
@@ -124,6 +157,10 @@ export interface Instance {
   adapte?: { jeu: number }
   /** Poids de ce qui est rangé dedans, en kg. */
   contenu?: number
+  /** Tiroir où l'objet est posé : il sort avec lui. `pos` est sa place quand ce tiroir est fermé. */
+  dans?: Dans
+  /** Matelas ajusté au meuble qui le porte : il en suit la taille, la place et le dépliage. `seul` : sans couvrir les blocs voisins. null : l'utilisateur le veut libre. */
+  sur?: { id: string; seul?: boolean } | null
 }
 
 export interface Chargement {
@@ -279,6 +316,9 @@ export interface ReglagesEauGaz {
 export type Corps = 'homme' | 'femme'
 export type Posture = 'debout' | 'assis' | 'allonge'
 
+/** Mesures d'une personne. */
+export type Gabarit = Pick<Personnage, 'corps' | 'taille' | 'buste'>
+
 /** Personne à taille réelle, posée dans le van pour vérifier la place. Elle ne compte ni dans le poids ni dans les achats. */
 export interface Personnage {
   id: string
@@ -286,6 +326,8 @@ export interface Personnage {
   corps: Corps
   /** Pieds nus, en mm. */
   taille: number
+  /** Hauteur assise, de l'assise au sommet du crâne, en mm. Absente : celle d'une personne moyenne de cette taille. */
+  buste?: number
   posture: Posture
   /** Debout : entre les pieds. Assis : sous le bassin, à hauteur du siège. Allongé : milieu du corps, à hauteur du matelas. */
   pos: V3
