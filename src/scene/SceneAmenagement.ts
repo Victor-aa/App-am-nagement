@@ -518,12 +518,13 @@ export class SceneAmenagement {
     this.vue.rendu.domElement.style.cursor = x ? 'pointer' : ''
     this.vue.demander()
   }
-  /** Partie de façade visée : celle de la pièce touchée, sinon la première que traverse le regard. */
+  /** Partie de façade visée : celle du tiroir ouvert ou de la porte ouverte touchée, sinon la première que traverse le regard, même entre deux lattes. */
   private zoneVisee(id: string, piece?: string): ZoneVue | null {
     const i = this.projet?.instances.find((x) => x.id === id)
     if (!i || i.meuble.modele !== 'bloc') return null
     const vues = zonesVues(i.meuble, this.projet!.materiaux), p = i.meuble.pieces.find((x) => x.id === piece)?.zone
-    if (p) return vues.find((z) => `${z.face}/${z.id}` === p) ?? null
+    const touchee = vues.find((z) => `${z.face}/${z.id}` === p) ?? null
+    if (touchee && i.meuble.ouvertures?.some((o) => (i.ouvert?.[o.id] ?? 0) > 0 && o.etapes.some((e) => e.pieces.includes(piece!)))) return touchee
     const rayon = this.vue.lanceur.ray.clone().applyMatrix4(matriceInstance(i).invert()), t = new THREE.Vector3()
     let mieux: ZoneVue | null = null, loin = Infinity
     for (const z of vues) {
@@ -531,7 +532,7 @@ export class SceneAmenagement {
       const h = rayon.intersectTriangle(a, b, c, true, t) ?? rayon.intersectTriangle(a, c, d, true, t), l = h ? h.distanceTo(rayon.origin) : Infinity
       if (l < loin) { loin = l; mieux = z }
     }
-    return mieux
+    return mieux ?? touchee
   }
   /** Place à l'écran de la façade choisie et de son bloc, en pixels ; null si elle est hors champ. */
   zoneEcran(): { zone: Cadre; bloc: Cadre } | null {

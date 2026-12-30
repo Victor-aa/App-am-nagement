@@ -69,7 +69,53 @@ export function encombrementOuvert(m: Meuble, etat: Etat): V3 {
   return [0, 1, 2].map((a) => Math.round(max[a] - min[a])) as V3
 }
 
-export type SensOuverture = 'gauche' | 'droite' | 'haut' | 'bas' | 'tiroir'
+export type SensOuverture = 'gauche' | 'droite' | 'haut' | 'bas' | 'tiroir' | 'tiroirgauche' | 'tiroirdroite' | 'tiroirarriere'
+
+const SENS_TIROIR: Partial<Record<SensOuverture, CoteBloc>> = { tiroir: 'avant', tiroirgauche: 'gauche', tiroirdroite: 'droite', tiroirarriere: 'arriere' }
+/** Axe et signe d'un glissement vers un côté du meuble. */
+const VERS: Record<CoteBloc, [Axe, 1 | -1]> = { avant: [2, 1], arriere: [2, -1], droite: [0, 1], gauche: [0, -1] }
+
+/** Le même glissement vers un autre côté. */
+export function glisserVers(o: Ouverture, cote: CoteBloc): Ouverture {
+  const [axe, s] = VERS[cote]
+  return { ...o, etapes: o.etapes.map((e, k) => (k ? e : { ...e, axe, valeur: s * Math.abs(e.valeur) })) }
+}
+
+/** Distance ou angle d'un mouvement simple, sans changer son sens. */
+export const reglerCourse = (o: Ouverture, v: number): Ouverture => ({ ...o, etapes: o.etapes.map((e, k) => (k ? e : { ...e, valeur: Math.sign(e.valeur || 1) * v })) })
+
+/** Ce que chaque latte d'un lit peigne garde sur ses appuis quand il est déplié. */
+export const APPUI_PEIGNE = 150
+
+/**
+ * Lit peigne fait avec ses propres lattes : une sur deux coulisse dans sa longueur,
+ * avec les autres pièces choisies (traverse et pieds). Renvoie la raison si c'est impossible.
+ */
+export function peigneSimple(pieces: Piece[]): Ouverture | string {
+  if (pieces.some((p) => p.rot.some((r) => r))) return 'Le lit peigne se fait avec des pièces droites, sans rotation.'
+  let groupe: Piece[] = [], L: 0 | 2 = 0
+  for (const a of [0, 2] as const) {
+    const q = 2 - a, long = pieces.filter((p) => p.genre !== 'equipement' && p.taille[a] > 1.5 * p.taille[q] && p.taille[a] > p.taille[1])
+    for (const r of long) {
+      const memes = long.filter((p) => Math.abs(p.pos[1] - r.pos[1]) < 1 && Math.abs(p.taille[1] - r.taille[1]) < 1 && Math.abs(p.pos[a] - r.pos[a]) < r.taille[a] / 3 && Math.abs(p.taille[a] - r.taille[a]) < r.taille[a] / 3)
+      if (memes.length > groupe.length) { groupe = memes; L = a }
+    }
+  }
+  const q = (2 - L) as 0 | 2
+  if (groupe.length < 4) return 'Choisis au moins quatre lattes parallèles, posées à la même hauteur.'
+  const lattes = [...groupe].sort((p, r) => p.pos[q] - r.pos[q]), jeux = lattes.slice(1).map((p, k) => p.pos[q] - lattes[k].pos[q] - lattes[k].taille[q])
+  if (jeux.some((j) => j < 1)) return 'Laisse au moins 1 mm entre les lattes, sinon elles ne glissent pas l’une contre l’autre.'
+  const autres = pieces.filter((p) => !groupe.includes(p))
+  const touche = (p: Piece, r: Piece) => [0, 1, 2].every((a) => Math.min(p.pos[a] + p.taille[a], r.pos[a] + r.taille[a]) - Math.max(p.pos[a], r.pos[a]) > -0.6)
+  const liees = (reste: number) => lattes.filter((p, k) => k % 2 === reste && autres.some((r) => touche(p, r))).length
+  const reste = liees(0) > liees(1) ? 0 : 1, mobiles = lattes.filter((_, k) => k % 2 === reste)
+  // Les lattes sortent du côté de la traverse et des pieds choisis avec elles.
+  const milieu = (l: Piece[]) => l.reduce((s, p) => s + p.pos[L] + p.taille[L] / 2, 0) / l.length
+  const signe = autres.length && milieu(autres) < milieu(lattes) ? -1 : 1
+  const course = Math.floor(Math.min(...lattes.map((p) => p.taille[L])) - APPUI_PEIGNE)
+  if (course < 100) return `Les lattes sont trop courtes : dépliées, elles doivent garder ${APPUI_PEIGNE} mm d’appui.`
+  return { id: nouvelId('u'), nom: 'Lit', genre: 'lit', etapes: [{ pieces: [...mobiles, ...autres].map((p) => p.id), de: 0, a: 1, type: 'glisser', axe: L, pivot: [0, 0, 0], valeur: signe * course }] }
+}
 
 /** Ouverture d'un groupe de pièces : charnière sur un bord de la façade, ou tiroir qui sort vers l'avant. */
 export function ouvertureSimple(pieces: Piece[], sens: SensOuverture, nom?: string): Ouverture {
@@ -78,8 +124,11 @@ export function ouvertureSimple(pieces: Piece[], sens: SensOuverture, nom?: stri
   const ids = pieces.map((p) => p.id)
   const base = { pieces: ids, de: 0, a: 1 }
   const id = nouvelId('u')
-  if (sens === 'tiroir')
-    return { id, nom: nom ?? 'Tiroir', genre: 'tiroir', etapes: [{ ...base, type: 'glisser', axe: 2, pivot: [0, 0, 0], valeur: Math.round(max[2] - min[2]) }] }
+  const vers = SENS_TIROIR[sens]
+  if (vers) {
+    const [axe, s] = VERS[vers]
+    return { id, nom: nom ?? 'Tiroir', genre: 'tiroir', etapes: [{ ...base, type: 'glisser', axe, pivot: [0, 0, 0], valeur: s * Math.round(max[axe] - min[axe]) }] }
+  }
   // Un panneau à plat est un couvercle : il se relève autour de son bord arrière.
   const aPlat = max[1] - min[1] < max[2] - min[2]
   if (aPlat && (sens === 'haut' || sens === 'bas'))
