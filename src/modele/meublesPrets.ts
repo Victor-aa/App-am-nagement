@@ -251,6 +251,12 @@ const LATTE_PEIGNE = 'latte27'
 const RENFORT = 'latte27'
 /** Charnière d'un pied repliable : ouvert, il se dresse entre elle et le renfort voisin. */
 const BORD_PIED = 100
+/** Hauteur d'une embase de pied de table, vissée au plancher ou sous le plateau. */
+const EMBASE = 20
+/** Le tube se range à côté de son embase : largeur qu'il faut à la planche. */
+const LARGEUR_PIED = 360
+/** Profondeur qu'il faut à la planche en plus de la hauteur du lit, pour une table 100 mm plus haute que lui. */
+const placePied = (c: Contexte) => 100 - c.ep('structure') - 2 * EMBASE + 20
 /** Places des renforts sur une longueur : deux aux bords, d'autres entre eux si elle est grande. */
 const rives = (l: number, n = 3): [number, number][] => { const k = l > 800 ? n : 2; return Array.from({ length: k }, (_, i) => [i + 1, Math.round(((l - 70) * i) / (k - 1))]) }
 
@@ -697,6 +703,44 @@ export const MODELES: ModeleMeuble[] = [
         c.barre(`Traverse ${cote}`, 'tasseau27', 2, [x, c.H - e - s, 20], c.P - 40)
       }
       c.panneau('Plateau', 'structure', 1, [0, c.H - e, 0], c.L, c.P)
+    },
+  },
+  {
+    id: 'planchetable', nom: 'Planche et table', categorie: 'Couchage', auCentre: true,
+    description: 'Planche posée entre deux caissons pour faire le lit ; elle se monte en table sur un pied, ou se range debout',
+    taille: [600, 300, 600], min: [200, 150, 200], max: [1100, 700, 1200],
+    raisons: ['en dessous, la planche ne tient plus sur ses tasseaux', 'il faut la place du tasseau et du pied sous la planche', 'en dessous, la planche est trop étroite pour servir'],
+    params: [
+      { ...p('jour', 'Quand elle n’est pas dans le lit', 0, 2, 2), choix: ['Rangée debout, sans pied', 'Rangée debout, avec son pied', 'Table sur son pied'] },
+      p('dessus', 'Hauteur de la table au-dessus du lit', 100, 500, 280, 10, 'mm'),
+    ],
+    construire(c) {
+      const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur, y = c.H - e, D = 60, R = 165, tient = c.L >= LARGEUR_PIED && c.P >= c.H + placePied(c)
+      const jour = tient ? c.param('jour') : c.jusqua('jour', 0, `pour ranger le pied dessous, la planche doit faire au moins ${LARGEUR_PIED} × ${c.H + placePied(c)} mm`), avecPied = jour > 0
+      for (const [cote, x] of [['gauche', 0], ['droit', c.L - s]] as const) c.barre(`Tasseau d’appui ${cote}`, 'tasseau27', 2, [x, y - s, 0], c.P)
+      const planche = c.groupe(() => c.panneau('Planche de lit', 'structure', 1, [JEU, y, 0], c.L - 2 * JEU, c.P))
+      let embase: string[] = [], tube: string[] = [], monte = 0, l = 0
+      if (avecPied) {
+        monte = c.jusqua('dessus', c.P - 20 - (y - 2 * EMBASE), 'le pied doit se ranger sous la planche')
+        l = y + monte - 2 * EMBASE
+        const poser = (nom: string, taille: V3, pos: V3, dessin: string, poids: number, compris: boolean) => c.groupe(() => { c.equipement(nom, taille, pos, '#b9bfc2', poids, compris); c.pieces[c.pieces.length - 1].dessin = dessin })
+        poser('Embase de pied au plancher', [R, EMBASE, R], [(c.L - R) / 2, 0, (c.P - R) / 2], 'embase-table', 0, true)
+        embase = poser('Embase de pied sous la planche', [R, EMBASE, R], [(c.L - R) / 2, y - EMBASE, (c.P - R) / 2], 'embase-table-dessous', 0, true)
+        tube = poser(`Pied de table amovible ${Math.round(l)} mm`, [D, D, l], [c.L / 2 + R / 2 + 5, y - D, (c.P - l) / 2], 'pied-table', 1.3, false)
+      }
+      if (jour === 2) {
+        const xt = c.L / 2 + R / 2 + 5 + D / 2, yt = y - D / 2
+        c.ouverture('Table', 'table', [
+          glisser([...planche, ...embase], 1, monte, 0, 0.5),
+          tourner(tube, 0, [0, yt, c.P / 2], 90, 0.35, 0.8), glisser(tube, 0, c.L / 2 - xt, 0.35, 0.8), glisser(tube, 1, EMBASE + l / 2 - yt, 0.35, 1),
+        ])
+      } else {
+        // Debout contre le caisson de gauche, devant le tasseau, le pied tourné vers l'allée.
+        const tout = [...planche, ...embase, ...tube]
+        c.ouverture('Planche', 'table', [
+          tourner(tout, 2, [JEU, y, 0], 90, 0.2, 0.6), glisser(tout, 0, s + e, 0.2, 0.6), glisser(tout, 1, 60, 0, 0.2), glisser(tout, 1, -y - 60, 0.6, 1),
+        ])
+      }
     },
   },
   {

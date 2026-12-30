@@ -641,11 +641,38 @@ function grilleAeration([L, H, P]: V3) {
   return corps
 }
 
+/** Tube rond, dans le sens de sa longueur, avec ses bouts plus fins qui entrent dans les embases. */
+function piedTable([l, h, p]: V3) {
+  const k = [l, h, p].indexOf(Math.max(l, h, p)), long = [l, h, p][k], r = Math.min(...[l, h, p].filter((_, i) => i !== k)) / 2, bout = Math.min(40, long / 4)
+  // La géométrie est tournée, pas l'objet : c'est la pièce qui porte la rotation.
+  const troncon = (rayon: number, h: number, m: THREE.Material, d = 0) => {
+    const o = rond(rayon, h, m)
+    if (k === 0) o.geometry.rotateZ(Math.PI / 2)
+    else if (k === 2) o.geometry.rotateX(Math.PI / 2)
+    o.position.setComponent(k, d)
+    return o
+  }
+  const corps = troncon(r, long - 2 * bout, metal('alu'))
+  for (const s of [-1, 1]) corps.add(troncon(r * 0.94, bout, metal('zingue'), (s * (long - bout)) / 2))
+  return corps
+}
+/** Embase ronde vissée à plat, avec le logement du tube au milieu. */
+function embaseTable([l, h, p]: V3, sens = 1) {
+  const r = Math.min(l, p) / 2
+  const profil: P2[] = [[0, -h / 2], [r, -h / 2], [r, -h / 2 + 3], [r * 0.5, h / 2], [r * 0.37, h / 2], [r * 0.36, -h / 2 + 4], [0, -h / 2 + 4]]
+  const corps = tour(profil, metal('alu'))
+  for (let k = 0; k < 4; k++) { const t = (k + 0.5) * Math.PI / 2; corps.add(rond(4, 1.5, metal('zingue'), [Math.cos(t) * r * 0.82, sens * (-h / 2 + 8), Math.sin(t) * r * 0.82])) }
+  // Sous la planche, l'embase est la même, tête en bas.
+  if (sens < 0) corps.geometry.rotateX(Math.PI)
+  return corps
+}
+
 /* Choix du dessin */
 
 type Dessin = (t: V3, p: Piece) => THREE.Mesh
 const eau = (p: Piece) => p.couleur ?? '#7fb0c9'
 const DESSINS: Record<string, Dessin> = {
+  'pied-table': piedTable, 'embase-table': (t) => embaseTable(t), 'embase-table-dessous': (t) => embaseTable(t, -1),
   jerrican: (t, p) => jerrican(t, eau(p)), 'jerrican-plat': (t, p) => jerrican(t, eau(p)), 'jerrican-robinet': (t, p) => jerrican(t, eau(p), { robinet: true }), 'bidon-souple': (t, p) => souple(t, eau(p)),
   reservoir: (t, p) => reservoir(t, eau(p)), 'reservoir-rond': (t, p) => reservoirRond(t, eau(p)),
   cartouche: (t, p) => cartouche(t, p.nom), 'cartouche-longue': (t, p) => cartoucheLongue(t, p.nom), 'bouteille-petite': bouteillePetite, bouteille: bouteilleGrande, 'bouteille-cube': bouteilleCube,
@@ -662,7 +689,7 @@ const NOMS: [RegExp, string][] = [
   [/^réchaud/i, 'rechaud'], [/^plaque de cuisson/i, 'plaque-2'], [/^chauffe-eau/i, 'chauffe-eau'], [/^chauffage/i, 'chauffage'], [/^bouteille de gaz/i, 'bouteille-petite'],
 ]
 /** Plus petite cote sous laquelle les détails n'auraient plus de place. */
-const PLANCHER: Record<string, number> = { spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30, 'fenetre-projetable': 3, 'fenetre-coulissante': 3, 'fenetre-collee': 3, vitre: 1, 'vitre-coulissante': 1, 'lanterneau-cadre': 4, dome: 4, 'store-barre': 5, 'panneau-souple': 1 }
+const PLANCHER: Record<string, number> = { 'embase-table': 10, 'embase-table-dessous': 10, spot: 10, 'grille-aeration': 12, aerateur: 20, panneau: 20, detecteur: 25, boitier: 25, convertisseur: 30, 'fenetre-projetable': 3, 'fenetre-coulissante': 3, 'fenetre-collee': 3, vitre: 1, 'vitre-coulissante': 1, 'lanterneau-cadre': 4, dome: 4, 'store-barre': 5, 'panneau-souple': 1 }
 
 /** Dessin d'un appareil dans son encombrement, ou null si la pièce n'en est pas un. */
 export function dessinerAppareil(p: Piece): THREE.Mesh | null {

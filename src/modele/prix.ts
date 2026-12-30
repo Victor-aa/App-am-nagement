@@ -117,6 +117,8 @@ const REGLES: Regle[] = [
   { motif: new RegExp(`^Tringle de penderie ${N} mm$`), rayon: 'Quincaillerie', prix: palier([[1000, 6.99]]), source: 'https://www.castorama.fr/tringle-de-penderie-ronde-acier-chrome-1-8-x-100-cm/3454975816024_CAFR.prd' },
   { motif: /^Grille d’aération$/, rayon: 'Quincaillerie', prix: 17.9, source: 'https://www.mon-camping-car.com/grille-aeration-inox-76-x-152-mm-avec-moustiquaire.html' },
 
+  { motif: /^Pied de table amovible/, rayon: 'Quincaillerie', prix: 59.99, lot: 2, note: 'tube de 70 cm avec ses embases : vérifie la longueur', source: 'https://mon-camping-car.com/pied-de-table-amovible-pour-camping-car-et-bateau-avec-embases-set-de-2.html' },
+
   // Électricité
   // Au-delà du plus grand modèle relevé, le prix suit la capacité.
   { motif: new RegExp(`^Batterie lithium ${N} Ah$`), rayon: 'Électricité', prix: (ah) => palier([[20, 280], [50, 391.81], [100, 499], [150, 749], [200, 800.4], [300, 1253.04]])(ah) ?? Math.round(ah * 4.18), source: 'https://www.camping-car-plus.com/high-tech-electricite/source-d-energie/batteries-lithium/batterie-lithium-12v-easy+-150ah-12161.html et https://www.mon-camping-car.com/lifepo4-battery-12-8v-300ah-ng.html' },

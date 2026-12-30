@@ -163,7 +163,7 @@ function calculer(i: Instance, v: Vehicule): Adaptation {
   const changees = new Set<string>()
   const depart = adapterTiroirs(i.meuble, mi, solides, notes, changees)
   // Un lit doit tenir contre la paroi plié et déplié.
-  const deplies = (depart.ouvertures ?? []).filter((o) => o.genre === 'lit').map((o) => mouvements(depart, { [o.id]: 1 }))
+  const deplies = (depart.ouvertures ?? []).filter((o) => o.genre === 'lit' || o.genre === 'table').map((o) => mouvements(depart, { [o.id]: 1 }))
   const mobiles = new Set((depart.ouvertures ?? []).flatMap((o) => o.etapes.flatMap((e) => e.pieces)))
   const portes = new Set((depart.ouvertures ?? []).filter((o) => o.genre === 'porte').flatMap((o) => o.etapes.flatMap((e) => e.pieces)))
   const gardees: Piece[] = [], perdues: Piece[] = [], figees: string[] = [], avancees: string[] = [], retirees: string[] = []

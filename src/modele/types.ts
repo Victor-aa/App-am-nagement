@@ -69,7 +69,7 @@ export interface Piece {
   compris?: boolean
 }
 
-export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit'
+export type GenreOuverture = 'porte' | 'tiroir' | 'couvercle' | 'lit' | 'table'
 
 /** Un mouvement simple. Pivot et axe sont donnés meuble fermé, dans le repère du meuble. */
 export interface Etape {

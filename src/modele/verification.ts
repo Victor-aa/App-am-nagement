@@ -73,7 +73,7 @@ function butees(instances: Instance[], v: Vehicule): Butee[] {
   return instances.flatMap((i): Butee[] => {
     if (dehors(i.meuble)) return []
     const ferme = new Set(pointsPieces({ ...i, ouvert: {} }).filter((x) => x.points.some((p) => obstacle(p.x, p.y, p.z))).map((x) => x.piece.id))
-    return (i.meuble.ouvertures ?? []).filter((o) => o.genre !== 'lit').flatMap((o): Butee[] => {
+    return (i.meuble.ouvertures ?? []).filter((o) => o.genre !== 'lit' && o.genre !== 'table').flatMap((o): Butee[] => {
       const mobiles = new Set(o.etapes.flatMap((e) => e.pieces))
       for (const t of [0.25, 0.5, 0.75, 1]) for (const { piece, points } of pointsPieces({ ...i, ouvert: { [o.id]: t } })) {
         // Une pièce qui dépasse déjà, fermée, est signalée par le contrôle de placement.
@@ -105,6 +105,9 @@ function place(p: Projet): Constat[] {
 
 /* Portes et passages */
 
+/** Le jour, une planche ou une table amovible s'enlève pour passer : elle ne ferme aucun chemin. */
+const sansPlanches = (l: Instance[]) => l.filter((i) => !i.meuble.ouvertures?.some((o) => o.genre === 'table'))
+
 const NOMS_PORTES: Record<NomPorte, string> = { laterale: 'La porte latérale est bouchée', arriere: 'Les portes arrière sont bouchées' }
 
 function issues(p: Projet): Constat[] {
@@ -112,8 +115,8 @@ function issues(p: Projet): Constat[] {
   if (!portes || !p.instances.length) return []
   const noms = (['laterale', 'arriere'] as const).filter((n) => portes[n])
   /** Portes par lesquelles une personne peut encore sortir, debout ou en se glissant. */
-  const etat = (q: Projet) => {
-    const l = instancesReelles(q)
+  const etat = (q: Projet, nuit = false) => {
+    const l = nuit ? instancesReelles(q) : sansPlanches(instancesReelles(q))
     return noms.map((nom) => {
       const { libre, gene } = ouvertureLibre(l, q.vehicule, nom), porte = portes[nom]!
       // Une porte plus petite que le repère reste une sortie si rien ne l'encombre.
@@ -141,7 +144,7 @@ function issues(p: Projet): Constat[] {
       })
     }
     if (couchages(p).length) {
-      const nuit = etat(auMoment(p, 'nuit'))
+      const nuit = etat(auMoment(p, 'nuit'), true)
       if (nuit.every((e) => !e.sort)) res.push({
         cle: 'issue|nuit', theme: 'passage', niveau: 'grave', texte: 'La nuit, lit déplié, aucune porte ne reste libre : tu ne pourrais pas sortir vite en cas de feu.',
         aide: 'Garde une des portes dégagée quand le lit est déplié. La cabine n’est pas comptée comme une sortie.', estime, instance: nuit.flatMap((e) => e.gene)[0],
@@ -170,7 +173,7 @@ function devant(i: Instance, o: Ouverture, c: Circulation): number {
 }
 
 function acces(p: Projet): Constat[] {
-  const jour = auMoment(p, 'jour'), l = instancesReelles(jour)
+  const jour = auMoment(p, 'jour'), l = sansPlanches(instancesReelles(jour))
   const aServir = l.filter((i) => !dehors(i.meuble) && i.meuble.ouvertures?.some((o) => o.genre === 'porte' || o.genre === 'tiroir'))
   if (!aServir.length) return []
   const murs = new Set(butees(l, p.vehicule).map((b) => `${b.i.id}|${b.o.id}`))
@@ -187,7 +190,7 @@ function acces(p: Projet): Constat[] {
   if (fermes.length) res.push({
     cle: ['acces', ...fermes.map((x) => x.i.id).sort()].join('|'), theme: 'passage', niveau: 'attention', instance: fermes.length === 1 ? fermes[0].i.id : undefined,
     texte: `On n’accède pas à ${fermes.length === 1 ? `${liste(fermes[0].noms)} de « ${fermes[0].i.meuble.nom} »` : liste(fermes.map((x) => `« ${x.i.meuble.nom} »`))} : le passage pour y aller fait moins de ${cm(INFRANCHISSABLE)}.`,
-    aide: 'Écarte ou tourne un des meubles, sauf si tu comptes t’en servir depuis le lit ou la banquette d’à côté.', estime: 'Repère choisi par l’application. Lits repliés, meubles fermés, en entrant par les portes du van.',
+    aide: 'Écarte ou tourne un des meubles, sauf si tu comptes t’en servir depuis le lit ou la banquette d’à côté.', estime: 'Repère choisi par l’application. Lits repliés, tables démontées, meubles fermés, en entrant par les portes du van.',
   })
   if (etroits.length) res.push({
     cle: 'passage|etroit', theme: 'passage', niveau: 'conseil', instance: etroits.length === 1 ? etroits[0].i.id : undefined,
