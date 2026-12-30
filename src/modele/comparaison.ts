@@ -6,7 +6,7 @@ import { reglagesElectricite } from './electricite'
 import { boitesPassages, largeurA, matriceInstance, matricePiece } from './controles'
 import type { Courses } from './courses'
 import { sommets } from './formes'
-import { etatJour, etatNuit, mouvements } from './ouvertures'
+import { etatJour, etatNuit, montees, mouvements } from './ouvertures'
 import { vehiculeNu } from './habillage'
 import { bilanPoids, reglagesPoids } from './poids'
 import type { Instance, Point, Projet } from './types'
@@ -86,7 +86,7 @@ export function placeAuSol(projet: Projet): PlaceAuSol {
         if (dedans(h, (i + 0.5) * px - l / 2, (j + 0.5) * pz - L / 2)) pris[j * nx + i] = 1
   }
   for (const { centre: [x, , z], taille: [a, , b] } of boitesPassages(v)) couvrir([[x - a / 2, z - b / 2], [x + a / 2, z - b / 2], [x + a / 2, z + b / 2], [x - a / 2, z + b / 2]])
-  for (const i of instancesReelles(projet)) if (!dehors(i.meuble))
+  for (const i of montees(instancesReelles(projet))) if (!dehors(i.meuble))
     for (const { points } of pointsPieces(i)) if (points.some((p) => p.y < haut)) couvrir(points.map((p) => [p.x, p.z]))
 
   // Plus grand rectangle libre : pour chaque rangée, hauteur libre au-dessus de chaque colonne.
