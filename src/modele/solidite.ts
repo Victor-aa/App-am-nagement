@@ -6,6 +6,7 @@ import { instancesReelles } from './adaptation'
 import { matriceInstance, matricePiece } from './controles'
 import { poidsMeuble } from './debit'
 import { barreChargee, PlaqueAppuyee, type Raidisseur, type Zone } from './flexion'
+import { estMatelas } from './matelas'
 import { construireMeuble, modele } from './meublesPrets'
 import type { Constat } from './verification'
 import { mouvements } from './ouvertures'
@@ -58,6 +59,8 @@ export interface Verification {
 export interface Bilan { verifiees: Verification[]; /** Pièces qui portent sans que l'application voie sur quoi elles s'appuient. */ sansAppui: Piece[] }
 
 interface Boite { min: V3; max: V3 }
+/** Matelas séparé posé sur le meuble, dans son repère, lit plié puis déplié. */
+export type Couchages = [plie: Boite[], deplie: Boite[]]
 /** Pièce dans un état donné du meuble : plié ou déplié. */
 interface Corps extends Boite { p: Piece; axe: Axe; groupe: string; genreGroupe: string | null; tourne: boolean; bouge: boolean }
 interface Poids extends Boite { kg: number; piece?: string }
@@ -99,7 +102,7 @@ const poutre = (c: Corps): 0 | 2 | null => {
 const debout = (c: Corps) => !c.tourne && c.p.genre === 'panneau' && c.axe !== 1 && dimension(c, 1) > 150
 const inertie = (c: Corps) => { const k = poutre(c)!, b = dimension(c, k === 0 ? 2 : 0), h = dimension(c, 1); return { I: (b * h ** 3) / 12, W: (b * h * h) / 6 } }
 
-function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: Poids[], contenu: number): Bilan {
+function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: Poids[], contenu: number, couchages?: Couchages): Bilan {
   const pires = new Map<string, Verification>(), sansAppui = new Map<string, Piece>()
   const mats = new Map([...(m.materiauxInclus ?? []), ...materiaux].map((x) => [x.id, x]))
   const taquets = m.quincaillerie.some((q) => /taquet/i.test(q.nom)), charniere = m.quincaillerie.some((q) => /charnière piano/i.test(q.nom))
@@ -117,7 +120,7 @@ function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: P
     const auSol = (c: Corps) => sol && c.min[1] < bas + 1
     const mousses = tous.filter((c) => c.p.genre === 'equipement' && COUCHAGE.test(c.p.nom))
     // Relevé contre la paroi, un matelas ne porte personne.
-    const aPlatMousses = mousses.filter((c) => dimension(c, 1) <= Math.min(dimension(c, 0), dimension(c, 2)))
+    const aPlatMousses: Boite[] = [...mousses, ...(couchages?.[deplie ? 1 : 0] ?? [])].filter((c) => dimension(c, 1) <= Math.min(dimension(c, 0), dimension(c, 2)))
     const poids: Poids[] = [
       ...poses,
       ...tous.filter((c) => c.p.genre === 'equipement' && !c.p.compris && !mousses.includes(c)).map((c) => { const eau = reservoir(c.p); return { min: c.min, max: c.max, kg: eau ? eau.vide + eau.litres : c.p.poids ?? 0 } }),
@@ -267,13 +270,13 @@ function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: P
 const memoire = new WeakMap<Meuble, { cle: string; bilan: Bilan }>()
 
 /** Vérifie un meuble. `sol` : il est posé par terre ; sinon il est accroché. `poses` : ce qui est posé dessus, dans son repère. */
-export function soliditeMeuble(m: Meuble, materiaux: Materiau[], o: { sol?: boolean; poses?: Poids[]; contenu?: number } = {}): Bilan {
-  const { sol = true, poses = [], contenu = 0 } = o
+export function soliditeMeuble(m: Meuble, materiaux: Materiau[], o: { sol?: boolean; poses?: Poids[]; contenu?: number; couchages?: Couchages } = {}): Bilan {
+  const { sol = true, poses = [], contenu = 0, couchages } = o
   const ids = new Set(m.pieces.map((p) => p.materiau))
-  const cle = JSON.stringify([sol, poses, contenu, materiaux.filter((x) => ids.has(x.id)).map((x) => [x.id, x.nom, x.epaisseur, x.largeur, x.genre])])
+  const cle = JSON.stringify([sol, poses, contenu, couchages, materiaux.filter((x) => ids.has(x.id)).map((x) => [x.id, x.nom, x.epaisseur, x.largeur, x.genre])])
   const a = memoire.get(m)
   if (a?.cle === cle) return a.bilan
-  const bilan = verifierMeuble(m, materiaux, sol, poses, contenu)
+  const bilan = verifierMeuble(m, materiaux, sol, poses, contenu, couchages)
   memoire.set(m, { cle, bilan })
   return bilan
 }
@@ -368,17 +371,24 @@ export function verifierSolidite(p: Projet): Constat[] {
     const eau = i.meuble.pieces.reduce((s, x) => { const r = reservoir(x); return s + (r ? r.vide + r.litres - (x.poids ?? 0) : 0) }, 0)
     return { min: [0, 1, 2].map((a) => Math.min(...b.map((x) => x.min[a]))) as V3, max: [0, 1, 2].map((a) => Math.max(...b.map((x) => x.max[a]))) as V3, kg: poidsMeuble(i.meuble, p.materiaux) + eau + (i.contenu ?? 0) }
   })
+  /** Matelas séparés, plié et déplié : ils ne chargent pas le meuble, ils disent où l'on se couche. */
+  const matelas = l.map((i) => (estMatelas(i.meuble) ? [0, 1].map((lit) => { const mv = mouvements(i.meuble, { lit }), m = matriceInstance(i); return i.meuble.pieces.map((x) => boite(m.clone().multiply(mv.get(x.id) ?? new Matrix4()).multiply(matricePiece(x)), x.taille)) }) : null))
   return l.flatMap((i, k) => {
     if (i.meuble.pieces.every((x) => x.genre === 'equipement')) return []
     const inverse = v[k].clone().invert(), moi = blocs[k]
-    const poses = blocs.flatMap((b, j) => {
-      if (j === k || b.min[1] < moi.min[1] + 5 || recouvre(moi, b, 0) < 5 || recouvre(moi, b, 2) < 5) return []
+    const versMoi = (b: Boite): Boite => {
       const t = b.max.map((x, a) => x - b.min[a]) as V3, centre = b.max.map((x, a) => (x + b.min[a]) / 2) as V3
       const r = boite(inverse.clone().multiply(new Matrix4().makeTranslation(...centre)), t)
-      return [{ min: r.min.map(Math.round) as V3, max: r.max.map(Math.round) as V3, kg: b.kg }]
+      return { min: r.min.map(Math.round) as V3, max: r.max.map(Math.round) as V3 }
+    }
+    const dessus = matelas.flatMap((x, j) => (x && Math.abs(blocs[j].min[1] - moi.max[1]) < 6 && recouvre(moi, blocs[j], 0) > 5 && recouvre(moi, blocs[j], 2) > 5 ? [x] : []))
+    const couchages = dessus.length ? ([0, 1].map((n) => dessus.flatMap((x) => x[n].map(versMoi))) as Couchages) : undefined
+    const poses = blocs.flatMap((b, j) => {
+      if (j === k || matelas[j] || b.min[1] < moi.min[1] + 5 || recouvre(moi, b, 0) < 5 || recouvre(moi, b, 2) < 5) return []
+      return [{ ...versMoi(b), kg: b.kg }]
     })
     // Posé par terre, ou sur un autre meuble qui le porte.
     const dessous = blocs.some((b, j) => j !== k && Math.abs(b.max[1] - moi.min[1]) < 6 && recouvre(moi, b, 0) > 5 && recouvre(moi, b, 2) > 5)
-    return constatsMeuble(i.meuble, p.materiaux, soliditeMeuble(i.meuble, p.materiaux, { sol: moi.min[1] < 5 || dessous, poses, contenu: i.contenu ?? 0 }), i.id, i.id, p.instances.find((x) => x.id === i.id)?.meuble)
+    return constatsMeuble(i.meuble, p.materiaux, soliditeMeuble(i.meuble, p.materiaux, { sol: moi.min[1] < 5 || dessous, poses, contenu: i.contenu ?? 0, couchages }), i.id, i.id, p.instances.find((x) => x.id === i.id)?.meuble)
   }).sort((a, b) => ORDRE[a.niveau] - ORDRE[b.niveau])
 }

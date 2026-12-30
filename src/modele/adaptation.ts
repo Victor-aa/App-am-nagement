@@ -108,8 +108,8 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
     if (libre(min, max)) return [o]
     // Un tiroir équipé (réchaud, évier) ne se rétrécit pas : c'est au coffre de s'écarter de la paroi.
     const equipe = corps.some((p) => p.genre === 'equipement')
-    const essais = equipe ? [] : ([[2, 0], [0, 0], [0, 1]] as [Axe, 0 | 1][]).flatMap(([axe, bout]) => {
-      const total = max[axe] - min[axe], pas = axe === 2 ? 50 : 1
+    const essais = equipe ? [] : ([[g.axe, g.valeur < 0 ? 1 : 0], [g.axe === 0 ? 2 : 0, 0], [g.axe === 0 ? 2 : 0, 1]] as [Axe, 0 | 1][]).flatMap(([axe, bout]) => {
+      const total = max[axe] - min[axe], pas = axe === g.axe ? 50 : 1
       for (let t = Math.ceil(total / pas) * pas - pas; t >= TIROIR_MIN; t -= pas) {
         const a: V3 = [...min], b: V3 = [...max]
         if (bout) b[axe] = a[axe] + t
@@ -138,8 +138,8 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
       changees.add(p.id)
       return { ...p, pos, taille }
     })
-    if (axe === 2) {
-      const ancienne = max[2] - min[2], nouvelle = ancienne - retrait
+    if (axe === g.axe) {
+      const ancienne = max[axe] - min[axe], nouvelle = ancienne - retrait
       const nom = quincaillerie.find((q) => q.quantite > 0 && q.nom.includes('glissières') && q.nom.endsWith(` ${ancienne} mm`))?.nom
       if (nom) {
         const court = nom.replace(` ${ancienne} mm`, ` ${nouvelle} mm`)
@@ -147,9 +147,9 @@ function adapterTiroirs(m: Meuble, mi: Matrix4, solides: Solide[], notes: string
         quincaillerie = quincaillerie.some((q) => q.nom === court) ? quincaillerie.map((q) => (q.nom === court ? { ...q, quantite: q.quantite + 1 } : q)) : [...quincaillerie, { nom: court, quantite: 1 }]
       }
       notes.push(`« ${o.nom} » raccourci de ${mm(retrait)} mm.`)
-      return [{ ...o, etapes: o.etapes.map((x) => (x.type === 'glisser' && x.axe === 2 ? { ...x, valeur: Math.sign(x.valeur) * Math.min(Math.abs(x.valeur), nouvelle) } : x)) }]
+      return [{ ...o, etapes: o.etapes.map((x) => (x.type === 'glisser' && x.axe === axe ? { ...x, valeur: Math.sign(x.valeur) * Math.min(Math.abs(x.valeur), nouvelle) } : x)) }]
     }
-    notes.push(`« ${o.nom} » rétréci de ${mm(retrait)} mm : ajoute une cale de cette épaisseur derrière sa glissière ${bout ? 'droite' : 'gauche'}.`)
+    notes.push(`« ${o.nom} » rétréci de ${mm(retrait)} mm : ajoute une cale de cette épaisseur derrière sa glissière ${axe === 2 ? (bout ? 'avant' : 'arrière') : bout ? 'droite' : 'gauche'}.`)
     return [o]
   })
   return { ...m, pieces, quincaillerie, ouvertures }

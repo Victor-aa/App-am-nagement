@@ -22,9 +22,9 @@ const boitesFixes = (v: Vehicule): Boite[] => boitesPassages(v).map(({ centre: c
   min: [c[0] - t[0] / 2, 0, c[2] - t[2] / 2], max: [c[0] + t[0] / 2, t[1], c[2] + t[2] / 2],
 }))
 
-/** Ce qui entoure un meuble : les autres meubles posés dedans et les passages de roue. */
+/** Ce qui entoure un meuble, sauf le matelas qu'il porte : les autres meubles posés dedans et les passages de roue. */
 export const voisinsDe = (i: Pick<Instance, 'id'>, p: Projet): Boite[] =>
-  [...p.instances.filter((x) => x.id !== i.id && !dehors(x.meuble)).map(boiteInstance), ...boitesFixes(p.vehicule)]
+  [...p.instances.filter((x) => x.id !== i.id && x.sur?.id !== i.id && !dehors(x.meuble)).map(boiteInstance), ...boitesFixes(p.vehicule)]
 
 /** Vrai si les deux boîtes se font face sur `axe`. */
 export const croise = (a: Boite, b: Boite, axe: Axe) => [0, 1, 2].every((k) => k === axe || (a.min[k] < b.max[k] - 1 && a.max[k] > b.min[k] + 1))

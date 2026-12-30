@@ -115,6 +115,8 @@ export interface Couchage { nom: string; longueur: number; largeur: number; /** 
 export function couchages(projet: Projet): Couchage[] {
   return instancesReelles(auMoment(projet, 'nuit')).flatMap((i) => {
     const m = i.meuble
+    // Un matelas posé dessus compte déjà pour ce lit.
+    if (projet.instances.some((x) => x.sur?.id === i.id)) return []
     if (!m.ouvertures?.some((o) => o.genre === 'lit') && !/\blit\b/i.test(m.nom) && !m.pieces.some((p) => /matelas/i.test(p.nom))) return []
     const toutes = pointsPieces(i)
     const mousse = toutes.filter(({ piece: p }) => p.genre === 'equipement' && /matelas|coussin|dossier/i.test(p.nom))

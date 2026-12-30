@@ -2,7 +2,7 @@
 // Principe : on démonte le meuble fini, en ne retirant que ce qui peut sortir sans rien traverser ; le montage est l'inverse.
 import { reperer, type Ligne } from './debit'
 import { bornes } from './etirer'
-import type { Etat } from './ouvertures'
+import { faceDe, type Etat } from './ouvertures'
 import type { Axe, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
 import { axesPlan } from './types'
 
@@ -271,7 +271,7 @@ class Montage {
       else res.push([c])
     }
     // Une étape ne commence pas avec une seule pièce, faute de rien à assembler.
-    if (res.length > 1 && res[0].length === 1 && res[0][0].pieces.length === 1) res.splice(0, 2, [...res[0], ...res[1]])
+    if (res.length > 1 && res[0].length === 1 && res[0][0].pieces.length === 1 && !res[0][0].ouverture) res.splice(0, 2, [...res[0], ...res[1]])
     return res.flatMap((g) => {
       if (g[0].cle !== 'caisse' || g.length < 6 || new Set(g.map((c) => reperes.get(c.pieces[0].id))).size === 1) return [g]
       const n = Math.ceil(g.length / 4), t = Math.ceil(g.length / n)
@@ -655,11 +655,11 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
   }
   for (const c of mobiles.filter((x) => x.cle === 'porte')) {
     const cote = charniere(c, c.pieces.map((p) => p.id)), p = c.pieces.reduce((x, y) => (x.taille[0] * x.taille[1] >= y.taille[0] * y.taille[1] ? x : y))
-    if (!cote || p.axe !== 2 || (m.quincaillerie.some((q) => /charnière/i.test(q.nom)) && !m.quincaillerie.some((q) => /charnières? invisible/i.test(q.nom)))) continue
-    const [l, h] = p.taille, enLong = cote === BORDS[1][0] || cote === BORDS[1][1], long = enLong ? l : h
-    const retrait = Math.round(Math.min(100, long / 4) / 5) * 5, bord = cote === BORDS[0][0] || cote === BORDS[1][0] ? 22 : (enLong ? h : l) - 22
-    percer(p, true, [retrait, long - retrait].map((x) => (enLong ? { u: x, v: bord, d: 35 } : { u: bord, v: x, d: 35 })),
-      `charnières ${cote} vu de face : 2 cuvettes Ø 35 mm à ${mm(retrait)} mm environ de chaque bout`)
+    if (!cote || p.axe === 1 || (m.quincaillerie.some((q) => /charnière/i.test(q.nom)) && !m.quincaillerie.some((q) => /charnières? invisible/i.test(q.nom)))) continue
+    const l = p.taille[p.axe === 2 ? 0 : 2], h = p.taille[1], face = faceDe(m, c.ouverture!), enLong = cote === BORDS[1][0] || cote === BORDS[1][1], long = enLong ? l : h
+    const retrait = Math.round(Math.min(100, long / 4) / 5) * 5, bord = BORDS.some((b) => b[0] === cote) ? 22 : (enLong ? h : l) - 22
+    percer(p, face === 'avant' || face === 'gauche', [retrait, long - retrait].map((x) => (enLong ? { u: x, v: bord, d: 35 } : { u: bord, v: x, d: 35 })),
+      `charnières ${cote}${face === 'avant' ? ' vu de face' : face === 'arriere' ? ' vu de l’avant du meuble' : ''} : 2 cuvettes Ø 35 mm à ${mm(retrait)} mm environ de chaque bout`)
   }
   const ajourees = bois.filter((p) => p.decoupes.length)
   for (const p of ajourees) {

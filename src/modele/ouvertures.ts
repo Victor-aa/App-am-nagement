@@ -4,7 +4,7 @@ import { dehors } from './exterieur'
 import { coins } from './etirer'
 import { sommets } from './formes'
 import { largeurA, matriceInstance, matricePiece, type Alerte } from './controles'
-import type { Axe, Etape, GenreOuverture, Instance, Meuble, Ouverture, Piece, V3, Vehicule } from './types'
+import type { Axe, CoteBloc, Etape, GenreOuverture, Instance, Meuble, Ouverture, Piece, V3, Vehicule } from './types'
 import { nouvelId } from './types'
 
 const RAD = Math.PI / 180
@@ -44,6 +44,17 @@ export function mouvements(m: Meuble, etat: Etat | undefined): Map<string, Matri
 }
 
 export const toutOuvert = (m: Meuble): Etat => Object.fromEntries((m.ouvertures ?? []).map((o) => [o.id, 1]))
+
+/** Côté du meuble par lequel s'ouvre une porte ou un tiroir, lu dans son mouvement et la place de sa façade. */
+export function faceDe(m: Meuble, o: Ouverture): CoteBloc {
+  const e = o.etapes[0]
+  if (e.type === 'glisser') return e.axe === 0 ? (e.valeur < 0 ? 'gauche' : 'droite') : e.axe === 2 && e.valeur < 0 ? 'arriere' : 'avant'
+  const ids = new Set(e.pieces), f = m.pieces.filter((p) => ids.has(p.id) && p.genre === 'panneau').sort((p, q) => Math.max(...q.taille) - Math.max(...p.taille))[0]
+  if (!f || f.axe === 1 || o.genre !== 'porte') return 'avant'
+  // La charnière est du côté visible du panneau.
+  const dehors = e.pivot[f.axe] >= f.pos[f.axe] + f.taille[f.axe] / 2
+  return f.axe === 0 ? (dehors ? 'droite' : 'gauche') : dehors ? 'avant' : 'arriere'
+}
 
 /** Dimensions hors tout dans un état donné. */
 export function encombrementOuvert(m: Meuble, etat: Etat): V3 {
@@ -115,7 +126,8 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
           if (!d || obstacle || (t < 1 && o.genre === 'lit' && p.genre === 'equipement')) continue
           const mp = mi.clone().multiply(d).multiply(matricePiece(p))
           const b = boite(mp, p.taille)
-          const voisin = instances.find((x) => x.id !== i.id && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
+          // Un matelas se soulève à la main, ou suit le lit qui le porte.
+          const voisin = instances.find((x) => x.id !== i.id && !x.sur && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
           if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
           for (const s of sommets(p)) {
             const q = s.applyMatrix4(mp)

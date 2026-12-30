@@ -12,6 +12,7 @@ import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Pers
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
+import { ajuster, estMatelas, plierEnsemble, portable, porteurA, suivreMatelas } from '../modele/matelas'
 import { nettoyerOuvertures } from '../modele/ouvertures'
 import { aimanter, boiteInstance } from '../modele/aimants'
 import { ecrireJson, lireJson, pont } from '../plateforme'
@@ -91,7 +92,7 @@ export function modifierProjet(f: (p: Projet) => Projet) {
   const { projet, passe } = get()
   let n = f(projet)
   if (n === projet) return
-  const instances = rangerDehors(n.instances, n.vehicule)
+  const instances = suivreMatelas(rangerDehors(n.instances, n.vehicule), n.vehicule, n.materiaux)
   if (instances !== n.instances) n = { ...n, instances }
   set({ projet: n, passe: [...passe.slice(-99), projet], futur: [], modifie: true })
 }
@@ -132,7 +133,7 @@ export function tailler(m: Meuble, taille: V3, materiaux = get().projet.materiau
   const rapport = permise.reduce((s, t, a) => (s * t) / m.taille[a], 1)
   const params = { ...m.params }
   if (rapport !== 1) for (const q of mod.params) if (q.volume && params[q.cle]) params[q.cle] = Math.max(q.min, Math.round(params[q.cle] * rapport))
-  return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params, materiaux: m.materiaux })
+  return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params, materiaux: m.materiaux, bloc: m.bloc })
 }
 
 /** Donne à un équipement la taille, le poids et les options d'un modèle vendu. */
@@ -154,11 +155,11 @@ export function remplacerEquipement(i: Instance, meuble: Meuble) {
   changerInstance(i.id, { meuble, pos })
 }
 
-export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux'] }): Meuble {
+export function reconstruire(m: Meuble, o: { params?: Record<string, number>; materiaux?: Meuble['materiaux']; bloc?: Meuble['bloc'] }): Meuble {
   const mod = modele(m.modele)
   if (!mod) return m
   return construireMeuble(mod, get().projet.materiaux, {
-    id: m.id, nom: m.nom, ...suivreModele(mod, m, o.params ?? {}), materiaux: o.materiaux ?? m.materiaux,
+    id: m.id, nom: m.nom, ...suivreModele(mod, m, o.params ?? {}), materiaux: o.materiaux ?? m.materiaux, bloc: o.bloc ?? m.bloc,
   })
 }
 
@@ -172,11 +173,48 @@ function versPortesArriere(m: Meuble, rotY: number): Meuble {
 const majInstance = (id: string, f: (i: Instance) => Instance) =>
   modifierProjet((p) => ({ ...p, instances: p.instances.map((i) => (i.id === id ? f(i) : i)) }))
 
-export const changerInstance = (id: string, c: Partial<Instance>) => majInstance(id, (i) => ({ ...i, ...c }))
+export function changerInstance(id: string, c: Partial<Instance>) {
+  const { projet } = get(), i = projet.instances.find((x) => x.id === id)
+  if (i && estMatelas(i.meuble) && !('sur' in c)) c = matelasBouge(i, { ...i, ...c }, projet)
+  majInstance(id, (x) => ({ ...x, ...c }))
+}
+
+/** Un matelas qu'on dépose sur un bloc le suit ; retaillé à la main, il redevient libre. */
+function matelasBouge(avant: Instance, i: Instance, p: Projet): Instance {
+  const [a, b] = [avant.meuble.taille, i.meuble.taille]
+  if (avant.sur && (a[0] !== b[0] || a[2] !== b[2] || avant.meuble.params?.pli !== i.meuble.params?.pli)) {
+    dire('Le matelas garde ta taille : il ne suit plus le bloc. Le bouton « Ajuster au bloc » le remet à sa mesure.')
+    return { ...i, sur: null }
+  }
+  if (avant.sur === null || (i.rotY === avant.rotY && i.pos.every((x, k) => x === avant.pos[k]))) return i
+  const porteur = porteurA(p.instances, i.pos[0], i.pos[2], i.id)
+  if (porteur) {
+    if (avant.sur?.id === porteur.id) dire('Le matelas reste à la mesure de ce qui le porte. Choisis « Libre » dans ses réglages pour le décaler.')
+    return { ...i, sur: avant.sur?.id === porteur.id ? avant.sur : { id: porteur.id } }
+  }
+  return { ...i, sur: undefined, ...(avant.sur && { pos: [i.pos[0], 0, i.pos[2]] as V3 }) }
+}
+
+/** Pose le matelas sur ce meuble, à sa mesure. Sans meuble donné, il prend celui qui est dessous, ou le plus proche. */
+export function ajusterMatelas(id: string, o: { sur?: string; seul?: boolean } = {}) {
+  const { instances } = get().projet, i = instances.find((x) => x.id === id)
+  if (!i) return
+  const loin = (x: Instance) => Math.hypot(x.pos[0] - i.pos[0], x.pos[2] - i.pos[2]) - (x.meuble.modele === 'bloc' ? 1e5 : 0)
+  const cible = o.sur ?? porteurA(instances, i.pos[0], i.pos[2], id)?.id ?? porteursLibres(instances).sort((a, b) => loin(a) - loin(b))[0]?.id
+  if (!cible) { dire('Il n’y a pas de meuble pour porter ce matelas : ajoute d’abord un bloc à modeler.', true); return }
+  changerInstance(id, { sur: { id: cible, ...(o.seul && { seul: true }) } })
+}
+const porteursLibres = (l: Instance[]) => l.filter((i) => portable(i) && !l.some((x) => x.sur?.id === i.id))
+
+/** Pose un matelas neuf sur un meuble. */
+export function poserMatelas(sur: string) {
+  poserMeuble(construireMeuble(modele('matelas')!, get().projet.materiaux), undefined, sur)
+}
 
 /** Ouvrir une porte n'est pas une étape de conception : cela ne passe pas par l'annulation. */
 export function ouvrir(etats: Record<string, Record<string, number>>) {
   const { projet } = get()
+  etats = plierEnsemble(projet.instances, etats)
   set({ projet: { ...projet, instances: projet.instances.map((i) => (etats[i.id] ? { ...i, ouvert: { ...i.ouvert, ...etats[i.id] } } : i)) } })
 }
 
@@ -196,7 +234,7 @@ export function tournerInstance(id: string) {
 
 /** Oriente un meuble tourné à la souris. */
 export const orienterInstance = (id: string, rotY: number, pos: V3) =>
-  majInstance(id, (i) => ({ ...i, rotY, pos, meuble: rotY % 90 ? i.meuble : versPortesArriere(i.meuble, rotY) }))
+  changerInstance(id, { rotY, pos, meuble: ((m) => (rotY % 90 ? m : versPortesArriere(m, rotY)))(get().projet.instances.find((i) => i.id === id)!.meuble) })
 
 /** Distance à une paroi en dessous de laquelle le meuble y est poussé avant d'être recoupé. */
 const PRES = 300
@@ -277,7 +315,7 @@ function placeSousLeCurseur(m: Meuble, projet: Projet, y: number, [x, z]: [numbe
   return { pos: aimanter({ id: '?', meuble: m, pos: [x, y, z], rotY }, [x, y, z], projet, false), rotY }
 }
 
-export function poserMeuble(m: Meuble, ou?: [number, number]) {
+export function poserMeuble(m: Meuble, ou?: [number, number], sur?: string) {
   const { projet } = get()
   const id = nouvelId('i')
   const mod = modele(m.modele)
@@ -293,12 +331,27 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
     const n = rangerDehors([...poses, { id: '?', meuble: copie, pos, rotY }], projet.vehicule)
     return controler([n[n.length - 1]], projet.vehicule).length === 0 && poses.every((x) => !controler([x, n[n.length - 1]], projet.vehicule).some((a) => a.texte.startsWith('et')))
   }
+  const porteur = estMatelas(m) ? poseMatelas(projet, ou, sur) : undefined
+  if (porteur) {
+    const i = ajuster({ id, meuble: copie, pos: [0, 0, 0], rotY: 0, sur: { id: porteur.id } }, porteur, projet.instances, projet.vehicule, projet.materiaux)
+    modifierProjet((p) => ({ ...p, instances: [...p.instances, i] }))
+    set({ selection: id })
+    return id
+  }
   const place = m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
   const manque = besoin(m, projet)
   if (manque) dire(manque)
+  if (estMatelas(m) && !projet.instances.some(portable)) dire('Le matelas est posé au plancher. Fais-le glisser sur un bloc à modeler : il en prendra la taille.')
   return id
+}
+
+/** Meuble sur lequel poser un matelas neuf : celui qu'on vise, celui qui est choisi, ou le plus grand bloc sans matelas. */
+function poseMatelas(p: Projet, ou?: [number, number], sur?: string): Instance | undefined {
+  if (ou) return porteurA(p.instances, ...ou)
+  const l = porteursLibres(p.instances), aire = (i: Instance) => i.meuble.taille[0] * i.meuble.taille[2]
+  return l.find((i) => i.id === (sur ?? get().selection)) ?? l.filter((i) => i.meuble.modele === 'bloc').sort((a, b) => aire(b) - aire(a))[0]
 }
 
 /** Ce qu'il manque dans le van pour que l'équipement qu'on y pose fonctionne. */
@@ -319,6 +372,7 @@ export function dupliquerInstance(id: string) {
   if (!i) return
   const n: Instance = { ...structuredClone(i), id: nouvelId('i'), pos: [i.pos[0], i.pos[1], i.pos[2] + i.meuble.taille[i.rotY % 180 ? 0 : 2]] }
   n.meuble.id = nouvelId('m')
+  if (n.sur) { n.sur = undefined; n.pos[1] = 0 }
   modifierProjet((p) => ({ ...p, instances: [...p.instances, n] }))
   set({ selection: n.id })
 }
@@ -455,7 +509,7 @@ export function modifierAtelier(f: (m: Meuble) => Meuble, selection?: string[]) 
   set({ atelier: { ...a, meuble: n, passe: [...a.passe.slice(-99), a.meuble], futur: [], selection: selection ?? a.selection } })
 }
 
-export const detacher = (m: Meuble): Meuble => ({ ...m, modele: undefined, params: undefined, materiaux: undefined })
+export const detacher = (m: Meuble): Meuble => ({ ...m, modele: undefined, params: undefined, materiaux: undefined, bloc: undefined, pieces: m.bloc ? m.pieces.map((p) => ({ ...p, zone: undefined })) : m.pieces })
 
 const encombrement = (m: Meuble): Meuble => {
   // Les pièces ne sont pas ramenées à l'origine pendant le travail, pour ne pas bouger sous le curseur.
@@ -561,7 +615,7 @@ export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
 /** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
 export function avecCotes(p: Projet, nu: Vehicule, choix = p.vehicule.habille?.choix): { projet: Projet; bilan: Recalage } {
   const v = habiller(vehiculeNu(nu), choix)
-  const bilan = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux))
+  const recale = recaler(p.instances, p.vehicule, v, (m, t) => tailler(m, t, p.materiaux)), bilan = { ...recale, instances: suivreMatelas(recale.instances, v, p.materiaux) }
   return { projet: replacerGens({ ...p, vehicule: v, instances: rangerDehors(bilan.instances, v) }, p), bilan }
 }
 
