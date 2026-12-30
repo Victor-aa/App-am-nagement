@@ -132,7 +132,11 @@ export function tailler(m: Meuble, taille: V3, materiaux = get().projet.materiau
   // La contenance d'un réservoir ou d'un frigo suit son volume.
   const rapport = permise.reduce((s, t, a) => (s * t) / m.taille[a], 1)
   const params = { ...m.params }
-  if (rapport !== 1) for (const q of mod.params) if (q.volume && params[q.cle]) params[q.cle] = Math.max(q.min, Math.round(params[q.cle] * rapport))
+  // Les décimales sont gardées, sinon de petits changements répétés fausseraient le résultat.
+  if (rapport !== 1) for (const q of mod.params) if (q.volume && params[q.cle]) {
+    const l = params[q.cle] * rapport, rond = Math.round(l)
+    params[q.cle] = Math.max(q.min, Math.abs(l - rond) < 0.02 ? rond : Math.round(l * 1000) / 1000)
+  }
   return construireMeuble(mod, materiaux, { id: m.id, nom: m.nom, taille: permise, params, materiaux: m.materiaux })
 }
 

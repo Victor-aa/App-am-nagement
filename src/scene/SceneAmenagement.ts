@@ -7,6 +7,7 @@ import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } fr
 import { cadrer, boites } from '../modele/photos'
 import type { Axe, Instance, Materiau, Meuble, Personnage, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite, mm } from './cotes'
+import { contenanceMeuble } from '../modele/contenance'
 import type { Etat } from '../modele/ouvertures'
 import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
@@ -722,7 +723,8 @@ export class SceneAmenagement {
       const { meuble, butee } = this.rappels.redimensionner(i.meuble, taille)
       const pos = placeApres(i, meuble.taille, p.genre === 'coin' ? [p.sx, 1, p.sz] : ([0, 1, 2].map((a) => (a === p.axe ? p.signe : 0)) as V3))
       this.apercu({ ...i, meuble, pos }, butee ? [] : reperes)
-      this.poignees.dire(butee ?? (p.genre === 'coin' ? `${meuble.taille.map(mm).join(' × ')} mm` : `${mm(meuble.taille[p.axe])} mm`), !!butee)
+      const l = contenanceMeuble(meuble), litres = l === null ? '' : ` · ${mm(l)} L`
+      this.poignees.dire(butee ?? `${p.genre === 'coin' ? meuble.taille.map(mm).join(' × ') : mm(meuble.taille[p.axe])} mm${litres}`, !!butee)
       if (fin) this.poser(() => this.rappels.appliquerTaille(i.id, meuble, pos))
     }
   }

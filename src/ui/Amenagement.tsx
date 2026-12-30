@@ -8,9 +8,10 @@ import {
   choisirModele, remplacerEquipement,
 } from '../etat/etat'
 import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
+import { contenanceMaxi, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
-import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, maxiOption, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, V3 } from '../modele/types'
 import { aRegler, verifier } from '../modele/verification'
 import { vignette } from '../scene/pieces3d'
@@ -417,6 +418,17 @@ function PositionDehors({ i, position }: { i: Instance; position: (a: number, v:
   )
 }
 
+/** D'où viennent les litres affichés sous les dimensions. */
+function NoteContenance({ m, vendu }: { m: Meuble; vendu: boolean }) {
+  const l = contenanceMeuble(m)
+  if (l === null) return null
+  const maxi = Math.round(contenanceMaxi(m.pieces[0]))
+  if (vendu) return <p className="aide">Contenance du modèle vendu. Change une dimension : les litres suivent.</p>
+  // Les cotes des vendeurs sont arrondies : 2 % de marge.
+  if (l > Math.max(1, maxi * 1.02)) return <ul className="alertes"><li>Avec ces dimensions, la contenance ne peut pas dépasser {nombre(maxi)} L.</li></ul>
+  return <p className="aide">Contenance estimée d’après les dimensions extérieures. Si tu connais la vraie, écris-la.</p>
+}
+
 function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }) {
   const { projet } = useEtat()
   const m = i.meuble
@@ -435,6 +447,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   const panneaux = projet.materiaux.filter((x) => x.genre === 'panneau')
   const equipement = m.pieces.every((p) => p.genre === 'equipement')
   const vendu = mod && varianteDe(mod, m)
+  const options = mod?.params.filter((q) => !q.volume) ?? []
   const option = (cle: string, v: number) => { const n = reconstruire(m, { params: { [cle]: v } }); if (equipement) remplacerEquipement(i, n); else changerInstance(i.id, { meuble: n }) }
   return (
     <aside className="panneau droite">
@@ -449,11 +462,14 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
+          {mod?.params.filter((q) => q.volume).map((q) => <Cote key={q.cle} nom={q.nom} valeur={Math.round(m.params?.[q.cle] ?? q.defaut)} min={q.min} max={maxiOption(q, m.taille)} pas={q.pas} unite={q.unite ?? ''}
+            surChange={(v) => option(q.cle, Math.round(v))} />)}
+          <NoteContenance m={m} vendu={!!vendu} />
         </Section>
-        {mod && mod.params.length > 0 && <Section titre="Options">
+        {mod && options.length > 0 && <Section titre="Options">
           {mod.modeles && <Choix nom="Modèle" valeur={String(mod.modeles.indexOf(vendu!))} options={[...(vendu ? [] : [{ v: '-1', t: 'À mes cotes' }]), ...mod.modeles.map((v, k) => ({ v: String(k), t: v.nom }))]}
             surChange={(k) => { if (k !== '-1') remplacerEquipement(i, choisirModele(m, mod.modeles![Number(k)])) }} />}
-          {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))} note={noteOption(q, limitees)}
+          {options.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, Number(v))} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, q.unite ? v : Math.round(v))} />)}
         </Section>}

@@ -815,9 +815,10 @@ export const modele = (id: string | undefined) => MODELES.find((m) => m.id === i
 
 const borner = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
+// Les litres s'écrivent en nombre entier ; l'option garde ses décimales pour le prochain changement de taille.
 const contexte = (m: ModeleMeuble, materiaux: Materiau[], taille: V3, params?: Record<string, number>, choix?: ChoixMateriaux) =>
   new Contexte(
-    taille, Object.fromEntries(m.params.map((q) => [q.cle, borner(params?.[q.cle] ?? q.defaut, q.min, q.max)])),
+    taille, Object.fromEntries(m.params.map((q) => { const v = borner(params?.[q.cle] ?? q.defaut, q.min, maxiOption(q, taille)); return [q.cle, q.volume ? Math.round(v) : v] })),
     { ...CHOIX_DEFAUT, ...m.materiaux, ...choix }, materiaux,
   )
 
@@ -866,6 +867,9 @@ export function suivreModele(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'p
   return v ? { taille: v.taille, params: { ...params, ...v.params, ...change } } : { taille: meuble.taille, params }
 }
 
+/** Maximum d'une option ; une contenance peut toujours aller jusqu'au volume de l'appareil. */
+export const maxiOption = (q: Parametre, taille: V3) => (q.volume ? Math.max(q.max, Math.ceil((taille[0] * taille[1] * taille[2]) / 1e6)) : q.max)
+
 export function construireMeuble(
   m: ModeleMeuble, materiaux: Materiau[],
   o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux } = {},
@@ -874,7 +878,7 @@ export function construireMeuble(
   const v = !o.taille && o.params ? varianteQuiSuffit(m, o.params) : undefined
   const taille = (o.taille ?? v?.taille ?? m.taille).map((t, i) => Math.round(borner(t, m.min[i], m.max[i]))) as V3
   const absent = (q: Parametre) => (o.taille && o.params ? q.volume ? Math.round((q.volume * o.taille[0] * o.taille[1] * o.taille[2]) / 1e6) : q.ancien : undefined) ?? v?.params[q.cle] ?? q.defaut
-  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? absent(q), q.min, q.max)]))
+  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? absent(q), q.min, maxiOption(q, taille))]))
   const choix = { ...CHOIX_DEFAUT, ...m.materiaux, ...o.materiaux }
   for (const l of m.limites?.(contexte(m, materiaux, taille, params, choix)) ?? [])
     if (l.min !== undefined) taille[l.axe] = Math.round(borner(Math.ceil(l.min), taille[l.axe], m.max[l.axe]))
