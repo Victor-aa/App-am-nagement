@@ -7,7 +7,7 @@ import { boitesPassages, largeurA, matriceInstance, matricePiece } from './contr
 import { dehors } from './exterieur'
 import donnees from './corps.json'
 import { mouvements } from './ouvertures'
-import type { Corps, Instance, Personnage, Posture, Projet, V3, Vehicule } from './types'
+import type { Corps, Gabarit, Instance, Personnage, Posture, Projet, V3, Vehicule } from './types'
 
 export const POSTURES: { v: Posture; t: string }[] = [{ v: 'debout', t: 'Debout' }, { v: 'assis', t: 'Assis' }, { v: 'allonge', t: 'Allongé' }]
 export const TAILLE_MIN = 1400, TAILLE_MAX = 2150
@@ -24,12 +24,12 @@ const lire = (d: (typeof donnees)['homme']): Donnees => ({
 })
 const CORPS: Record<Corps, Donnees> = { homme: lire(donnees.homme), femme: lire(donnees.femme as unknown as (typeof donnees)['homme']) }
 
-/** Rotation et place de chaque os. Un point du corps au repos va en : tourne · (point - repos) × échelle + place. */
-export interface Pose { corps: Corps; echelle: number; pieds: 'p' | 'c'; tourne: Quaternion[]; place: Vector3[] }
+/** Rotation et place de chaque os. Un point du corps au repos va en : tourne · (point - repos) × échelle (et étirement en hauteur) + place. */
+export interface Pose { corps: Corps; echelle: number; /** Étirement de chaque os en hauteur, au repos. */ etire: number[]; pieds: 'p' | 'c'; tourne: Quaternion[]; place: Vector3[] }
 
 export const reposDe = (c: Corps) => CORPS[c].os.map((o) => o.pos)
 export const numeroOs = (c: Corps, nom: string): number | undefined => CORPS[c].n[nom]
-export const poserPoint = (p: Pose, os: number, v: Vector3) => v.sub(CORPS[p.corps].os[os].pos).multiplyScalar(p.echelle).applyQuaternion(p.tourne[os]).add(p.place[os])
+export const poserPoint = (p: Pose, os: number, v: Vector3) => v.sub(CORPS[p.corps].os[os].pos).multiply(new Vector3(p.echelle, p.echelle * p.etire[os], p.echelle)).applyQuaternion(p.tourne[os]).add(p.place[os])
 
 const X = new Vector3(1, 0, 0), RAD = Math.PI / 180
 const bascule = (deg: number) => new Quaternion().setFromAxisAngle(X, deg * RAD)
@@ -46,11 +46,52 @@ function articuler(a: Vector3, b: Vector3, l1: number, l2: number, pole: Vector3
   return a.clone().addScaledVector(d, k).addScaledVector(travers, h)
 }
 
-/** Met le corps en posture. `assise` est la hauteur du siège au-dessus de l'endroit où se posent les pieds. */
-export function poser(corps: Corps, taille: number, posture: Posture, assise = 450): Pose {
+/* Buste et jambes : la taille ne change pas, ce que gagne le dos, les jambes le perdent. */
+
+interface Proportions { dos: number; jambes: number }
+const MOYENNES: Proportions = { dos: 1, jambes: 1 }
+const etirement = (nom: string, q: Proportions) => (/^(spine|neck)/.test(nom) ? q.dos : /^(thigh|calf)/.test(nom) ? q.jambes : 1)
+/** Pour se mesurer : les pieds bien à plat. */
+const siege = (taille: number) => 0.2 * taille
+const sommet = (P: Pose) => Math.max(...pointsDe(P).map((v) => v.y))
+const moyens = new Map<Corps, number>()
+
+/** Hauteur assise d'une personne moyenne de cette taille, de l'assise au sommet du crâne, en mm. */
+export function busteMoyen(corps: Corps, taille: number): number {
+  let k = moyens.get(corps)
+  if (!k) moyens.set(corps, (k = sommet(mettre(corps, TAILLE_MAX, 'assis', siege(TAILLE_MAX), MOYENNES)) / TAILLE_MAX))
+  return k * taille
+}
+/** Au-delà, une des deux mesures est presque sûrement fausse. */
+export const bornesBuste = (taille: number): [number, number] => [Math.ceil(taille * 0.047) * 10, Math.floor(taille * 0.057) * 10]
+
+const calculees = new Map<string, Proportions>()
+function proportions({ corps, taille, buste }: Gabarit): Proportions {
+  if (!buste) return MOYENNES
+  const cle = [corps, taille, buste].join()
+  let q = calculees.get(cle)
+  if (q) return q
+  const { os, n, stature } = CORPS[corps], e = taille / stature
+  const dos = os[n.head].pos.y - os[n.spine_01].pos.y, jambes = os[n.thigh_l].pos.y - os[n.foot_l].pos.y
+  q = MOYENNES
+  // La hauteur assise suit le dos presque en proportion : quelques corrections suffisent.
+  for (let k = 0; k < 4; k++) {
+    const d: number = q.dos + (buste - sommet(mettre(corps, taille, 'assis', siege(taille), q))) / (dos * e)
+    q = { dos: d, jambes: 1 - ((d - 1) * dos) / jambes }
+  }
+  if (calculees.size > 200) calculees.clear()
+  calculees.set(cle, q)
+  return q
+}
+
+/** Met une personne en posture. `assise` est la hauteur du siège au-dessus de l'endroit où se posent les pieds. */
+export const poser = (g: Gabarit, posture: Posture, assise = 450): Pose => mettre(g.corps, g.taille, posture, assise, proportions(g))
+
+function mettre(corps: Corps, taille: number, posture: Posture, assise: number, prop: Proportions): Pose {
   const D = CORPS[corps], e = taille / D.stature, n = D.n
-  const P: Pose = { corps, echelle: e, pieds: posture === 'allonge' ? 'p' : 'c', tourne: [], place: [] }
-  const longueur = (a: string, b: string) => D.os[n[a]].pos.distanceTo(D.os[n[b]].pos) * e
+  const P: Pose = { corps, echelle: e, etire: D.os.map((o) => etirement(o.nom, prop)), pieds: posture === 'allonge' ? 'p' : 'c', tourne: [], place: [] }
+  const ecart = (a: string, b: string) => { const v = D.os[n[b]].pos.clone().sub(D.os[n[a]].pos); v.y *= P.etire[n[a]]; return v }
+  const longueur = (a: string, b: string) => ecart(a, b).length() * e
   const cuisse = longueur('thigh_l', 'calf_l'), jambe = longueur('calf_l', 'foot_l')
   const cheville = (D.os[n.foot_l].pos.y + D.semelle) * e
   const assis = posture === 'assis'
@@ -101,7 +142,7 @@ export function poser(corps: Corps, taille: number, posture: Posture, assise = 4
       if (base === 'clavicle') q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), (c === 'l' ? -7 : 7) * RAD))
       const but = buts[o.nom]
       if (but) {
-        const repos = D.os[n[`${SUIVANT[base]}_${c}`]].pos.clone().sub(o.pos)
+        const repos = ecart(o.nom, `${SUIVANT[base]}_${c}`)
         // Les bras gardent la torsion de l'épaule ; les jambes repartent de la position debout.
         q = /arm/.test(base) ? vers(repos.applyQuaternion(parent), but).multiply(parent) : vers(repos, but)
       } else if (base === 'foot') q = new Quaternion()
@@ -211,8 +252,8 @@ export function appui(d: Decor, x: number, z: number, plafond = Infinity): numbe
 const tourner = (rotY: number) => { const a = rotY * RAD, c = Math.cos(a), s = Math.sin(a); return (v: Vector3) => new Vector3(v.x * c + v.z * s, v.y, v.z * c - v.x * s) }
 
 /** Hauteur du siège au-dessus de l'endroit où se posent les pieds. */
-export function hauteurAssise(p: Pick<Personnage, 'pos' | 'rotY' | 'taille' | 'corps'>, d: Decor): number {
-  const pied = tourner(p.rotY)(new Vector3(0, 0, 0.29 * p.taille))
+export function hauteurAssise(p: Pick<Personnage, 'pos' | 'rotY'> & Gabarit, d: Decor): number {
+  const pied = tourner(p.rotY)(new Vector3(0, 0, 0.29 * p.taille * proportions(p).jambes))
   return Math.round(p.pos[1] - appui(d, p.pos[0] + pied.x, p.pos[2] + pied.z, p.pos[1] + 5))
 }
 
@@ -232,11 +273,11 @@ interface Silhouette { points: Vector3[]; tete: Vector3[]; boites: { m: Matrix4;
 const memoire = new Map<string, Silhouette>()
 
 /** Corps en posture, prêt à être comparé au décor : ses points extrêmes et une boîte par membre. */
-function silhouette(corps: Corps, taille: number, posture: Posture, assise: number): Silhouette {
-  const cle = [corps, taille, posture, posture === 'assis' ? assise : 0].join()
+function silhouette(g: Gabarit, posture: Posture, assise: number): Silhouette {
+  const { corps } = g, cle = [corps, g.taille, g.buste, posture, posture === 'assis' ? assise : 0].join()
   let s = memoire.get(cle)
   if (s) return s
-  const P = poser(corps, taille, posture, assise), D = CORPS[corps]
+  const P = poser(g, posture, assise), D = CORPS[corps]
   const garde = D.points.filter((x) => !x.quand || x.quand === P.pieds)
   const points = garde.map((x) => poserPoint(P, x.os, x.p.clone()))
   const groupe = (nom: string) => nom.replace(DOIGT, 'hand').replace(/_?0\d(?=_|$)/, '').replace('ball', 'foot').replace(/^clavicle_[lr]/, 'spine')
@@ -252,7 +293,7 @@ function silhouette(corps: Corps, taille: number, posture: Posture, assise: numb
     const loin = /thigh/.test(nom) ? 170 : 0
     for (const p of pts) { const l = p.clone().sub(o.pos).applyQuaternion(inv); if (-l.y >= loin || !loin) { min.min(l); max.max(l) } }
     const c = min.clone().add(max).multiplyScalar(0.5).applyQuaternion(q).add(o.pos)
-    const demi = max.sub(min).multiplyScalar(P.echelle / 2).subScalar(25).max(new Vector3(8, 8, 8))
+    const demi = max.sub(min).multiply(new Vector3(1, P.etire[os], 1)).multiplyScalar(P.echelle / 2).subScalar(25).max(new Vector3(8, 8, 8))
     return { m: new Matrix4().makeRotationFromQuaternion(P.tourne[os].clone().multiply(q)).setPosition(poserPoint(P, os, c)), demi, rayon: demi.length() }
   })
   s = { points, tete: points.filter((_, i) => D.os[garde[i].os].nom === 'head'), boites }
@@ -285,7 +326,7 @@ function couchage(p: Personnage, d: Decor): [number, number] {
 }
 
 export function verifier(p: Personnage, d: Decor): Verdict {
-  const s = silhouette(p.corps, p.taille, p.posture, p.posture === 'assis' ? hauteurAssise(p, d) : 0), c = d.v.chargement
+  const s = silhouette(p, p.posture, p.posture === 'assis' ? hauteurAssise(p, d) : 0), c = d.v.chargement
   const tour = tourner(p.rotY), pos = new Vector3(...p.pos), ici = (v: Vector3) => tour(v).add(pos)
   const points = s.points.map(ici), genes: string[] = []
   let haut = 0, large = 0, arriere = 0, avant = 0
@@ -334,14 +375,13 @@ export function verifier(p: Personnage, d: Decor): Verdict {
 
 export interface Place { pos: V3; rotY: number; verdict: Verdict; /** Meuble utilisé ; vide pour le plancher. */ sur: string; /** Lits à déplier (1) ou replier (0) avant. */ lits?: { ids: string[]; etat: 0 | 1 }; /** On n'y tient pas, mais au sol oui. */ sol?: Place }
 
-type Allure = Pick<Personnage, 'corps' | 'taille'>
 const arrondi = (x: number) => Math.round(x * 10) / 10
 
 /** Meilleure place d'une liste : celle où tout va bien avec le plus d'aise ; sinon celle qui en est le plus près. `premiere` s'arrête à la première qui convient. */
-function choisir(p: Allure, posture: Posture, d: Decor, essais: { pos: V3; rotY: number; sur: string; malus: number }[], premiere = false): Place | null {
+function choisir(p: Gabarit, posture: Posture, d: Decor, essais: { pos: V3; rotY: number; sur: string; malus: number }[], premiere = false): Place | null {
   let mieux: Place | null = null, note = -Infinity
   for (const e of essais.sort((a, b) => a.malus - b.malus)) {
-    const verdict = verifier({ id: '', nom: '', corps: p.corps, taille: p.taille, posture, pos: e.pos, rotY: e.rotY }, d)
+    const verdict = verifier({ id: '', nom: '', corps: p.corps, taille: p.taille, buste: p.buste, posture, pos: e.pos, rotY: e.rotY }, d)
     const n = (verdict.ok ? 1e6 : -400 * verdict.genes.length) + Math.min(verdict.marge, 300) - e.malus
     if (n > note) { note = n; mieux = { pos: e.pos.map(arrondi) as V3, rotY: e.rotY, verdict, sur: e.sur } }
     if (premiere && verdict.ok) break
@@ -351,9 +391,9 @@ function choisir(p: Allure, posture: Posture, d: Decor, essais: { pos: V3; rotY:
 
 const suite = (de: number, a: number, pas: number) => { const n = Math.max(0, Math.floor((a - de) / pas)), r = (a - de - n * pas) / 2; return a < de ? [(de + a) / 2] : Array.from({ length: n + 1 }, (_, i) => de + r + i * pas) }
 
-function auSol(p: Allure, posture: Posture, d: Decor): Place | null {
+function auSol(p: Gabarit, posture: Posture, d: Decor): Place | null {
   const c = d.v.chargement, demi = largeurA(d.v, 0) / 2, l = []
-  const { points } = silhouette(p.corps, p.taille, posture, 0)
+  const { points } = silhouette(p, posture, 0)
   // Trop grand pour le plafond ou la longueur : inutile de chercher partout.
   const vain = Math.max(...points.map((q) => q.y)) > c.hauteur, pas = vain ? 2.5 : 1
   const [ex, ez] = posture === 'allonge' ? [250, 250] : [260, 200]
@@ -364,9 +404,9 @@ function auSol(p: Allure, posture: Posture, d: Decor): Place | null {
   return choisir(p, posture, d, l, true)
 }
 
-function surAssise(p: Allure, d: Decor): Place | null {
-  const cuisse = 0.235 * p.taille, l = []
-  const dos = 5 - Math.min(...silhouette(p.corps, p.taille, 'assis', 440).points.map((q) => q.z))
+function surAssise(p: Gabarit, d: Decor): Place | null {
+  const cuisse = 0.235 * p.taille * proportions(p).jambes, l = []
+  const dos = 5 - Math.min(...silhouette(p, 'assis', 440).points.map((q) => q.z))
   for (const o of d.obstacles) {
     const y = o.max.y
     if (!o.mou || y < 200 || y > 900 || o.max.x - o.min.x < 250 || o.max.z - o.min.z < 250) continue
@@ -388,7 +428,7 @@ function surAssise(p: Allure, d: Decor): Place | null {
   return choisir(p, 'assis', d, l)
 }
 
-function surLit(p: Allure, d: Decor): Place | null {
+function surLit(p: Gabarit, d: Decor): Place | null {
   const l = [], groupes = new Map<string, Obstacle[]>()
   for (const o of d.obstacles) if (o.mou && o.max.y - o.min.y < 260) { const k = `${o.instance} ${Math.round(o.max.y / 20)}`; groupes.set(k, [...(groupes.get(k) ?? []), o]) }
   for (const g of groupes.values()) {
@@ -409,7 +449,7 @@ function surLit(p: Allure, d: Decor): Place | null {
 }
 
 /** Où se mettre dans ce van pour être debout, assis ou allongé, et si l'on y tient. */
-export function placer(p: Allure, posture: Posture, projet: Projet): Place {
+export function placer(p: Gabarit, posture: Posture, projet: Projet): Place {
   const c = projet.vehicule.chargement, tel = decorDe(projet), rate: Place[] = []
   const secours = (d: Decor) => { const r = auSol(p, posture, d); if (r) return r; const pos: V3 = [0, posture === 'debout' ? 0 : appui(d, 0, 0, c.hauteur - 400), 0]; return { pos, rotY: 180, sur: '', verdict: verifier({ id: '', nom: '', ...p, posture, pos, rotY: 180 }, d) } }
   // Pour dormir, les lits dépliés ; pour le reste, les meubles tels qu'ils sont, puis les lits repliés.

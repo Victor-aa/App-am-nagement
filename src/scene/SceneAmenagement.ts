@@ -326,10 +326,10 @@ export class SceneAmenagement {
     this.animer()
   }
 
-  /** Place un personnage ; son corps n'est refait que si sa taille ou sa posture change. */
+  /** Place un personnage ; son corps n'est refait que si ses mesures ou sa posture change. */
   private dessinerPersonnage(p: Personnage) {
     const assise = p.posture === 'assis' ? hauteurAssise(p, this.decor!) : 0
-    const cle = [p.corps, p.taille, p.posture, assise].join()
+    const cle = [p.corps, p.taille, p.buste, p.posture, assise].join()
     let g = this.gens.get(p.id)
     if (!g) {
       g = { cle: '', groupe: new THREE.Group() }
@@ -342,7 +342,7 @@ export class SceneAmenagement {
     if (g.cle !== cle) {
       g.cle = cle
       const place = g
-      groupePersonnage(p.corps, p.taille, p.posture, assise).then((corps) => {
+      groupePersonnage(p, p.posture, assise).then((corps) => {
         if (place.cle !== cle || this.vue.detruit || this.gens.get(p.id) !== place) { liberer(corps); return }
         liberer(place.groupe)
         place.groupe.clear()

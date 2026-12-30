@@ -8,7 +8,7 @@ import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } f
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
 import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
-import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesEauGaz, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import type { Couche, Gabarit, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesEauGaz, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -56,7 +56,7 @@ interface Etat {
   /** L'onglet Montage montre le schéma électrique plutôt qu'un meuble. */
   schema: boolean
   /** Dernière personne décrite : proposée dans les projets suivants. */
-  gabarit: { corps: Corps; taille: number }
+  gabarit: Gabarit
 }
 
 export const VEHICULE_DE_SECOURS: Vehicule = {
@@ -325,7 +325,7 @@ export function dupliquerInstance(id: string) {
 
 /* Personnages */
 
-export function changerGabarit(g: { corps: Corps; taille: number }) {
+export function changerGabarit(g: Gabarit) {
   set({ gabarit: g })
   void ecrireJson('gabarit.json', g)
 }

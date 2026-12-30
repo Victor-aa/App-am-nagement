@@ -1,30 +1,37 @@
 import { Check, PersonStanding, Plus, RotateCw, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { changerGabarit, changerPersonnage, installerPersonnage, supprimerPersonnage, useEtat } from '../etat/etat'
-import { decorDe, placer, POSTURES, reponse, reposer, tailleDeDepart, TAILLE_MAX, TAILLE_MIN, verifier } from '../modele/personnage'
-import type { Corps, Personnage, Posture } from '../modele/types'
+import { bornesBuste, busteMoyen, decorDe, placer, POSTURES, reponse, reposer, tailleDeDepart, TAILLE_MAX, TAILLE_MIN, verifier } from '../modele/personnage'
+import type { Corps, Gabarit as Mesures, Personnage, Posture } from '../modele/types'
 import { Cote, nombre, Section, Texte } from './commun'
 
 const CORPS: { v: Corps; t: string }[] = [{ v: 'femme', t: 'Femme' }, { v: 'homme', t: 'Homme' }]
 const metres = (mm: number) => `${nombre(mm / 1000, 2)} m`
 const accord = (t: string, c: Corps) => (c === 'femme' && t !== 'Debout' ? (t === 'Assis' ? 'Assise' : 'Allongée') : t)
 
-/** Corps et taille d'une personne. */
-function Gabarit({ corps, taille, changer }: { corps: Corps; taille: number; changer: (g: { corps: Corps; taille: number }) => void }) {
+/** Corps, taille et buste d'une personne. Tant que le buste n'est pas saisi, il suit la taille. */
+function Gabarit({ corps, taille, buste, changer }: Mesures & { changer: (g: Mesures) => void }) {
+  const [min, max] = bornesBuste(taille), cm = Math.round((buste ?? busteMoyen(corps, taille)) / 5) / 2
+  const raison = `avec une taille de ${nombre(taille / 10)} cm, vérifie tes deux mesures`
+  /** Un buste saisi reste possible pour la nouvelle taille. */
+  const tailler = (t: number) => { const [a, b] = bornesBuste(t); changer({ corps, taille: t, buste: buste && Math.min(b, Math.max(a, buste)) }) }
   return <>
     <div className="segments" role="group" aria-label="Corps">{CORPS.map((c) => <button key={c.v} aria-pressed={corps === c.v}
       // Une taille encore jamais touchée suit le corps choisi.
-      onClick={() => changer({ corps: c.v, taille: taille === tailleDeDepart(corps) ? tailleDeDepart(c.v) : taille })}>{c.t}</button>)}</div>
-    <Cote nom="Taille" valeur={taille / 10} unite="cm" pas={1} min={TAILLE_MIN / 10} max={TAILLE_MAX / 10} surChange={(cm) => changer({ corps, taille: Math.round(cm * 10) })} />
+      onClick={() => changer({ corps: c.v, buste, taille: !buste && taille === tailleDeDepart(corps) ? tailleDeDepart(c.v) : taille })}>{c.t}</button>)}</div>
+    <Cote nom="Taille" valeur={taille / 10} unite="cm" pas={1} min={TAILLE_MIN / 10} max={TAILLE_MAX / 10} surChange={(v) => tailler(Math.round(v * 10))} />
+    <Cote nom="Buste, assis" valeur={cm} unite="cm" pas={1} min={min / 10} max={max / 10} raisonMin={raison} raisonMax={raison} surChange={(v) => changer({ corps, taille, buste: Math.round(v * 10) })} />
+    {buste ? <button className="lien" onClick={() => changer({ corps, taille, buste: undefined })}>Remettre la moyenne</button>
+      : <p className="aide">C’est la moyenne pour cette taille. Pour ta mesure : assis sur une chaise dure, dos au mur, de l’assise au sommet du crâne.</p>}
   </>
 }
 
 /** Debout, assis, allongé : la réponse pour chacun, à la meilleure place du van. Un clic y installe le personnage. */
-function Tenir({ corps, taille, id, actuelle }: { corps: Corps; taille: number; id?: string; actuelle?: Posture }) {
+function Tenir({ corps, taille, buste, id, actuelle }: Mesures & { id?: string; actuelle?: Posture }) {
   const projet = useEtat((e) => e.projet)
   const { instances, vehicule } = projet
   // Le calcul passe après l'affichage : déplacer un meuble reste fluide.
-  const demande = useDeferredValue(useMemo(() => ({ projet, corps, taille }), [instances, vehicule, corps, taille]))
+  const demande = useDeferredValue(useMemo(() => ({ projet, corps, taille, buste }), [instances, vehicule, corps, taille, buste]))
   const places = useMemo(() => POSTURES.map((p) => ({ ...p, place: placer(demande, p.v, demande.projet) })), [demande])
   return (
     <ul className="postures">{places.map(({ v, t, place }) => (
@@ -70,7 +77,7 @@ export function InspecteurPersonnage({ p }: { p: Personnage }) {
       <div className="defile">
         <Section titre="Personnage" action={<button className="lien" onClick={() => useEtat.setState({ selection: null })}>Fermer</button>}>
           <Texte nom="Nom" valeur={p.nom} surChange={(nom) => changer({ nom })} />
-          <Gabarit corps={p.corps} taille={p.taille} changer={(g) => { changer({ ...g, ...(CORPS.some((c) => c.t === p.nom) && { nom: CORPS.find((c) => c.v === g.corps)!.t }) }); changerGabarit(g) }} />
+          <Gabarit corps={p.corps} taille={p.taille} buste={p.buste} changer={(g) => { changer({ ...g, ...(CORPS.some((c) => c.t === p.nom) && { nom: CORPS.find((c) => c.v === g.corps)!.t }) }); changerGabarit(g) }} />
           <p className="aide">Pieds nus. Debout et assis, le personnage porte des chaussures : compte 2 cm de plus.</p>
         </Section>
         <Section titre="Ici">
@@ -78,7 +85,7 @@ export function InspecteurPersonnage({ p }: { p: Personnage }) {
             : <ul className="alertes">{verdict.genes.map((g) => <li key={g}>{g[0].toUpperCase() + g.slice(1)}.</li>)}</ul>}
           <p className="aide">Fais glisser le personnage dans le van : il se pose sur ce qu’il trouve, siège, lit ou plancher.</p>
         </Section>
-        <Section titre="À la meilleure place"><Tenir corps={p.corps} taille={p.taille} id={p.id} actuelle={p.posture} /></Section>
+        <Section titre="À la meilleure place"><Tenir corps={p.corps} taille={p.taille} buste={p.buste} id={p.id} actuelle={p.posture} /></Section>
         <Section titre="Position">
           <Cote nom="Décalage à gauche" valeur={p.pos[0]} surChange={(x) => changer({ pos: [x, p.pos[1], p.pos[2]] })} />
           <Cote nom="Vers l’avant" valeur={p.pos[2]} surChange={(z) => changer({ pos: [p.pos[0], p.pos[1], z] })} />
