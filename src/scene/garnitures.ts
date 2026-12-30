@@ -5,7 +5,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
-import type { Axe, Etape, Meuble, Ouverture, Piece, V3 } from '../modele/types'
+import { faceDe } from '../modele/ouvertures'
+import type { Axe, CoteBloc, Etape, Meuble, Ouverture, Piece, V3 } from '../modele/types'
 import { dessinerAppareil } from './appareils'
 import { metal, tissu, TRAME_TISSU, unie } from './matieres'
 
@@ -134,11 +135,6 @@ function tendre(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
 const parLeBout = (o: Ouverture) => (o.genre === 'tiroir' && o.etapes[0].type === 'glisser' && o.etapes[0].axe === 0 ? Math.sign(o.etapes[0].valeur) : 0)
 
 const facadeDe = (m: Meuble, o: Ouverture) => {
-  const bout = parLeBout(o)
-  if (bout) {
-    const siennes = new Set(o.etapes[0].pieces)
-    return m.pieces.filter((p) => siennes.has(p.id) && p.genre === 'panneau' && p.axe === 0 && droite(p)).sort((p, q) => bout * (q.pos[0] - p.pos[0]))[0]
-  }
   const ids = new Set(o.etapes.flatMap((e) => e.pieces))
   const l = m.pieces.filter((p) => ids.has(p.id) && p.genre === 'panneau' && p.axe === 2 && droite(p))
   return l.sort((a, b) => b.pos[2] + b.taille[2] - a.pos[2] - a.taille[2])[0]
@@ -167,15 +163,17 @@ function dansPanneau(p: Piece, x: number, y: number) {
   return [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].every(([dx, dy]) => dans(x - p.pos[0] + dx, y - p.pos[1] + dy))
 }
 
+/** Tiroir sur glissières forte charge : elles sont plus épaisses que les autres. */
+function lourd(m: Meuble, o: Ouverture) {
+  if (o.genre !== 'tiroir') return false
+  const ids = new Set(o.etapes.flatMap((e) => e.pieces)), debout = m.pieces.filter((p) => p.genre === 'panneau' && p.axe === 0 && droite(p))
+  const c = debout.filter((p) => ids.has(p.id)).sort((p, q) => p.pos[0] - q.pos[0])[0]
+  return !!c && debout.some((p) => { const d = c.pos[0] - p.pos[0] - p.taille[0]; return !ids.has(p.id) && d >= 17 && d <= 25 && Math.min(p.pos[1] + p.taille[1], c.pos[1] + c.taille[1]) - Math.max(p.pos[1], c.pos[1]) > 20 })
+}
+
 function poignee(a: Atelier, o: Ouverture, f: Piece, pousser: boolean) {
-  const bout = parLeBout(o)
-  if (bout) {
-    const b = barre(Math.min(220, f.taille[2] * 0.5), false)
-    b.rotation.y = (bout * Math.PI) / 2
-    accrocher(a, f, b, [bout > 0 ? f.pos[0] + f.taille[0] : f.pos[0], f.pos[1] + f.taille[1] - 70, f.pos[2] + f.taille[2] / 2])
-    return
-  }
   const [L, H] = f.taille, [x0, y0] = f.pos, e = o.etapes[0]
+  if (lourd(a.m, o)) { accrocher(a, f, barre(Math.min(220, L * 0.5), false), [x0 + L / 2, y0 + H - Math.min(70, H / 2), f.pos[2] + f.taille[2]]); return }
   let x = x0 + L / 2, y = y0 + H / 2, debout = false
   if (Math.min(L, H) < 45) return
   if (o.genre === 'tiroir') y = H < 150 ? y : y0 + H - 48
@@ -230,12 +228,12 @@ function verins(a: Atelier, e: Etape, f: Piece) {
 function glissieres(a: Atelier, o: Ouverture, f: Piece) {
   const ids = new Set(o.etapes.flatMap((e) => e.pieces))
   // `n` est l'axe du jeu entre le tiroir et le meuble, `g` celui de la course.
-  const [n, g]: [Axe, Axe] = parLeBout(o) ? [2, 0] : [0, 2]
+  const n: Axe = 0, g: Axe = 2
   const cotes = a.m.pieces.filter((p) => ids.has(p.id) && p.genre === 'panneau' && p.axe === n && droite(p) && !p.contour)
   if (cotes.length !== 2) return
   cotes.sort((p, q) => p.pos[n] - q.pos[n])
-  const lourde = n === 2
-  const trois = (vn: number, y: number, vg: number): V3 => (n === 0 ? [vn, y, vg] : [vg, y, vn])
+  const lourde = lourd(a.m, o)
+  const trois = (vn: number, y: number, vg: number): V3 => [vn, y, vg]
   cotes.forEach((c, k) => {
     const s = k ? 1 : -1, H = c.taille[1], P = c.taille[g]
     const nc = k ? c.pos[n] + c.taille[n] : c.pos[n]
@@ -390,6 +388,33 @@ function toileStore() {
   return toileFaite
 }
 
+/** Le même atelier, tourné pour que cette face soit l'avant : poignées et ferrures se dessinent toujours de face. */
+function tourne(a: Atelier, face: CoteBloc): Atelier {
+  if (face === 'avant') return a
+  const angle = { droite: -90, arriere: 180, gauche: 90 }[face], r = new THREE.Matrix4().makeRotationY((angle * Math.PI) / 180), inverse = r.clone().invert()
+  const pt = (p: V3) => V(...p).applyMatrix4(r).toArray()
+  const m: Meuble = {
+    ...a.m,
+    pieces: a.m.pieces.map((p) => {
+      if (!droite(p)) return p
+      const u = pt(p.pos), v = pt(p.pos.map((x, k) => x + p.taille[k]) as V3), pos = u.map((x, k) => Math.min(x, v[k])) as V3
+      const enTravers = face !== 'arriere'
+      return { ...p, pos, taille: enTravers ? [p.taille[2], p.taille[1], p.taille[0]] : p.taille, axe: enTravers && p.axe !== 1 ? ((2 - p.axe) as Axe) : p.axe, decoupes: [], contour: p.contour && enTravers ? undefined : p.contour }
+    }),
+    ouvertures: a.m.ouvertures?.map((o) => ({ ...o, etapes: o.etapes.map((e): Etape => {
+      if (e.axe === 1) return { ...e, pivot: pt(e.pivot) as V3 }
+      const d = V(0, 0, 0).setComponent(e.axe, 1).applyMatrix4(r).toArray(), k = Math.abs(d[0]) > 0.5 ? 0 : 2
+      return { ...e, axe: k, pivot: pt(e.pivot) as V3, valeur: e.valeur * Math.sign(d[k]) }
+    }) })),
+  }
+  const envers = (o: THREE.Object3D) => { const w = groupe(o); w.applyMatrix4(inverse); return w }
+  return {
+    m, g: a.g,
+    meshes: new Map([...a.meshes].map(([id, mesh]) => [id, { add: (o: THREE.Object3D) => { const w = envers(o); w.userData.piece = id; mesh.add(w) } } as unknown as THREE.Mesh])),
+    poser: (o, maj) => a.poser(envers(o), maj && ((mv) => maj(new Map([...mv].map(([id, d]) => [id, r.clone().multiply(d).multiply(inverse)]))))),
+  }
+}
+
 /** Ajoute au groupe d'un meuble ce que sa liste d'achats annonce. */
 export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh>) {
   const a: Atelier = { m, g, meshes, poser: (o, maj) => { if (maj) { o.userData.maj = maj; maj(new Map()) } g.add(o) } }
@@ -397,13 +422,13 @@ export function garnir(g: THREE.Group, m: Meuble, meshes: Map<string, THREE.Mesh
   const pousser = achete(/push/i)
   for (const o of m.ouvertures ?? []) {
     if (o.genre !== 'porte' && o.genre !== 'tiroir') continue
-    const f = facadeDe(m, o), e = o.etapes[0]
+    const b = tourne(a, faceDe(m, o)), t = b.m.ouvertures!.find((x) => x.id === o.id)!, f = facadeDe(b.m, t), e = t.etapes[0]
     if (!f) continue
-    poignee(a, o, f, pousser)
-    joint(a, f)
-    if (o.genre === 'tiroir') { if (o.etapes.length === 1 && e.type === 'glisser' && e.axe !== 1) glissieres(a, o, f) }
-    else if (e.type === 'tourner' && e.axe === 1) charnieres(a, e, f)
-    else if (e.type === 'tourner' && e.axe === 0 && e.pivot[1] > f.pos[1] + f.taille[1] / 2 && achete(/vérins/i)) verins(a, e, f)
+    poignee(b, t, f, pousser)
+    joint(a, m.pieces.find((p) => p.id === f.id)!)
+    if (o.genre === 'tiroir') { if (o.etapes.length === 1 && e.type === 'glisser' && e.axe !== 1) glissieres(b, t, f) }
+    else if (e.type === 'tourner' && e.axe === 1) charnieres(b, e, f)
+    else if (e.type === 'tourner' && e.axe === 0 && e.pivot[1] > f.pos[1] + f.taille[1] / 2 && achete(/vérins/i)) verins(b, e, f)
   }
   const aPlat = m.pieces.filter((p) => p.genre === 'panneau' && p.axe === 1 && droite(p) && !p.contour)
   if (achete(/évier/i)) { const plan = aPlat.filter((p) => p.decoupes.some((d) => d.forme === 'rect')).sort((p, q) => q.pos[1] - p.pos[1])[0]; if (plan) evier(a, plan, achete(/rabattable/i)) }

@@ -3,6 +3,7 @@ import { listeCourses } from '../src/modele/courses'
 import { listeDebit } from '../src/modele/debit'
 import { calibreFusible, EQUIPEMENTS, sectionCable } from '../src/modele/equipements'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
+import { encombrementOuvert, toutOuvert } from '../src/modele/ouvertures'
 import { construireMeuble, modele, MODELES, suivreModele, varianteDe, type ModeleMeuble } from '../src/modele/meublesPrets'
 import { article, prixIndicatifMateriau } from '../src/modele/prix'
 import type { Meuble } from '../src/modele/types'
@@ -55,6 +56,12 @@ describe('équipements', () => {
     expect([eau.taille, eau.pieces[0].nom]).toEqual([[800, 300, 300], 'Réservoir d’eau 72 L'])
     const g = construireMeuble(modele('eqglaciere')!, MATERIAUX_DE_BASE, { taille: [580, 450, 360], params: { cable: 3, poids: 12 } })
     expect([g.pieces[0].nom, g.quincaillerie.length]).toEqual(['Glacière à compression 36 L', 2])
+  })
+  it('la glacière tiroir garde ses cotes de vente, et se branche au choix sur une prise ou en direct', () => {
+    const m = modele('eqglacieretiroir')!, g = construireMeuble(m, MATERIAUX_DE_BASE, { taille: [600, 400, 500] })
+    expect([g.taille, g.pieces.filter((p) => !p.compris).map((p) => p.nom), g.quincaillerie.length]).toEqual([[440, 257, 731], ['Glacière tiroir AAOBOSI 31 L'], 0])
+    expect(construireMeuble(m, MATERIAUX_DE_BASE, { params: { branchement: 0 } }).quincaillerie).toHaveLength(2)
+    expect(encombrementOuvert(g, toutOuvert(g))[2]).toBe(731 + 440)
   })
   it('protège chaque câble par un fusible adapté', () => {
     for (let a = 1; a <= 100; a++) for (const m of [0.5, 3, 8]) {

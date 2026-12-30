@@ -5,11 +5,12 @@ import { bornesTaille, construireMeuble, MODELES, optionsLimitees } from '../src
 import { bornes, etirer } from '../src/modele/etirer'
 import { listeDebit, surfacePiece } from '../src/modele/debit'
 import { controler, largeurEntre, matriceInstance } from '../src/modele/controles'
-import { controlerOuvertures, encombrementOuvert, mouvements, nettoyerOuvertures, ouvertureSimple, toutOuvert } from '../src/modele/ouvertures'
+import { controlerOuvertures, encombrementOuvert, mouvements, nettoyerOuvertures, ouvertureSimple, peigneSimple, toutOuvert } from '../src/modele/ouvertures'
 import { matricePiece } from '../src/modele/controles'
 import { Matrix3, Matrix4, Vector3 } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
-import type { Meuble, V3, Vehicule } from '../src/modele/types'
+import { peigneDe } from '../src/modele/bloc'
+import type { Meuble, Piece, V3, Vehicule } from '../src/modele/types'
 
 const mats = MATERIAUX_DE_BASE
 
@@ -146,6 +147,22 @@ describe('ouvertures', () => {
       const c = new Vector3(400, 350, 392).applyMatrix4(mouvements({ ...b, ouvertures: [o] }, { [o.id]: 1 }).get(porte.id)!)
       expect(c.z, sens).toBeGreaterThan(650)
     }
+  })
+  it('glisse vers les quatre côtés et fait un lit peigne avec ses propres lattes', () => {
+    const boite = (nom: string, pos: V3, taille: V3): Piece => ({ id: nom, nom, genre: 'barre', materiau: 'x', axe: 0, pos, taille, rot: [0, 0, 0], fil: 'libre', decoupes: [] })
+    const planche = boite('Planche', [0, 0, 0], [600, 20, 400])
+    expect((['tiroir', 'tiroirarriere', 'tiroirdroite', 'tiroirgauche'] as const).map((x) => ouvertureSimple([planche], x).etapes[0]).map((e) => [e.axe, e.valeur])).toEqual([[2, 400], [2, -400], [0, 600], [0, -600]])
+    const lattes = Array.from({ length: 8 }, (_, k) => boite(`L${k}`, [k * 80, 375, 0], [70, 20, k % 2 ? 680 : 700]))
+    // La traverse ne touche que les lattes paires et sort avec elles, vers l’avant.
+    const traverse = boite('Traverse', [0, 330, 690], [560, 45, 30]), pied = boite('Pied', [0, 0, 690], [45, 330, 30])
+    const l = peigneSimple([...lattes, traverse, pied])
+    if (typeof l === 'string') throw new Error(l)
+    expect(l.genre).toBe('lit')
+    expect(l.etapes[0]).toMatchObject({ type: 'glisser', axe: 2, valeur: 530 })
+    expect(l.etapes[0].pieces.sort()).toEqual(['L0', 'L2', 'L4', 'L6', 'Pied', 'Traverse'])
+    expect(peigneDe({ ouvertures: [l] } as Meuble)).toEqual({ face: 'avant', sortie: 530 })
+    expect(peigneSimple(lattes.slice(0, 2))).toContain('quatre lattes')
+    expect(peigneSimple(lattes.map((p, k) => ({ ...p, pos: [k * 70, 375, 0] as V3 })))).toContain('1 mm')
   })
   it('signale une porte bloquée par le meuble d’en face', () => {
     const v: Vehicule = { id: 'x', marque: '', modele: '', variante: '', fichier: null, dimensions: { longueur: 5000, largeur: 2000, hauteur: 2500 }, chargement: { longueur: 3000, largeur: 1800, hauteur: 1900, position: { x: 0, y: 600, z: 0 } }, passagesRoue: null }

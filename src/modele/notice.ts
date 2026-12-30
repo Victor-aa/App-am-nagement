@@ -2,12 +2,12 @@
 // Principe : on démonte le meuble fini, en ne retirant que ce qui peut sortir sans rien traverser ; le montage est l'inverse.
 import { reperer, type Ligne } from './debit'
 import { bornes } from './etirer'
-import type { Etat } from './ouvertures'
+import { faceDe, type Etat } from './ouvertures'
 import type { Axe, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
 import { axesPlan } from './types'
 
 export type CleEtape =
-  | 'percage' | 'caisse' | 'fond' | 'avant' | 'dessus' | 'etagere' | 'lattes' | 'assise' | 'lit' | 'tiroir' | 'facade' | 'porte' | 'couvercle'
+  | 'percage' | 'caisse' | 'fond' | 'avant' | 'dessus' | 'etagere' | 'lattes' | 'assise' | 'lit' | 'tiroir' | 'facade' | 'porte' | 'couvercle' | 'table'
   | 'equipement' | 'couchage' | 'fixation'
 
 /** Vis : elle traverse `de` et prend dans `vers`. */
@@ -28,6 +28,8 @@ export interface EtapeNotice {
   /** Direction vers laquelle chaque pièce s'écarte : elle arrive en sens inverse. */
   sorties: Record<string, V3>
   joints: Joint[]
+  /** Vis qui prennent dans le meuble voisin, absent du dessin. */
+  auVoisin?: Pick<Joint, 'nombre' | 'longueur'>
   /** Position de pose, par pièce. */
   cotes: { pieces: string[]; texte: string }[]
   quincaillerie: Quincaillerie[]
@@ -57,6 +59,8 @@ const minuscule = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
 const droite = (p: Piece) => p.rot.every((r) => Math.abs(r) < 1e-6)
 const COUCHAGE = /^(matelas|coussin|dossier)/i
 const JEU = 0.6
+/** Tasseau vissé dans le flanc du meuble d'à côté. */
+export const APPUI_VOISIN = /^tasseau d’appui/i
 
 interface Boite { min: V3; max: V3 }
 const recouvre = (a: Boite, b: Boite, k: number) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k])
@@ -134,7 +138,7 @@ function joindre(p: Piece, q: Piece, c: Contact, parDedans: Piece | null): Joint
 
 interface Corps { cle: CleEtape; rang: number; pieces: Piece[]; ouverture?: Ouverture; sortie?: V3; boite: Boite; /** Moitié du meuble à laquelle il appartient, si la structure en a plusieurs. */ bloc?: number }
 /** Du premier posé au dernier. */
-const ORDRE: CleEtape[] = ['caisse', 'fond', 'avant', 'dessus', 'etagere', 'lattes', 'assise', 'lit', 'tiroir', 'facade', 'porte', 'couvercle']
+const ORDRE: CleEtape[] = ['caisse', 'fond', 'avant', 'dessus', 'etagere', 'lattes', 'assise', 'lit', 'tiroir', 'facade', 'porte', 'couvercle', 'table']
 
 class Montage {
   readonly boites: Map<string, Boite>
@@ -197,7 +201,7 @@ class Montage {
     const glisse = c.ouverture?.etapes.find((e) => e.type === 'glisser' && e.pieces.includes(p.id))
     const choix = [
       ...(glisse && c.cle !== 'lit' ? [vers(glisse.axe, Math.sign(glisse.valeur))] : []),
-      ...(c.cle === 'fond' ? [vers(2, -1)] : ['avant', 'porte', 'etagere'].includes(c.cle) ? [vers(2, 1)] : ['dessus', 'lattes', 'assise', 'couvercle', 'lit'].includes(c.cle) ? [vers(1, 1)] : []),
+      ...(c.cle === 'fond' ? [vers(2, -1)] : ['avant', 'porte', 'etagere'].includes(c.cle) ? [vers(2, 1)] : ['dessus', 'lattes', 'assise', 'couvercle', 'lit', 'table'].includes(c.cle) ? [vers(1, 1)] : []),
       vers(a, dehors), vers(1, 1), vers(2, 1), vers(0, 1), vers(0, -1), vers(2, -1), vers(1, -1),
     ]
     const obstacles = reste.flatMap((x) => x.pieces.map((q) => this.boites.get(q.id)!))
@@ -273,7 +277,7 @@ class Montage {
       else res.push([c])
     }
     // Une étape ne commence pas avec une seule pièce, faute de rien à assembler.
-    if (res.length > 1 && res[0].length === 1 && res[0][0].pieces.length === 1) res.splice(0, 2, [...res[0], ...res[1]])
+    if (res.length > 1 && res[0].length === 1 && res[0][0].pieces.length === 1 && !res[0][0].ouverture) res.splice(0, 2, [...res[0], ...res[1]])
     return res.flatMap((g) => {
       if (g[0].cle !== 'caisse' || g.length < 6 || new Set(g.map((c) => reperes.get(c.pieces[0].id))).size === 1) return [g]
       const n = Math.ceil(g.length / 4), t = Math.ceil(g.length / n)
@@ -303,7 +307,7 @@ const DEPUIS = ['du bord gauche', 'du bas', 'de l’arrière']
 const TITRES: Record<CleEtape, string> = {
   percage: 'Perce et découpe les pièces à plat', caisse: 'Assemble la structure', fond: 'Pose le fond', avant: 'Pose la face avant', dessus: 'Pose le dessus',
   etagere: 'Pose les étagères', lattes: 'Pose les lattes', assise: 'Pose l’assise', lit: 'Monte la partie mobile du lit', tiroir: 'Monte les tiroirs sur leurs glissières',
-  facade: 'Règle et fixe les façades', porte: 'Pose les portes', couvercle: 'Pose la partie qui se relève', equipement: 'Installe les équipements',
+  facade: 'Règle et fixe les façades', porte: 'Pose les portes', couvercle: 'Pose la partie qui se relève', table: 'Pose la planche et son pied', equipement: 'Installe les équipements',
   couchage: 'Pose les coussins et le matelas', fixation: 'Fixe le meuble dans le van',
 }
 
@@ -392,7 +396,7 @@ function distribuer(etapes: Interne[], achats: Quincaillerie[]): { aPrevoir: Qui
 
   // Vis : chaque assemblage prend la longueur qui lui convient, ou la plus proche de la liste.
   const boites = [...reste.keys()].filter((n) => longueurVis(n)), voulues = new Map<string, { etape: Interne; nombre: number }[]>()
-  for (const e of etapes) for (const j of e.joints) {
+  for (const e of etapes) for (const j of [...e.joints, ...(e.auVoisin ? [e.auVoisin] : [])]) {
     if (!j.nombre) continue
     const nom = [...boites].sort((a, b) => Math.abs(longueurVis(a) - j.longueur) - Math.abs(longueurVis(b) - j.longueur))[0] ?? nomVis(j.longueur)
     voulues.set(nom, [...(voulues.get(nom) ?? []), { etape: e, nombre: j.nombre * e.fois }])
@@ -473,6 +477,14 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
     const l = corps.flatMap((c) => c.pieces)
     if (e.cle === 'caisse' && !e.joints.length) e.consignes.push('Ces pièces ne se touchent pas encore. Tiens-les debout à leur place avec des serre-joints ou des cales : les suivantes les relient.')
     else if (!deja.length) e.consignes.push('Travaille sur un sol plat. Encolle les chants, serre, vérifie l’équerre, puis visse.')
+    const appuis = l.filter((p) => APPUI_VOISIN.test(p.nom))
+    if (appuis.length) {
+      // Une vis tous les 200 mm environ ; elle s'arrête avant de ressortir d'une paroi de 15 mm.
+      e.auVoisin = { nombre: appuis.reduce((s, p) => s + Math.max(2, Math.round(p.taille[p.axe] / 200) + 1), 0), longueur: 35 }
+      e.titre = 'Visse les tasseaux sur les meubles voisins'
+      e.consignes = ['Visse un tasseau de chaque côté de l’allée, dans le flanc des caissons du lit, bien de niveau. Descends-le sous leur dessus de l’épaisseur de la planche : elle arrivera à fleur.', 'Colle et visse tous les 200 mm environ : ces tasseaux portent la planche et la personne couchée dessus.']
+      e.alertes.push('Des vis de 35 mm conviennent à un flanc de 15 mm. S’il est plus mince, double-le à cet endroit.')
+    }
     if (e.cle === 'fond') e.consignes.push('Mesure les deux diagonales de la caisse : si elles sont égales, elle est d’équerre. Visse le fond, qui la bloque dans cette position.')
     if (e.cle === 'avant') e.consignes.push('Ces vis se voient de face : noie-les et bouche-les à la pâte à bois, ou colle et garde les serre-joints une nuit.')
     if (e.cle === 'dessus') e.consignes.push('Aligne ses bords, puis visse dans les chants des panneaux du dessous.')
@@ -559,7 +571,7 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
       for (const x of memes) prets.add(x)
       const nom = c.ouverture!.nom
       const titre = cle === 'tiroir' ? (memes.length > 1 ? `les ${memes.length} tiroirs identiques` : /^tiroir/i.test(nom) ? `le ${minuscule(nom)}` : `« ${nom} »`)
-        : cle === 'lit' ? 'la partie mobile du lit' : `« ${nom} »`
+        : cle === 'table' ? 'la planche' : cle === 'lit' ? 'la partie mobile du lit' : `« ${nom} »`
       assembler(c.pieces, titre, memes.length, cle === 'lit' && c.pieces.some((p) => p.genre === 'barre' && p.axe === 1))
     }
     const e = creer(cle)
@@ -589,6 +601,14 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
       e.consignes.push(cle === 'porte' ? 'Visse les charnières dans la porte, puis leurs embases sur le meuble. Règle ensuite un jeu de 2 mm tout autour avec les vis de réglage.'
         : 'Visse la charnière sur toute sa longueur, d’abord sur la partie qui se relève, puis sur le meuble. Attention aux doigts : prévois de quoi la bloquer ouverte.')
       if (e.relevantes) e.consignes.push('Pose les vérins à gaz en dernier, porte ouverte, en suivant leur schéma de perçage. Leur force dépend du poids de la porte.')
+    }
+    if (cle === 'table') {
+      const pied = m.pieces.some((p) => /^pied de table/i.test(p.nom))
+      if (!pied) e.titre = 'Pose la planche'
+      e.consignes.push('Pose la planche sur ses deux tasseaux, sans la visser : elle doit s’enlever à la main. Ponce ses arêtes et vérifie qu’elle ne frotte pas.')
+      if (pied) e.consignes.push('Visse une embase au milieu, sous la planche, et l’autre au plancher, bien à l’aplomb. Prends des vis plus courtes que l’épaisseur du bois.', 'Fixe deux colliers sous la planche pour y ranger le tube quand la table est démontée.')
+      e.alertes.push('En roulant, bloque la planche et le pied avec un loquet ou une sangle : posés seulement, ils partiraient au premier coup de frein.')
+      if (pied) e.alertes.push('Une table sur un seul pied n’est pas faite pour s’asseoir dessus. L’application ne vérifie pas la tenue du pied.')
     }
     if (cle === 'lit') {
       const pivotent = g.filter((c) => c.ouverture!.etapes.some((x) => x.type === 'tourner' && c.pieces.some((p) => x.pieces.includes(p.id))))
@@ -663,11 +683,11 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
   }
   for (const c of mobiles.filter((x) => x.cle === 'porte')) {
     const cote = charniere(c, c.pieces.map((p) => p.id)), p = c.pieces.reduce((x, y) => (x.taille[0] * x.taille[1] >= y.taille[0] * y.taille[1] ? x : y))
-    if (!cote || p.axe !== 2 || (m.quincaillerie.some((q) => /charnière/i.test(q.nom)) && !m.quincaillerie.some((q) => /charnières? invisible/i.test(q.nom)))) continue
-    const [l, h] = p.taille, enLong = cote === BORDS[1][0] || cote === BORDS[1][1], long = enLong ? l : h
-    const retrait = Math.round(Math.min(100, long / 4) / 5) * 5, bord = cote === BORDS[0][0] || cote === BORDS[1][0] ? 22 : (enLong ? h : l) - 22
-    percer(p, true, [retrait, long - retrait].map((x) => (enLong ? { u: x, v: bord, d: 35 } : { u: bord, v: x, d: 35 })),
-      `charnières ${cote} vu de face : 2 cuvettes Ø 35 mm à ${mm(retrait)} mm environ de chaque bout`)
+    if (!cote || p.axe === 1 || (m.quincaillerie.some((q) => /charnière/i.test(q.nom)) && !m.quincaillerie.some((q) => /charnières? invisible/i.test(q.nom)))) continue
+    const l = p.taille[p.axe === 2 ? 0 : 2], h = p.taille[1], face = faceDe(m, c.ouverture!), enLong = cote === BORDS[1][0] || cote === BORDS[1][1], long = enLong ? l : h
+    const retrait = Math.round(Math.min(100, long / 4) / 5) * 5, bord = BORDS.some((b) => b[0] === cote) ? 22 : (enLong ? h : l) - 22
+    percer(p, face === 'avant' || face === 'gauche', [retrait, long - retrait].map((x) => (enLong ? { u: x, v: bord, d: 35 } : { u: bord, v: x, d: 35 })),
+      `charnières ${cote}${face === 'avant' ? ' vu de face' : face === 'arriere' ? ' vu de l’avant du meuble' : ''} : 2 cuvettes Ø 35 mm à ${mm(retrait)} mm environ de chaque bout`)
   }
   const ajourees = bois.filter((p) => p.decoupes.length)
   for (const p of ajourees) {
@@ -686,7 +706,7 @@ export function notice(m: Meuble, rang: number, o: { recoupe?: string[] } = {}):
   const { aPrevoir, enTrop } = distribuer(etapes, m.quincaillerie)
   const tenues = new Set(etapes.flatMap((e) => e.joints.flatMap((j) => [j.de, j.vers])))
   for (const e of etapes) {
-    const libres = e.cle === 'etagere' || e.cle === 'percage' || fixes.length < 2 ? [] : fixes.filter((p) => e.pieces.includes(p.id) && !tenues.has(p.id))
+    const libres = e.cle === 'etagere' || e.cle === 'percage' || fixes.length < 2 ? [] : fixes.filter((p) => e.pieces.includes(p.id) && !tenues.has(p.id) && !APPUI_VOISIN.test(p.nom))
     if (libres.length) e.alertes.push(`${liste(uniques(libres.map((p) => p.id)))} ne s’appuie${uniques(libres.map((p) => p.id)).length > 1 ? 'nt' : ''} à plat sur aucune autre pièce : l’application ne peut pas dire où visser. Prévois un tasseau ou des équerres.`)
     const dosADos = e.joints.filter((j) => j.genre === 'face').map((j) => epaisseur(a.pieces.get(j.de)!) + epaisseur(a.pieces.get(j.vers)!))
     const max = Math.min(...dosADos) - 3, longue = Math.max(0, ...e.quincaillerie.map((q) => longueurVis(q.nom)))
@@ -735,6 +755,6 @@ export function vissage(e: EtapeNotice, reperes: Map<string, string>): string[] 
 export function visDe(m: Meuble): Quincaillerie[] {
   const n = new Map<number, number>()
   for (const e of notice({ ...m, quincaillerie: m.quincaillerie.filter((q) => !longueurVis(q.nom)) }, 0).etapes)
-    for (const j of e.joints) if (j.nombre) n.set(j.longueur, (n.get(j.longueur) ?? 0) + j.nombre * e.fois)
+    for (const j of [...e.joints, ...(e.auVoisin ? [e.auVoisin] : [])]) if (j.nombre) n.set(j.longueur, (n.get(j.longueur) ?? 0) + j.nombre * e.fois)
   return [...n].sort(([a], [b]) => a - b).map(([l, quantite]) => ({ nom: nomVis(l), quantite }))
 }

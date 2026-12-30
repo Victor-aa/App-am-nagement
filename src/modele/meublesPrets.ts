@@ -1,5 +1,6 @@
-import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
+import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, ReglagesBloc, V3 } from './types'
 import { nouvelId } from './types'
+import { construireBloc, type Echec } from './bloc'
 import { EQUIPEMENTS } from './equipements'
 import { seMonte, visDe } from './notice'
 
@@ -26,6 +27,8 @@ export interface ModeleMeuble {
   max: V3
   /** Ce qui empêche de descendre sous le minimum, en largeur, hauteur et profondeur. */
   raisons?: V3Texte
+  /** Ce qu'il faut faire pour dépasser le maximum. */
+  raisonsMax?: V3Texte
   /** Limites qui dépendent des autres cotes du meuble. */
   limites?: (c: Contexte) => Limite[]
   params: Parametre[]
@@ -56,13 +59,15 @@ export class Contexte {
   quincaillerie = new Map<string, number>()
   ouvertures: Ouverture[] = []
   limitees: OptionLimitee[] = []
+  /** Zones d'un bloc refermées parce que ce qu'on y a mis ne rentre pas. */
+  echecs: Echec[] = []
   readonly L: number
   readonly H: number
   readonly P: number
   private p: Record<string, number>
   private choix: ChoixMateriaux
   private materiaux: Materiau[]
-  constructor(taille: V3, p: Record<string, number>, choix: ChoixMateriaux, materiaux: Materiau[]) {
+  constructor(taille: V3, p: Record<string, number>, choix: ChoixMateriaux, materiaux: Materiau[], readonly bloc: ReglagesBloc = {}) {
     ;[this.L, this.H, this.P] = taille
     this.p = p
     this.choix = choix
@@ -83,6 +88,12 @@ export class Contexte {
     return m
   }
   ep(role: keyof ChoixMateriaux) { return this.mat(this.choix[role]).epaisseur }
+  /** Plus grande cote d'une pièce dont l'autre mesure `a`, dans un panneau du commerce aux bords dressés ; 0 si aucune ne convient. */
+  debite(a: number, role: keyof ChoixMateriaux = 'structure') {
+    const m = this.mat(this.choix[role]), grand = Math.max(m.longueur, m.largeur) - 20, petit = Math.min(m.longueur, m.largeur) - 20
+    return a <= petit ? grand : a <= grand ? petit : 0
+  }
+  tient(a: number, b: number) { return b <= this.debite(a) }
 
   /** Panneau posé par son coin minimal ; a et b sont ses dimensions sur les deux axes du plan, dans l'ordre x, y, z. */
   panneau(nom: string, role: keyof ChoixMateriaux, axe: Axe, pos: V3, a: number, b: number, decoupes: Omit<Decoupe, 'id'>[] = []) {
@@ -115,9 +126,9 @@ export class Contexte {
     return this.pieces.slice(n).map((x) => x.id)
   }
   /** L'identifiant suit l'ordre de création : il reste le même quand le meuble est recalculé. */
-  ouverture(nom: string, genre: GenreOuverture, etapes: Etape[]) {
+  ouverture(nom: string, genre: GenreOuverture, etapes: Etape[], id = `${genre}${this.ouvertures.length + 1}`) {
     const utiles = etapes.filter((e) => e.pieces.length)
-    if (utiles.length) this.ouvertures.push({ id: `${genre}${this.ouvertures.length + 1}`, nom, genre, etapes: utiles })
+    if (utiles.length) this.ouvertures.push({ id, nom, genre, etapes: utiles })
   }
   /** Échange la gauche et la droite du meuble. */
   retourner() {
@@ -251,6 +262,12 @@ const LATTE_PEIGNE = 'latte27'
 const RENFORT = 'latte27'
 /** Charnière d'un pied repliable : ouvert, il se dresse entre elle et le renfort voisin. */
 const BORD_PIED = 100
+/** Hauteur d'une embase de pied de table, vissée au plancher ou sous le plateau. */
+const EMBASE = 20
+/** Le tube se range à côté de son embase : largeur qu'il faut à la planche. */
+const LARGEUR_PIED = 360
+/** Profondeur qu'il faut à la planche en plus de la hauteur du lit, pour une table 100 mm plus haute que lui. */
+const placePied = (c: Contexte) => 100 - c.ep('structure') - 2 * EMBASE + 20
 /** Places des renforts sur une longueur : deux aux bords, d'autres entre eux si elle est grande. */
 const rives = (l: number, n = 3): [number, number][] => { const k = l > 800 ? n : 2; return Array.from({ length: k }, (_, i) => [i + 1, Math.round(((l - 70) * i) / (k - 1))]) }
 
@@ -309,11 +326,13 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
 
   // Le tiroir : réchaud au bout, évier ensuite, puis un bac ouvert pour les jerricans.
   const w = pb - z0 - 2 * e - 2 * GLISSIERE, zt = zi + GLISSIERE, xt = xf - lt, y0 = e + 8, yp = yl - 12 - RECHAUD - e
-  const feux = c.jusqua('feux', lt >= 860 ? 2 : 1, 'le tiroir est trop court pour deux feux et un évier')
-  const lr = feux > 1 ? 520 : 360, le = 340
+  // Vide, le tiroir est un grand bac où poser un frigo, une glacière ou des caisses.
+  const contenu = c.param('contenu'), vide = contenu === 2, evier = contenu === 0
+  const feux = vide ? 0 : c.jusqua('feux', lt >= (evier ? 860 : 700) ? 2 : 1, 'le tiroir est trop court pour deux feux')
+  const lr = feux > 1 ? 520 : 360, le = evier ? 340 : 0
   const reste = lt - lr - le, bac = reste >= 180 ? reste : 0
-  const h = yp - y0 - e, creux = h - 140
-  const fenetres = creux < 60 ? [] : [[lt - lr + 40, lr - 80], [lt - lr - le + 40, le - 80]].map(([u, l]) => ({ forme: 'rect' as const, u, v: 90, l, h: creux }))
+  const h = vide ? Math.min(200, yp - y0 - e) : yp - y0 - e, creux = h - 140
+  const fenetres = creux < 60 || vide ? [] : [[lt - lr + 40, lr - 80], [lt - lr - le + 40, le - 80]].filter(([, l]) => l > 0).map(([u, l]) => ({ forme: 'rect' as const, u, v: 90, l, h: creux }))
   const pieces = c.groupe(() => {
     c.panneau('Tiroir cuisine, façade', 'facade', 0, [xf, JEU, z0], yl - 2 * JEU, pb - z0)
     c.panneau('Tiroir cuisine, fond', 'structure', 1, [xt, y0, zt], lt, w)
@@ -321,19 +340,21 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
     c.panneau('Tiroir cuisine, côté couloir', 'structure', 2, [xt, y0 + e, zt + w - e], lt, h, fenetres)
     c.panneau('Tiroir cuisine, bout avant', 'structure', 0, [xt, y0 + e, zt + e], h, w - 2 * e)
     c.panneau('Tiroir cuisine, bout arrière', 'structure', 0, [xf - e, y0 + e, zt + e], h, w - 2 * e)
+    if (vide) return
     if (bac) c.panneau('Tiroir cuisine, séparation du bac', 'structure', 0, [xt + bac, y0 + e, zt + e], h, w - 2 * e)
     const ep = Math.min(260, w - 110), ue = lt - lr - le - bac + 20
-    c.panneau('Plan de travail de la cuisine', 'structure', 1, [xt + bac, yp, zt], lt - bac, w, [{ forme: 'rect', u: ue, v: Math.round((w - ep) / 2), l: 300, h: ep }])
+    c.panneau('Plan de travail de la cuisine', 'structure', 1, [xt + bac, yp, zt], lt - bac, w, !evier ? [] : [{ forme: 'rect', u: ue, v: Math.round((w - ep) / 2), l: 300, h: ep }])
     const [rl, rp] = feux > 1 ? [500, 300] : [340, 280]
     c.equipement(feux > 1 ? 'Réchaud 2 feux gaz' : 'Réchaud 1 feu gaz', [rl, 90, rp], [xf - Math.round((lr + rl) / 2), yp + e, zt + Math.round((w - rp) / 2)], '#4a5557', feux > 1 ? 4 : 2)
     // Encombrement courant d'un jerrican de 10 litres.
     const place = Math.floor((w - 2 * e) / 180)
-    if (bac >= 260 + 2 * e && place && y0 + e + 310 < yl - 12)
+    if (evier && bac >= 260 + 2 * e && place && y0 + e + 310 < yl - 12)
       for (const [i, eau] of ['propre', 'usée'].slice(0, place).entries()) c.equipement(`Jerrican 10 L eau ${eau}`, [260, 310, 180], [xt + e, y0 + e, zt + e + i * 180], i ? '#8b9698' : '#7fb0c9', i ? 1 : 11)
   })
   c.ouverture('Tiroir cuisine', 'tiroir', [glisser(pieces, 0, lt)])
   c.quinc(`Paires de glissières forte charge verrouillables ${lt} mm`, 1)
   c.quinc('Poignée de tirage', 1)
+  if (!evier) return
   c.quinc('Évier à encastrer avec bonde', 1)
   c.quinc('Robinet rabattable et pompe 12 V', 1)
 }
@@ -397,6 +418,35 @@ const largeurAssise = (c: Contexte) =>
   Math.max(Math.min(c.param('assise'), Math.floor((c.L - 400) / 2)), Math.ceil(c.L / 2 - (c.H - c.param('matelas') - 230)))
 
 export const MODELES: ModeleMeuble[] = [
+  {
+    id: 'bloc', nom: 'Bloc à modeler', categorie: 'Rangement', description: 'Une caisse en bois : donne-lui ta taille, puis clique sur une façade pour y mettre un tiroir, un placard, ou l’enlever',
+    taille: [1200, 400, 700], min: [150, 120, 150], max: [2400, 2100, 2000],
+    raisons: ['en dessous, les panneaux n’ont plus la place de se visser entre eux', 'en dessous, les panneaux n’ont plus la place de se visser entre eux', 'en dessous, les panneaux n’ont plus la place de se visser entre eux'],
+    raisonsMax: ['au-delà, les panneaux du commerce sont trop courts : colle un second bloc à côté', 'au-delà, le bloc dépasse la hauteur intérieure des fourgons', 'au-delà, colle un second bloc derrière'],
+    params: [{ cle: 'dessous', nom: 'Dessous', min: 0, max: 1, pas: 1, defaut: 1, choix: ['Sans', 'Fermé'] }],
+    // Une façade se débite d'un seul tenant : la hauteur ou la longueur doit rester dans la largeur d'un panneau.
+    limites: (c) => {
+      const long = Math.min(c.debite(c.H, 'facade'), c.debite(c.H)), haut = Math.min(c.debite(c.L, 'facade'), c.debite(c.P, 'facade'), c.debite(c.P))
+      const raison = 'au-delà, une façade ne sortirait plus d’un seul panneau du commerce : colle un second bloc'
+      return [{ axe: 0, max: long, raison }, { axe: 1, max: haut, raison }, { axe: 2, max: long, raison }]
+    },
+    construire: construireBloc,
+  },
+  {
+    id: 'matelas', nom: 'Matelas', categorie: 'Couchage', description: 'Seul, à poser sur un bloc : il en prend la taille tout seul', auCentre: true,
+    taille: [1900, 120, 1200], min: [150, 40, 150], max: [3500, 400, 3500],
+    raisons: ['en dessous, ce n’est plus un matelas', 'plus fin, on sent les lattes', 'en dessous, ce n’est plus un matelas'],
+    params: [{ ...p('pli', 'Partie qui se rabat', 0, 2000, 0, 10, 'mm') }],
+    construire(c) {
+      const w = c.jusqua('pli', c.P, 'pliée, elle ne peut pas dépasser le reste du matelas')
+      if (w < 50) { coussin(c, 'Matelas', [c.L, c.H, c.P], [0, 0, 0]); return }
+      // Plié en deux : la partie du dessus se rabat vers l'avant quand le lit se déplie.
+      const e = c.H / 2
+      coussin(c, 'Matelas fixe', [c.L, e, c.P], [0, 0, 0])
+      const rabat = c.groupe(() => coussin(c, 'Matelas rabattu', [c.L, e, w], [0, e, c.P - w]))
+      c.ouverture('Matelas', 'lit', [tourner(rabat, 0, [0, e, c.P], 180, 0.4, 1)], 'lit')
+    },
+  },
   {
     id: 'cuisine', nom: 'Bloc cuisine', categorie: 'Cuisine', description: 'Plan de travail avec évier, tiroirs et porte',
     taille: [1000, 880, 450], min: [400, 250, 230], max: [2400, 1100, 700],
@@ -556,7 +606,7 @@ export const MODELES: ModeleMeuble[] = [
       { ...p('sortie', 'Sortie de la cuisine', 0, 1, 1), choix: ['À gauche du meuble', 'À droite du meuble'] },
       p('deplie', 'Largeur déplié', 700, 1600, 1150, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'),
       p('cuisine', 'Longueur du tiroir cuisine', 700, 1500, 1000, 50, 'mm'), p('feux', 'Feux du réchaud', 1, 2, 1),
-      p('tiroirs', 'Tiroirs côté couloir', 0, 3, 2), p('recul', 'Retrait du coffre pour le passage de roue', 0, 300, 50, 5, 'mm'),
+      p('tiroirs', 'Tiroirs côté couloir', 0, 3, 2), { ...p('contenu', 'Contenu du tiroir cuisine', 0, 2, 0), choix: ['Réchaud, évier et jerricans', 'Réchaud et place pour un frigo', 'Rien : tiroir vide'] }, p('recul', 'Retrait du coffre pour le passage de roue', 0, 300, 50, 5, 'mm'),
     ],
     construire(c) {
       banquettePeigne(c, 380, (pb, yl) => coffreCuisine(c, pb, yl))
@@ -776,6 +826,44 @@ export const MODELES: ModeleMeuble[] = [
     },
   },
   {
+    id: 'planchetable', nom: 'Planche et table', categorie: 'Couchage', auCentre: true,
+    description: 'Planche posée entre deux caissons pour faire le lit ; elle se monte en table sur un pied, ou se range debout',
+    taille: [600, 300, 600], min: [200, 150, 200], max: [1100, 700, 1200],
+    raisons: ['en dessous, la planche ne tient plus sur ses tasseaux', 'il faut la place du tasseau et du pied sous la planche', 'en dessous, la planche est trop étroite pour servir'],
+    params: [
+      { ...p('jour', 'Quand elle n’est pas dans le lit', 0, 2, 2), choix: ['Rangée debout, sans pied', 'Rangée debout, avec son pied', 'Table sur son pied'] },
+      p('dessus', 'Hauteur de la table au-dessus du lit', 100, 500, 280, 10, 'mm'),
+    ],
+    construire(c) {
+      const e = c.ep('structure'), s = c.mat('tasseau27').epaisseur, y = c.H - e, D = 60, R = 165, tient = c.L >= LARGEUR_PIED && c.P >= c.H + placePied(c)
+      const jour = tient ? c.param('jour') : c.jusqua('jour', 0, `pour ranger le pied dessous, la planche doit faire au moins ${LARGEUR_PIED} × ${c.H + placePied(c)} mm`), avecPied = jour > 0
+      for (const [cote, x] of [['gauche', 0], ['droit', c.L - s]] as const) c.barre(`Tasseau d’appui ${cote}`, 'tasseau27', 2, [x, y - s, 0], c.P)
+      const planche = c.groupe(() => c.panneau('Planche de lit', 'structure', 1, [JEU, y, 0], c.L - 2 * JEU, c.P))
+      let embase: string[] = [], tube: string[] = [], monte = 0, l = 0
+      if (avecPied) {
+        monte = c.jusqua('dessus', c.P - 20 - (y - 2 * EMBASE), 'le pied doit se ranger sous la planche')
+        l = y + monte - 2 * EMBASE
+        const poser = (nom: string, taille: V3, pos: V3, dessin: string, poids: number, compris: boolean) => c.groupe(() => { c.equipement(nom, taille, pos, '#b9bfc2', poids, compris); c.pieces[c.pieces.length - 1].dessin = dessin })
+        poser('Embase de pied au plancher', [R, EMBASE, R], [(c.L - R) / 2, 0, (c.P - R) / 2], 'embase-table', 0, true)
+        embase = poser('Embase de pied sous la planche', [R, EMBASE, R], [(c.L - R) / 2, y - EMBASE, (c.P - R) / 2], 'embase-table-dessous', 0, true)
+        tube = poser(`Pied de table amovible ${Math.round(l)} mm`, [D, D, l], [c.L / 2 + R / 2 + 5, y - D, (c.P - l) / 2], 'pied-table', 1.3, false)
+      }
+      if (jour === 2) {
+        const xt = c.L / 2 + R / 2 + 5 + D / 2, yt = y - D / 2
+        c.ouverture('Table', 'table', [
+          glisser([...planche, ...embase], 1, monte, 0, 0.5),
+          tourner(tube, 0, [0, yt, c.P / 2], 90, 0.35, 0.8), glisser(tube, 0, c.L / 2 - xt, 0.35, 0.8), glisser(tube, 1, EMBASE + l / 2 - yt, 0.35, 1),
+        ])
+      } else {
+        // Debout contre le caisson de gauche, devant le tasseau, le pied tourné vers l'allée.
+        const tout = [...planche, ...embase, ...tube]
+        c.ouverture('Planche', 'table', [
+          tourner(tout, 2, [JEU, y, 0], 90, 0.2, 0.6), glisser(tout, 0, s + e, 0.2, 0.6), glisser(tout, 1, 60, 0, 0.2), glisser(tout, 1, -y - 60, 0.6, 1),
+        ])
+      }
+    },
+  },
+  {
     id: 'frigo', nom: 'Meuble pour réfrigérateur', categorie: 'Cuisine', description: 'Niche ventilée et tiroir au-dessus',
     taille: [530, 880, 520], min: [250, 350, 230], max: [900, 1300, 800],
     raisons: ['en dessous, il ne reste plus de place entre les glissières', 'il faut la place de la niche et du tiroir', 'les plus courtes glissières de tiroir courantes font 200 mm'],
@@ -847,17 +935,18 @@ export const modele = (id: string | undefined) => MODELES.find((m) => m.id === i
 
 const borner = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
-const contexte = (m: ModeleMeuble, materiaux: Materiau[], taille: V3, params?: Record<string, number>, choix?: ChoixMateriaux) =>
+// Les litres s'écrivent en nombre entier ; l'option garde ses décimales pour le prochain changement de taille.
+const contexte = (m: ModeleMeuble, materiaux: Materiau[], taille: V3, params?: Record<string, number>, choix?: ChoixMateriaux, bloc?: ReglagesBloc) =>
   new Contexte(
-    taille, Object.fromEntries(m.params.map((q) => [q.cle, borner(params?.[q.cle] ?? q.defaut, q.min, q.max)])),
-    { ...CHOIX_DEFAUT, ...m.materiaux, ...choix }, materiaux,
+    taille, Object.fromEntries(m.params.map((q) => { const v = borner(params?.[q.cle] ?? q.defaut, q.min, maxiOption(q, taille)); return [q.cle, q.volume ? Math.round(v) : v] })),
+    { ...CHOIX_DEFAUT, ...m.materiaux, ...choix }, materiaux, bloc,
   )
 
 export interface Bornes { min: V3; max: V3; raisonMin: V3Texte; raisonMax: V3Texte }
 
 /** Tailles permises sur chaque axe, les autres cotes restant ce qu'elles sont. */
 export function bornesTaille(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'params' | 'materiaux'>, materiaux: Materiau[]): Bornes {
-  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: ['', '', ''] }
+  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: [0, 1, 2].map((a) => (m.min[a] === m.max[a] ? m.raisons?.[a] ?? '' : m.raisonsMax?.[a] ?? '')) as V3Texte }
   for (const l of m.limites?.(contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux)) ?? []) {
     if (l.min !== undefined && l.min > b.min[l.axe]) { b.min[l.axe] = Math.min(Math.ceil(l.min), m.max[l.axe]); b.raisonMin[l.axe] = l.raison }
     if (l.max !== undefined && l.max < b.max[l.axe]) { b.max[l.axe] = Math.max(Math.floor(l.max), m.min[l.axe]); b.raisonMax[l.axe] = l.raison }
@@ -869,9 +958,22 @@ export function bornesTaille(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'p
 export function optionsLimitees(meuble: Meuble, materiaux: Materiau[]): OptionLimitee[] {
   const m = modele(meuble.modele)
   if (!m) return []
-  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux)
+  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux, meuble.bloc)
   m.construire(c)
   return c.limitees
+}
+
+/** Le bloc avec d'autres façades. */
+export const reconstruireBloc = (m: Meuble, materiaux: Materiau[], bloc: ReglagesBloc) =>
+  construireMeuble(modele('bloc')!, materiaux, { id: m.id, nom: m.nom, taille: m.taille, params: m.params, materiaux: m.materiaux, bloc })
+
+/** Zones d'un bloc que sa taille ou ses autres façades empêchent de faire, avec la raison. */
+export function echecsBloc(meuble: Meuble, materiaux: Materiau[]): Echec[] {
+  const m = modele(meuble.modele)
+  if (!m || !meuble.bloc) return []
+  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux, meuble.bloc)
+  m.construire(c)
+  return c.echecs
 }
 
 /** Reconstruit un meuble prêt à partir de son modèle, de sa taille et de ses options. */
@@ -898,25 +1000,28 @@ export function suivreModele(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'p
   return v ? { taille: v.taille, params: { ...params, ...v.params, ...change } } : { taille: meuble.taille, params }
 }
 
+/** Maximum d'une option ; une contenance peut toujours aller jusqu'au volume de l'appareil. */
+export const maxiOption = (q: Parametre, taille: V3) => (q.volume ? Math.max(q.max, Math.ceil((taille[0] * taille[1] * taille[2]) / 1e6)) : q.max)
+
 export function construireMeuble(
   m: ModeleMeuble, materiaux: Materiau[],
-  o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux } = {},
+  o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux; bloc?: ReglagesBloc } = {},
 ): Meuble {
   // Sans taille demandée, un équipement prend celle du modèle vendu qui convient à ses options.
   const v = !o.taille && o.params ? varianteQuiSuffit(m, o.params) : undefined
   const taille = (o.taille ?? v?.taille ?? m.taille).map((t, i) => Math.round(borner(t, m.min[i], m.max[i]))) as V3
   const absent = (q: Parametre) => (o.taille && o.params ? q.volume ? Math.round((q.volume * o.taille[0] * o.taille[1] * o.taille[2]) / 1e6) : q.ancien : undefined) ?? v?.params[q.cle] ?? q.defaut
-  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? absent(q), q.min, q.max)]))
+  const params = Object.fromEntries(m.params.map((q) => [q.cle, borner(o.params?.[q.cle] ?? absent(q), q.min, maxiOption(q, taille))]))
   const choix = { ...CHOIX_DEFAUT, ...m.materiaux, ...o.materiaux }
   for (const l of m.limites?.(contexte(m, materiaux, taille, params, choix)) ?? [])
     if (l.min !== undefined) taille[l.axe] = Math.round(borner(Math.ceil(l.min), taille[l.axe], m.max[l.axe]))
-  const c = contexte(m, materiaux, taille, params, choix)
+  const c = contexte(m, materiaux, taille, params, choix, o.bloc)
   m.construire(c)
   const meuble: Meuble = {
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
     ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
-    modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }), ...(m.flanc && { flanc: true }),
+    modele: m.id, params, materiaux: choix, ...(o.bloc && { bloc: o.bloc }), ...(m.toit && { toit: true }), ...(m.flanc && { flanc: true }),
   }
   // Les vis se comptent sur les assemblages réels, comme dans la notice de montage.
   return seMonte(meuble) ? { ...meuble, quincaillerie: [...meuble.quincaillerie, ...visDe(meuble)] } : meuble

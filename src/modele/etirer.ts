@@ -1,5 +1,6 @@
 import type { Axe, Meuble, Piece, V3 } from './types'
 import { axesPlan } from './types'
+import { suivreVolume } from './contenance'
 
 const sansRotation = (p: Piece) => p.rot.every((r) => Math.abs(r) < 1e-6)
 
@@ -92,7 +93,7 @@ export function etirer(meuble: Meuble, taille: V3): Meuble {
       }
     }
   }
-  return { ...meuble, taille: nouvelle, pieces, ouvertures }
+  return { ...meuble, taille: nouvelle, pieces: pieces.map((p, k) => suivreVolume(meuble.pieces[k], p)), ouvertures }
 }
 
 /** Boîte englobante des pièces, rotations comprises. */

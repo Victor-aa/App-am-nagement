@@ -5,6 +5,7 @@ import { bornes } from '../modele/etirer'
 import type { Axe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { mouvements, toutOuvert } from '../modele/ouvertures'
 import { cotesBoite, mm } from './cotes'
+import { contenance, suivreVolume } from '../modele/contenance'
 import { meshPiece } from './pieces3d'
 import { Poignees, type Prise } from './Poignees'
 import { liberer, Vue3D } from './Vue3D'
@@ -343,7 +344,8 @@ export class SceneEditeur {
     }
     const taille = Math.max(5, signe > 0 ? bord - p.pos[axe] : p.pos[axe] + p.taille[axe] - bord)
     const n = redimensionnerPiece(p, axe, Math.round(taille * 10) / 10, signe)
-    this.poignees.dire(`${mm(n.taille[axe])} mm`)
+    const l = contenance(n)
+    this.poignees.dire(`${mm(n.taille[axe])} mm${l === null ? '' : ` · ${mm(l)} L`}`)
     if (fin) { this.poignees.dire(null); this.rappels.modifier([n]); return }
     this.poser(n)
     this.habiller([n])
@@ -359,7 +361,7 @@ export function redimensionnerPiece(p: Piece, axe: Axe, taille: number, signe: 1
   n.taille[axe] = taille
   const d = new THREE.Vector3().setComponent(axe, (signe * e) / 2).applyMatrix4(new THREE.Matrix4().extractRotation(matricePiece(p)))
   for (const a of [0, 1, 2]) n.pos[a] = Math.round((p.pos[a] + p.taille[a] / 2 + d.getComponent(a) - n.taille[a] / 2) * 10) / 10
-  return n
+  return suivreVolume(p, n)
 }
 
 export function tournerPiece(p: Piece, delta: THREE.Matrix4): Piece {
