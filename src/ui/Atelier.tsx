@@ -4,6 +4,7 @@ import {
   avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
   dire, tailler, useEtat, validerAtelier,
 } from '../etat/etat'
+import { contenance, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble, poidsPiece } from '../modele/debit'
 import { decaler, recadrer } from '../modele/etirer'
 import { bornesTaille, modele } from '../modele/meublesPrets'
@@ -286,6 +287,7 @@ function InspecteurAtelier({ m }: { m: Meuble }) {
             if (n.taille[a] === y.taille[a]) return REFUS_ETIRER
             modifierAtelier(() => n, [])
           }} />)}
+        {contenanceMeuble(m) !== null && <p className="total"><span>Contenance estimée</span><b>{mm(contenanceMeuble(m)!)} L</b></p>}
         <p className="aide">Les panneaux s’allongent, les épaisseurs et les assemblages restent en place.</p>
         <p className="total"><span>Poids estimé</span><b>{nombre(poidsMeuble(m, projet.materiaux), 1)} kg</b></p>
       </Section>}
@@ -319,6 +321,7 @@ function InspecteurPiece({ p, materiaux }: { p: Piece; materiaux: Materiau[] }) 
         {NOMS_AXES.map((nom, a) => <Cote key={nom} nom={nom} couleur={COULEURS[a]} valeur={p.taille[a]} min={5} max={5000} inactif={!etirable(p, a)}
           surChange={(x) => remplacerPieces([redimensionnerPiece(p, a as Axe, x)])} />)}
         {p.genre === 'equipement' && <Cote nom="Poids" valeur={p.poids ?? 0} unite="kg" pas={1} min={0} surChange={(poids) => maj({ poids })} />}
+        {contenance(p) !== null && <p className="total"><span>Contenance estimée</span><b>{mm(contenance(p)!)} L</b></p>}
         {p.genre !== 'equipement' && <p className="aide">L’épaisseur vient du matériau. Poids : {nombre(poidsPiece(p, materiaux), 2)} kg.</p>}
       </Section>
       <Section titre="Position">
