@@ -838,6 +838,10 @@ export function optionsLimitees(meuble: Meuble, materiaux: Materiau[]): OptionLi
   return c.limitees
 }
 
+/** Le bloc avec d'autres façades. */
+export const reconstruireBloc = (m: Meuble, materiaux: Materiau[], bloc: ReglagesBloc) =>
+  construireMeuble(modele('bloc')!, materiaux, { id: m.id, nom: m.nom, taille: m.taille, params: m.params, materiaux: m.materiaux, bloc })
+
 /** Zones d'un bloc que sa taille ou ses autres façades empêchent de faire, avec la raison. */
 export function echecsBloc(meuble: Meuble, materiaux: Materiau[]): Echec[] {
   const m = modele(meuble.modele)

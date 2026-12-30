@@ -5,7 +5,9 @@ import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../model
 import { dehors, faceDe, rangerDehors } from '../modele/exterieur'
 import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
 import { cadrer, boites } from '../modele/photos'
-import type { Axe, Instance, Materiau, Meuble, Personnage, Projet, V3, Vehicule } from '../modele/types'
+import { zonesVues, type ZoneVue } from '../modele/bloc'
+import { suivreMatelas } from '../modele/matelas'
+import type { Axe, FaceBloc, Instance, Materiau, Meuble, Personnage, Projet, V3, Vehicule } from '../modele/types'
 import { cote, cotesBoite, mm } from './cotes'
 import type { Etat } from '../modele/ouvertures'
 import { ombreContact } from './eclairage'
@@ -20,8 +22,12 @@ import { liberer, Vue3D, type NomVue } from './Vue3D'
 /** Déplacer montre les flèches et l'arc ; taille montre les poignées des faces et des coins. */
 export type Geste = 'deplacer' | 'taille'
 
+interface Cadre { x0: number; y0: number; x1: number; y1: number }
+
 export interface Rappels {
   selection: (id: string | null) => void
+  /** Clic sur une façade d'un bloc, ou à côté. */
+  zone: (z: { instance: string; face: FaceBloc; id: string } | null) => void
   deplacer: (id: string, pos: V3) => void
   deplacerPersonnage: (id: string, pos: V3) => void
   /** Un personnage n'a pas pu être dessiné. */
@@ -41,7 +47,7 @@ export interface Rappels {
 
 /** Sans rappels, la scène se regarde mais ne se modifie pas. */
 const MUETS: Rappels = {
-  selection() {}, deplacer() {}, deplacerPersonnage() {}, absent() {}, tourner() {}, redimensionner: (meuble) => ({ meuble, butee: null }), appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
+  selection() {}, zone() {}, deplacer() {}, deplacerPersonnage() {}, absent() {}, tourner() {}, redimensionner: (meuble) => ({ meuble, butee: null }), appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
 }
 
 export class SceneAmenagement {
@@ -65,7 +71,11 @@ export class SceneAmenagement {
   private colles = new THREE.Group()
   private geste: Geste = 'deplacer'
   private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; depart: V3; pos: V3; bouge: boolean } | null = null
-  private clic: { x: number; y: number; id: string | null; piece?: string } | null = null
+  private clic: { x: number; y: number; id: string | null; piece?: string; zone?: ZoneVue | null } | null = null
+  /** Façade de bloc choisie, et celle que la souris survole. */
+  private zone: { instance: string; face: FaceBloc; id: string } | null = null
+  private survol = new THREE.Group()
+  private cleSurvol = ''
   private cleVehicule = ''
   private mode: ModeCarrosserie = 'pleine'
   /** Parois choisies à la main, ou null quand elles s'effacent toutes seules devant la caméra. */
@@ -88,7 +98,7 @@ export class SceneAmenagement {
       return c ? new THREE.Box3(new THREE.Vector3(-c.largeur / 2 + 120, 100, -c.longueur / 2 - 1800), new THREE.Vector3(c.largeur / 2 - 120, c.hauteur, c.longueur / 2 + 250)) : null
     }
     this.poignees = new Poignees(this.vue)
-    this.vue.scene.add(this.volume, this.lignes, this.contour, this.colles)
+    this.vue.scene.add(this.volume, this.lignes, this.contour, this.colles, this.survol)
     Object.assign(this.contour.material as THREE.LineBasicMaterial, { depthTest: false, transparent: true })
     this.contour.visible = false
 
@@ -111,7 +121,8 @@ export class SceneAmenagement {
       const devant = this.vue.lanceur.intersectObjects(this.prises, true)[0]?.distance ?? Infinity
       const porte = this.mode === 'masquee' ? null : this.portes?.sous(this.vue.lanceur)
       if (porte && porte.distance < devant) this.rappels.basculerPorte(porte.porte)
-      else if (id && this.groupes.has(id)) this.rappels.ouvrir(id)
+      // Un bloc se modèle sur place.
+      else if (id && this.groupes.has(id) && !this.estBloc(id)) this.rappels.ouvrir(id)
     })
   }
   /** Ombre douce sous le véhicule. */
@@ -306,8 +317,10 @@ export class SceneAmenagement {
     this.vue.demander()
   }
 
-  synchroniser(projet: Projet, selection: string | null) {
+  synchroniser(projet: Projet, selection: string | null, zone: SceneAmenagement['zone'] = null) {
     this.projet = projet
+    this.zone = zone
+    this.survoler(null)
     if (this.selection !== selection) { this.selection = selection; this.retirees = '?' }
     const vus = new Set<string>()
     for (const i of projet.instances) {
@@ -474,7 +487,65 @@ export class SceneAmenagement {
     this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
     this.poignees.montrer(this.interieur ? null : t, m, this.prisesDe(i))
     if (this.avecCotes && !this.interieur) this.lignes.add(...cotesBoite(t, m, 70), ...(surLeVan ? [] : this.ecarts(i)))
+    const z = this.zoneChoisie(i)
+    if (z) this.lignes.add(this.plaque(i, z, 0.28))
     this.vue.demander()
+  }
+
+  private estBloc = (id: string | null) => this.projet?.instances.find((x) => x.id === id)?.meuble.modele === 'bloc'
+  private zoneChoisie(i: Instance | null | undefined) {
+    return i && this.zone?.instance === i.id && i.meuble.modele === 'bloc' ? zonesVues(i.meuble, this.projet!.materiaux).find((z) => z.face === this.zone!.face && z.id === this.zone!.id) : undefined
+  }
+  /** Partie de façade éclairée, un peu devant le bois. */
+  private plaque(i: Instance, z: ZoneVue, force: number) {
+    const m = matriceInstance(i), p = z.coins.map((c) => new THREE.Vector3(...c).applyMatrix4(m)), [a, b, c, d] = p
+    const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize().multiplyScalar(2)
+    for (const q of p) q.add(n)
+    const plaque = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([a, b, c, a, c, d]), new THREE.MeshBasicMaterial({ color: '#c0562a', transparent: true, opacity: force, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))
+    const bord = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ color: '#c0562a', transparent: true, depthTest: false }))
+    plaque.renderOrder = 11
+    bord.renderOrder = 12
+    return new THREE.Group().add(plaque, bord)
+  }
+  /** Éclaire doucement la façade de bloc sous la souris : elle se clique. */
+  private survoler(x: { i: Instance; z: ZoneVue } | null) {
+    const cle = x ? `${x.i.id}|${x.z.face}|${x.z.id}` : ''
+    if (cle === this.cleSurvol) return
+    this.cleSurvol = cle
+    liberer(this.survol)
+    this.survol.clear()
+    if (x && !(this.zone?.instance === x.i.id && this.zone.face === x.z.face && this.zone.id === x.z.id)) this.survol.add(this.plaque(x.i, x.z, 0.13))
+    this.vue.rendu.domElement.style.cursor = x ? 'pointer' : ''
+    this.vue.demander()
+  }
+  /** Partie de façade visée : celle de la pièce touchée, sinon la première que traverse le regard. */
+  private zoneVisee(id: string, piece?: string): ZoneVue | null {
+    const i = this.projet?.instances.find((x) => x.id === id)
+    if (!i || i.meuble.modele !== 'bloc') return null
+    const vues = zonesVues(i.meuble, this.projet!.materiaux), p = i.meuble.pieces.find((x) => x.id === piece)?.zone
+    if (p) return vues.find((z) => `${z.face}/${z.id}` === p) ?? null
+    const rayon = this.vue.lanceur.ray.clone().applyMatrix4(matriceInstance(i).invert()), t = new THREE.Vector3()
+    let mieux: ZoneVue | null = null, loin = Infinity
+    for (const z of vues) {
+      const [a, b, c, d] = z.coins.map((q) => new THREE.Vector3(...q))
+      const h = rayon.intersectTriangle(a, b, c, true, t) ?? rayon.intersectTriangle(a, c, d, true, t), l = h ? h.distanceTo(rayon.origin) : Infinity
+      if (l < loin) { loin = l; mieux = z }
+    }
+    return mieux
+  }
+  /** Place à l'écran de la façade choisie et de son bloc, en pixels ; null si elle est hors champ. */
+  zoneEcran(): { zone: Cadre; bloc: Cadre } | null {
+    const i = this.projet?.instances.find((x) => x.id === this.selection), z = this.zoneChoisie(i)
+    if (!i || !z || this.interieur || this.glisse?.bouge || this.poignees.active) return null
+    const m = matriceInstance(i), { clientWidth: L, clientHeight: H } = this.vue.rendu.domElement
+    const cadre = (l: V3[]): Cadre | null => {
+      const p = l.map((c) => new THREE.Vector3(...c).applyMatrix4(m).project(this.vue.camera))
+      if (p.some((q) => q.z > 1)) return null
+      const x = p.map((q) => ((q.x + 1) / 2) * L), y = p.map((q) => ((1 - q.y) / 2) * H)
+      return { x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y) }
+    }
+    const [l, h, p] = i.meuble.taille, zone = cadre(z.coins), bloc = cadre([0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? l : 0, k & 2 ? h : 0, k & 4 ? p : 0]))
+    return !zone || !bloc || zone.x1 < 0 || zone.y1 < 0 || zone.x0 > L || zone.y0 > H ? null : { zone, bloc }
   }
 
   definirGeste(g: Geste) { this.geste = g; this.habillerSelection() }
@@ -528,9 +599,15 @@ export class SceneAmenagement {
   private appui = (e: PointerEvent) => {
     if (e.button !== 0 || !this.projet) return
     const el = this.vue.rendu.domElement
-    if (this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
+    this.survoler(null)
+    if (this.poignees.saisir(e)) {
+      el.setPointerCapture(e.pointerId)
+      const { id, piece } = this.cibleSous(e)
+      this.clic = id && id === this.selection && this.estBloc(id) ? { x: e.clientX, y: e.clientY, id, piece, zone: this.zoneVisee(id, piece) } : null
+      return
+    }
     const { id, piece } = this.cibleSous(e)
-    this.clic = { x: e.clientX, y: e.clientY, id, piece }
+    this.clic = { x: e.clientX, y: e.clientY, id, piece, zone: id ? this.zoneVisee(id, piece) : null }
     // À l'intérieur, glisser sert à tourner la tête.
     if (!id || this.interieur) return
     const i = this.projet.instances.find((x) => x.id === id) ?? this.projet.personnages!.find((x) => x.id === id)!
@@ -553,6 +630,10 @@ export class SceneAmenagement {
   private mouvement = (e: PointerEvent) => {
     if (this.poignees.bouger(e)) return
     const g = this.glisse
+    if (!g && !e.buttons && this.projet?.instances.some((i) => i.meuble.modele === 'bloc')) {
+      const { id, piece } = this.interieur ? { id: null, piece: undefined } : this.cibleSous(e), z = id ? this.zoneVisee(id, piece) : null
+      this.survoler(z ? { i: this.projet.instances.find((i) => i.id === id)!, z } : null)
+    }
     if (!g || !this.projet) return
     if (!g.bouge && this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) return
     if (!g.bouge) { g.bouge = true; if (this.selection !== g.id) this.rappels.selection(g.id) }
@@ -608,6 +689,9 @@ export class SceneAmenagement {
   private apercu(x: Instance, reperes: Repere[] = []) {
     const i = this.ranger(x)
     this.dessiner(i)
+    // Le matelas suit son bloc pendant le geste.
+    const autour = this.projet!.instances.map((y) => (y.id === i.id ? i : y))
+    if (!i.sur) suivreMatelas(autour, this.projet!.vehicule, this.projet!.materiaux).forEach((y, k) => { if (y.id !== i.id && (y !== autour[k] || y.sur)) this.dessiner(y) })
     if (dehors(i.meuble)) this.exterieur?.percer(this.projet!.instances)
     this.habiller(i)
     this.montrerColles(boiteInstance(i), reperes)
@@ -672,7 +756,7 @@ export class SceneAmenagement {
     this.poignees.abandonner()
     this.glisse = this.clic = null
     this.vue.orbite.enabled = true
-    if (this.projet) this.synchroniser(this.projet, this.selection)
+    if (this.projet) this.synchroniser(this.projet, this.selection, this.zone)
   }
 
   private relache = (e: PointerEvent) => {
@@ -682,7 +766,16 @@ export class SceneAmenagement {
     this.vue.orbite.enabled = true
     if (g?.bouge) this.poser(() => (this.gens.has(g.id) ? this.rappels.deplacerPersonnage : this.rappels.deplacer)(g.id, g.pos))
     else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) {
-      const { id, piece } = this.clic
+      const { id, piece, zone } = this.clic
+      if (id && zone) {
+        // Premier clic : on choisit la façade. Second clic au même endroit : elle s'ouvre ou se ferme.
+        const deja = id === this.selection && this.zone?.instance === id && this.zone.face === zone.face && this.zone.id === zone.id
+        const o = deja ? this.groupes.get(id)?.meuble.ouvertures?.find((x) => x.etapes.some((s) => s.pieces.includes(piece ?? ''))) ?? this.groupes.get(id)?.meuble.ouvertures?.find((x) => x.id === zone.id || x.id.startsWith(`${zone.id}-`)) : undefined
+        if (o) this.rappels.basculer(id, o.id)
+        else this.rappels.zone({ instance: id, face: zone.face, id: zone.id })
+        this.clic = null
+        return
+      }
       const o = id === this.selection && piece ? this.groupes.get(id!)?.meuble.ouvertures?.find((x) => x.etapes.some((s) => s.pieces.includes(piece))) : undefined
       clearTimeout(this.bascule)
       // Un double-clic ouvre l'atelier : on attend de savoir si un second clic arrive.

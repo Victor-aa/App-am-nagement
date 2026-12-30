@@ -8,7 +8,8 @@ import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } f
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
 import { decorDe, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
-import type { Corps, Couche, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesEauGaz, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
+import { ANGLES, peigneDe } from '../modele/bloc'
+import type { CoteBloc, Corps, Couche, FaceBloc, Habillage, Instance, Masses, Materiau, Meuble, Personnage, Piece, Posture, Projet, ReglagesBloc, ReglagesEauGaz, ReglagesElectricite, ReglagesHomologation, ReglagesPoids, V3, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
@@ -47,6 +48,8 @@ interface Etat {
   /** Des changements attendent d'être écrits sur le disque. */
   modifie: boolean
   selection: string | null
+  /** Partie de façade choisie sur un bloc. */
+  zone: { instance: string; face: FaceBloc; id: string } | null
   atelier: Atelier | null
   catalogue: Vehicule[]
   vehiculesPerso: Vehicule[]
@@ -73,7 +76,7 @@ export const projetVide = (vehicule: Vehicule, materiaux: Materiau[] = MATERIAUX
 
 export const useEtat = create<Etat>()(() => ({
   pret: false, onglet: 'amenagement', projetId: null, projets: [], projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], modifie: false,
-  selection: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null, schema: false, gabarit: { corps: 'homme', taille: tailleDeDepart('homme') },
+  selection: null, zone: null, atelier: null, catalogue: [], vehiculesPerso: [], meublesPerso: [], masses: {}, message: null, schema: false, gabarit: { corps: 'homme', taille: tailleDeDepart('homme') },
 }))
 
 const set = useEtat.setState
@@ -205,6 +208,44 @@ export function ajusterMatelas(id: string, o: { sur?: string; seul?: boolean } =
   changerInstance(id, { sur: { id: cible, ...(o.seul && { seul: true }) } })
 }
 const porteursLibres = (l: Instance[]) => l.filter((i) => portable(i) && !l.some((x) => x.sur?.id === i.id))
+
+/* Bloc à modeler */
+
+/** Change les façades d'un bloc. Un lit peigne qu'on vient d'ajouter se déplie, pour le montrer. */
+export function changerBloc(id: string, bloc: ReglagesBloc) {
+  const i = get().projet.instances.find((x) => x.id === id)
+  if (!i) return
+  const meuble = reconstruire(i.meuble, { bloc }), avant = peigneDe(i.meuble)?.face, face = peigneDe(meuble)?.face
+  changerInstance(id, { meuble })
+  if (face && face !== avant) ouvrir({ [id]: { lit: 1 } })
+}
+
+/** Rallonge qui donne un lit de 1300 mm de large, ou de 1900 mm de long, selon le sens du bloc. */
+export function sortieConseillee(m: Meuble, face: CoteBloc) {
+  const [L, , P] = m.taille, [W, D] = ANGLES[face] % 180 ? [P, L] : [L, P]
+  return Math.max(100, Math.min(D - 150, (W >= 1700 ? 1300 : 1900) - D))
+}
+
+/** Un second bloc, collé contre cette face, de même hauteur et de même côté. */
+export function ajouterBlocContre(id: string, face: CoteBloc) {
+  const { projet } = get(), i = projet.instances.find((x) => x.id === id)
+  if (!i) return
+  const [L, H, P] = i.meuble.taille, LARGE = 400, surX = ANGLES[face] % 180 !== 0, n = nouvelId('i')
+  const meuble = construireMeuble(modele('bloc')!, projet.materiaux, { taille: surX ? [LARGE, H, P] : [L, H, LARGE], materiaux: i.meuble.materiaux })
+  const a = ((i.rotY + ANGLES[face]) * Math.PI) / 180, d = (surX ? L : P) / 2 + LARGE / 2
+  const pos = [i.pos[0] + Math.sin(a) * d, i.pos[1], i.pos[2] + Math.cos(a) * d].map((x) => Math.round(x * 10) / 10) as V3
+  modifierProjet((p) => ({ ...p, instances: [...p.instances, { id: n, meuble, pos, rotY: i.rotY }] }))
+  set({ selection: n, zone: null })
+}
+
+/** Range un meuble du véhicule dans la bibliothèque, tel quel : un bloc y reste un bloc. */
+export async function garderMeuble(m: Meuble) {
+  const utilises = new Set(m.pieces.map((p) => p.materiau))
+  const liste = [...get().meublesPerso, { ...structuredClone(m), id: nouvelId('m'), categorie: 'Mes meubles', materiauxInclus: get().projet.materiaux.filter((x) => utilises.has(x.id)) }]
+  set({ meublesPerso: liste })
+  await ecrireJson('meubles.json', liste)
+  dire(`« ${m.nom} » est dans ta bibliothèque.`)
+}
 
 /** Pose un matelas neuf sur un meuble. */
 export function poserMatelas(sur: string) {
