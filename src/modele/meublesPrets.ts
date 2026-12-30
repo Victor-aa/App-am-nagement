@@ -399,18 +399,21 @@ function geometrieDeuxAssises(c: Contexte, t: number) {
   return calculer(mini)
 }
 
-/** Tiroirs vers l'intérieur et, derrière eux, un casier ouvert vers les portes arrière. */
+/** Tiroirs qui sortent par les portes arrière, à l'opposé du lit, et casier ouvert vers l'intérieur. */
 const coffreDeuxAssises = (c: Contexte) => (pb: number, yl: number) => {
   const e = c.ep('structure'), f = c.ep('facade'), x = c.mat('tasseau45').epaisseur + JEU, L = c.L - 2 * x, bandeau = hauteurTraverse(c) + JEU
-  const casier = Math.max(200, pb - 710 - e - f), debut = c.pieces.length
+  const casier = Math.max(200, pb - 710 - e - f), profondeur = pb - casier, debut = c.pieces.length, ouvertures = c.ouvertures.length
   // Dans un van bas, l'assise descend près du plancher pour garder la place de la tête : les tiroirs n'y rentrent plus.
   const tiroirs = yl < 190 ? c.jusqua('tiroirs', 0, 'à cette hauteur, il ne reste plus la place d’un tiroir sous l’assise') : c.param('tiroirs')
-  coffre(c, x, L, pb - casier, yl, tiroirs, '', true, 710, bandeau)
-  for (const q of c.pieces.slice(debut)) q.pos[2] += casier
-  c.panneau('Casier, côté gauche', 'structure', 0, [x, 0, 0], yl, casier)
-  c.panneau('Casier, côté droit', 'structure', 0, [x + L - e, 0, 0], yl, casier)
-  c.panneau('Casier, dessous', 'structure', 1, [x + e, 0, 0], L - 2 * e, casier)
-  c.panneau('Casier, traverse arrière', 'structure', 2, [x + e, yl - bandeau, 0], L - 2 * e, bandeau)
+  coffre(c, x, L, profondeur, yl, tiroirs, '', true, 710, bandeau)
+  // Le coffre se construit façade devant : on le retourne vers les portes arrière.
+  const noms: Record<string, string> = { Arrière: 'Séparation du casier', 'Traverse avant': 'Traverse des tiroirs', 'Face avant': 'Face extérieure' }
+  for (const q of c.pieces.slice(debut)) { q.pos[2] = profondeur - q.pos[2] - q.taille[2]; q.nom = noms[q.nom] ?? q.nom }
+  for (const o of c.ouvertures.slice(ouvertures)) for (const q of o.etapes) q.valeur = -q.valeur
+  c.panneau('Casier, côté gauche', 'structure', 0, [x, 0, profondeur], yl, casier)
+  c.panneau('Casier, côté droit', 'structure', 0, [x + L - e, 0, profondeur], yl, casier)
+  c.panneau('Casier, dessous', 'structure', 1, [x + e, 0, profondeur], L - 2 * e, casier)
+  c.panneau('Casier, traverse avant', 'structure', 2, [x + e, yl - bandeau, pb - e], L - 2 * e, bandeau)
 }
 
 /** Profondeur des assises de la dînette : le creux restant doit être comblé par les deux dossiers. */
@@ -750,7 +753,7 @@ export const MODELES: ModeleMeuble[] = [
     taille: [1200, 970, 1300], min: [600, 740, 1100], max: [1800, 1300, 1500],
     raisons: ['en dessous, les assises sont trop étroites', 'il faut la place du coffre, des assises et des dossiers', 'il faut deux assises et les dossiers entre elles'],
     materiaux: { fond: 'peuplier10' },
-    params: [p('deplie', 'Longueur déplié', 1400, 2200, 1900, 10, 'mm'), p('matelas', 'Coussins', 40, 120, 80, 10, 'mm'), p('tiroirs', 'Tiroirs côté intérieur', 0, 3, 2)],
+    params: [p('deplie', 'Longueur déplié', 1400, 2200, 1900, 10, 'mm'), p('matelas', 'Coussins', 40, 120, 80, 10, 'mm'), p('tiroirs', 'Tiroirs côté portes arrière', 0, 3, 2)],
     construire(c) {
       const e = c.ep('structure'), m = c.param('matelas'), t = m + e
       const g = geometrieDeuxAssises(c, t), { a, l, angle } = g, hs = c.H - t - g.haut

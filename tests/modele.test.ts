@@ -108,6 +108,16 @@ describe('ouvertures', () => {
       expect(haut(coussins.find((q) => q.nom.startsWith('Coussin de dossier int'))!, t)).toBeGreaterThan(y + 20)
     }
   })
+  it('le lit à deux assises : les tiroirs sortent vers les portes arrière, à l’opposé du lit', () => {
+    const b = construireMeuble(MODELES.find((m) => m.id === 'litdeuxassises')!, mats)
+    const z = (genre: string) => b.ouvertures!.filter((o) => o.genre === genre).map((o) => {
+      const ids = o.etapes[0].pieces, mv = mouvements(b, { [o.id]: 1 })
+      return new Vector3().setFromMatrixPosition(mv.get(ids[0])!.clone().multiply(matricePiece(b.pieces.find((q) => q.id === ids[0])!))).z - new Vector3().setFromMatrixPosition(matricePiece(b.pieces.find((q) => q.id === ids[0])!)).z
+    })
+    expect(z('tiroir')).toHaveLength(2)
+    for (const d of z('tiroir')) expect(d).toBeLessThan(-600)
+    expect(z('lit')[0]).toBeGreaterThan(500)
+  })
   it('la cuisine coulissante tient dans le Kangoo 2 Maxi, lit déplié et tiroir sorti par les portes arrière', () => {
     const v = (JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: (Vehicule & { portes: { arriere: { largeur: number; hauteur: number } } })[] }).vehicules.find((x) => x.id === 'renault-kangoo-2-maxi')!
     const m = MODELES.find((x) => x.id === 'peignecuisine')!
