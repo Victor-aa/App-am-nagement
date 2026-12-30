@@ -45,7 +45,7 @@ describe('schéma électrique', () => {
 
   it('reprend tout équipement qui apporte un câble, dans tous ses modèles', () => {
     for (const m of EQUIPEMENTS.filter((x) => x.params.some((q) => q.cle === 'cable'))) for (const v of m.modeles ?? [{ params: {} }]) {
-      const params = { ...v.params, ...(m.id === 'eqglaciere' && { branchement: 0 }) }, p = projet([[m.id, params]]), c = cablage(p)!
+      const params = { ...v.params, ...(m.params.some((q) => q.cle === 'branchement') && { branchement: 0 }) }, p = projet([[m.id, params]]), c = cablage(p)!
       expect(c, m.nom).not.toBeNull()
       expect(c.fils.some((f) => f.de.startsWith(p.instances[0].meuble.pieces[0].nom) || f.vers.startsWith(p.instances[0].meuble.pieces[0].nom) || (m.id === 'eqtableau' && f.vers === 'Tableau 12 V')), m.nom).toBe(true)
       expect(c.aPrevoir.filter((a) => /^(Câble souple|Fusible)/.test(a.nom)), m.nom).toEqual([])

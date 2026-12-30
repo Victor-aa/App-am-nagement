@@ -148,6 +148,7 @@ const REGLES: Regle[] = [
   { motif: new RegExp(`^Réfrigérateur à compression ${N} L$`), rayon: 'Cuisine', prix: palier([[50, 519], [90, 949]]), source: 'https://www.camping-car-plus.com/chaud-froid-gaz/refrigerateurs-clim/refrigerateurs-a-compression/refrigerateur-encastrable-a-compresseur-carbest-lr-50l-11110.html' },
   { motif: /^Réfrigérateur/, rayon: 'Cuisine', prix: 519, note: 'modèle de 50 litres', source: 'https://www.camping-car-plus.com/chaud-froid-gaz/refrigerateurs-clim/refrigerateurs-a-compression/refrigerateur-encastrable-a-compresseur-carbest-lr-50l-11110.html' },
   { motif: new RegExp(`^Glacière à compression ${N} L$`), rayon: 'Cuisine', prix: palier([[20, 218], [25, 261.4], [35, 298.9], [45, 349], [50, 342.85], [75, 1099]]), source: `${H2R}363-glaciere-electrique-camping-car` },
+  { motif: /^Glacière tiroir AAOBOSI 31 L$/, rayon: 'Cuisine', prix: 269.99, source: 'https://www.vanlifemaison.com/tout-pour-le-van/frigo/aaobosi-31l-tiroir-frigo-electrique-a-compression.html' },
   { motif: /^Glacière$/, rayon: 'Cuisine', prix: 298.9, note: 'à compression, 35 litres', source: `${H2R}363-glaciere-electrique-camping-car` },
   { motif: /^Réchaud 1 feu rond$/, rayon: 'Cuisine', prix: 39, source: `${H2R}424-rechaud-plein-air-camping-car` },
   { motif: /^Réchaud 1 feu à cartouche$/, rayon: 'Cuisine', prix: 49.8, source: `${H2R}424-rechaud-plein-air-camping-car` },

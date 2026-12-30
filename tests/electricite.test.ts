@@ -49,7 +49,7 @@ describe('autonomie électrique', () => {
 
   it('reconnaît tous les appareils électriques des meubles prêts', () => {
     const vus = Object.fromEntries(MODELES.flatMap((m) => { const l = bilan([m.id], { mois: 1 }).lignes.map((x) => x.cle); return l.length ? [[m.id, l]] : [] }))
-    expect(vus).toMatchObject({ eqfrigo: ['frigo'], eqglaciere: ['glaciere'], eqchauffage: ['chauffage'], eqchauffeeau: ['chauffeeau'], eqspot: ['spot'], equsb: ['usb'], eqpompe: ['pompe'], eqconvertisseur: ['secteur'] })
+    expect(vus).toMatchObject({ eqfrigo: ['frigo'], eqglaciere: ['glaciere'], eqglacieretiroir: ['glaciere'], eqchauffage: ['chauffage'], eqchauffeeau: ['chauffeeau'], eqspot: ['spot'], equsb: ['usb'], eqpompe: ['pompe'], eqconvertisseur: ['secteur'] })
     // Dans les autres meubles, seule la pompe de l'évier consomme.
     for (const [id, l] of Object.entries(vus)) if (!id.startsWith('eq')) expect(l, id).toEqual(['pompe'])
     expect(Object.keys(vus).some((id) => !id.startsWith('eq'))).toBe(true)

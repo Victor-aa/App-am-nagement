@@ -781,7 +781,7 @@ export interface Bornes { min: V3; max: V3; raisonMin: V3Texte; raisonMax: V3Tex
 
 /** Tailles permises sur chaque axe, les autres cotes restant ce qu'elles sont. */
 export function bornesTaille(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'params' | 'materiaux'>, materiaux: Materiau[]): Bornes {
-  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: ['', '', ''] }
+  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: [0, 1, 2].map((a) => (m.min[a] === m.max[a] ? m.raisons?.[a] ?? '' : '')) as V3Texte }
   for (const l of m.limites?.(contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux)) ?? []) {
     if (l.min !== undefined && l.min > b.min[l.axe]) { b.min[l.axe] = Math.min(Math.ceil(l.min), m.max[l.axe]); b.raisonMin[l.axe] = l.raison }
     if (l.max !== undefined && l.max < b.max[l.axe]) { b.max[l.axe] = Math.max(Math.floor(l.max), m.min[l.axe]); b.raisonMax[l.axe] = l.raison }

@@ -211,7 +211,7 @@ export function bilanElectrique(p: Projet): BilanElectrique {
   if (panneaux && !ah) alerter(false, 'Le panneau solaire n’a pas de batterie à charger.')
   const convertisseur = Math.max(0, ...liste.map(([nom]) => Number(/^convertisseur.*?(\d+) ?W\b/i.exec(nom)?.[1] ?? 0)))
   if (nombre(/^prise 230 ?V/i) && !convertisseur) alerter(true, 'Une prise 230 V ne marche qu’avec un convertisseur 230 V branché sur la batterie : ajoutes-en un.')
-  if (nombre(/^prise allume-cigare/i) < p.instances.filter((i) => i.meuble.modele === 'eqglaciere' && i.meuble.params?.branchement === 1).length)
+  if (nombre(/^prise allume-cigare/i) < p.instances.filter((i) => i.meuble.params?.branchement === 1).length)
     alerter(false, 'La glacière se branche sur une prise allume-cigare 12 V : ajoutes-en une, ou choisis « Câble direct » dans ses options.')
   const secteurs = lignes.filter((l) => l.secteur && l.watts > 0).sort((a, b) => b.watts - a.watts), gros = secteurs[0]
   const besoin = gros && (gros.libre ? `« ${gros.nom} » demande ${gros.watts} W en 230 V` : `Tes appareils en 230 V demandent ${gros.watts} W`)

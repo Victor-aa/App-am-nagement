@@ -305,7 +305,7 @@ export function poserMeuble(m: Meuble, ou?: [number, number]) {
 function besoin(m: Meuble, p: Projet): string | null {
   const a = (id: string) => p.instances.some((i) => i.meuble.modele === id)
   if (m.modele === 'eqprise230' && !a('eqconvertisseur')) return 'Une prise 230 V a besoin d’un convertisseur 230 V : ajoute-le aussi depuis la bibliothèque.'
-  if (m.modele === 'eqglaciere' && m.params?.branchement === 1 && !a('eqallumecigare')) return 'La glacière se branche sur une prise allume-cigare 12 V : ajoute-la aussi, ou choisis « Câble direct » dans ses options.'
+  if (m.params?.branchement === 1 && !a('eqallumecigare')) return 'La glacière se branche sur une prise allume-cigare 12 V : ajoute-la aussi, ou choisis « Câble direct » dans ses options.'
   return null
 }
 
