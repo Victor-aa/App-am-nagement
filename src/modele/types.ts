@@ -157,6 +157,8 @@ export interface Instance {
   adapte?: { jeu: number }
   /** Poids de ce qui est rangé dedans, en kg. */
   contenu?: number
+  /** L'utilisateur ne compte pas ce meuble dans le volume de rangement. */
+  horsRangement?: boolean
   /** Tiroir où l'objet est posé : il sort avec lui. `pos` est sa place quand ce tiroir est fermé. */
   dans?: Dans
   /** Matelas ajusté au meuble qui le porte : il en suit la taille, la place et le dépliage. `seul` : sans couvrir les blocs voisins. null : l'utilisateur le veut libre. */

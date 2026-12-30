@@ -2,6 +2,7 @@
 // Tout est recalculé à partir des réglages ; ce qui ne rentre pas est refermé par un panneau, et la raison est donnée.
 import type { Contexte } from './meublesPrets'
 import type { Axe, CoteBloc, CoupeBloc, Etape, FaceBloc, Materiau, Meuble, NoeudBloc, ReglagesBloc, V3, ZoneBloc } from './types'
+import { porteeDessus } from './resistance'
 import { nouvelId } from './types'
 
 const JEU = 2
@@ -48,7 +49,7 @@ const VOISINES: Record<CoteBloc, [CoteBloc, CoteBloc]> = { avant: ['gauche', 'dr
 interface Separation { face: CoteBloc; debout: boolean; r: Rect; zones: Feuille[]; d: number; bord?: boolean }
 interface Feuille { zone: ZoneBloc; face: CoteBloc; fac: Rect; dedans: Rect; seps: Separation[]; d: number; tablettes: Boite[] }
 
-export interface Echec { face: FaceBloc; zone: string; raison: string }
+export interface Echec { face: FaceBloc; zone: string; raison: string; /** La zone est faite ; c'est seulement une amélioration possible. */ conseil?: boolean }
 /** Mesures communes au dessin des pièces et au clic sur une façade. */
 interface Cadre { base: Base; e: number; f: number; H: number; /** Dessous du plateau ou des lattes. */ haut: number; peigne: ReglagesBloc['peigne']; echecPeigne?: string }
 
@@ -93,6 +94,9 @@ export interface ZoneVue { face: FaceBloc; id: string; /** Coins, dans le repèr
 export function zonesVues(m: Meuble, materiaux: Materiau[]): ZoneVue[] {
   const ep = (id: string | undefined, defaut: number) => materiaux.find((x) => x.id === id)?.epaisseur ?? defaut
   const b = reglages(m), c = cadre(m.taille, b, ep(m.materiaux?.structure, 15), ep(m.materiaux?.facade, 15), ep('latte27', 27)), res: ZoneVue[] = []
+  // Au-dessus d'un tiroir, le dessus peut être plus épais que les autres panneaux.
+  const plateau = m.pieces.find((p) => p.zone === 'dessus/dessus' && p.genre === 'panneau')
+  if (plateau) c.haut = c.H - plateau.taille[1]
   for (const face of COTES_BLOC) {
     const n = noeudDe(b, face), plein = !estCoupe(n) && n.genre === 'panneau'
     const voir = (x: NoeudBloc, r: Rect) => {
@@ -115,29 +119,60 @@ const croise = (a: Boite, b: Boite) => [0, 1, 2].every((k) => Math.min(a.max[k],
 
 export function construireBloc(c: Contexte) {
   const b = c.bloc, e = c.ep('structure'), f = c.ep('facade'), { L, H, P } = c
-  const latte = c.mat('latte27'), k = cadre([L, H, P], b, e, f, latte.epaisseur), { base, haut, peigne } = k
+  const latte = c.mat('latte27'), k = cadre([L, H, P], b, e, f, latte.epaisseur), { base, peigne } = k
   if (k.echecPeigne) c.echecs.push({ face: b.peigne!.face, zone: 'peigne', raison: k.echecPeigne })
   const dessus = peigne ? 'lattes' : b.dessus ?? 'panneau'
   const refus = new Map<string, Echec>()
   const genre = (z: ZoneBloc) => (refus.has(z.id) ? 'panneau' : z.genre)
   const plein = (face: CoteBloc) => { const n = noeudDe(b, face); return !estCoupe(n) && genre(n) === 'panneau' }
   const coulisse = (z: ZoneBloc) => genre(z) === 'tiroir' || genre(z) === 'long'
-  const sol = c.param('dessous') ? e : 0
 
-  let plan = planifier()
-  for (let i = 0; i < 40 && plan.nouveaux.length; i++) { for (const x of plan.nouveaux) refus.set(x.zone, x); plan = planifier() }
+  let sansTraverse = true, plan = planifier()
+  for (let i = 0; i < 40 && (plan.nouveaux.length || plan.malPorte); i++) { if (plan.malPorte) sansTraverse = false; for (const x of plan.nouveaux) refus.set(x.zone, x); plan = planifier() }
   c.echecs.push(...refus.values(), ...plan.avis.filter((x, i, l) => l.findIndex((y) => y.zone === x.zone) === i))
-  const { zones, seps, poteaux, renfort } = plan
+  const { zones, seps, poteaux, renfort, plateau, sol, fin } = plan, haut = k.haut
 
   /** Place chaque séparation et mesure la profondeur dont dispose chaque zone. */
   function planifier() {
+    const rangee = (n: NoeudBloc, haute: boolean): ZoneBloc[] => (!estCoupe(n) ? [n] : n.sens === 'colonnes' ? n.zones.flatMap((z) => rangee(z, haute)) : rangee(n.zones[haute ? n.zones.length - 1 : 0], haute))
+    const ouvertes = COTES_BLOC.filter((x) => !plein(x)), sousTiroirs = ouvertes.filter((x) => rangee(noeudDe(b, x), true).some(coulisse))
+    // Sous des tiroirs, le plancher du bloc ne porte rien : un panneau mince garde la caisse d'équerre et leur laisse la hauteur.
+    const fin = ouvertes.length > 0 && ouvertes.every((x) => rangee(noeudDe(b, x), false).every(coulisse)) && c.ep('fond') < e
+    const sol = c.param('dessous') ? (fin ? c.ep('fond') : e) : 0
+
+    // Au-dessus d'un tiroir, une traverse mangerait sa hauteur : les côtés portent seuls un dessus assez raide.
+    const latteEnZ = peigne ? deFace(peigne.face) : L > P
+    const appuis: { face: CoteBloc; u: number }[] = []
+    let plateau: Materiau | null = null
+    let porteSeul = false
+    if (sansTraverse && sousTiroirs.length && dessus !== 'vide') {
+      const sens = ([['gauche', 'droite', 'avant', 'arriere'], ['avant', 'arriere', 'gauche', 'droite']] as const).filter(([p, q]) => plein(p) && plein(q))
+      // Les lattes, elles, n'ont qu'un sens.
+      const essais = sens.filter(([p]) => dessus !== 'lattes' || deFace(p) === latteEnZ).map(([p, , ...travers]) => {
+        const l = profond(base, p) - f, entre: { face: CoteBloc; u: number; t: number }[] = []
+        for (const face of travers) {
+          const n = noeudDe(b, face)
+          if (plein(face) || !estCoupe(n) || n.sens !== 'colonnes') continue
+          for (const u of lignes(n, facadeEntiere(k, face, false)).slice(1, -1)) entre.push({ face, u, t: face === 'arriere' || face === 'droite' ? large(base, face) - u : u })
+        }
+        const t = [f, ...entre.map((x) => x.t).sort((x, y) => x - y), l]
+        return { entre, portee: Math.max(...t.slice(1).map((x, i) => x - t[i])) }
+      }).sort((x, y) => x.portee - y.portee)
+      const tient = (m: Materiau) => Math.max(L, P) <= Math.max(m.longueur, m.largeur) - 20 && Math.min(L, P) <= Math.min(m.longueur, m.largeur) - 20
+      if (dessus === 'lattes') porteSeul = essais.length > 0 && essais[0].portee <= 700
+      else if (essais.length) plateau = [c.choisi('structure'), c.mat('bouleau15'), c.mat('bouleau21')].find((m) => porteeDessus(m) >= essais[0].portee && tient(m)) ?? null
+      if (plateau || porteSeul) appuis.push(...essais[0].entre)
+    }
+    const haut = (k.haut = dessus === 'panneau' || dessus === 'couvercle' ? H - (plateau?.epaisseur ?? e) : k.haut)
     // Traverses sous le dessus : dans le petit sens sous un plateau, en travers des lattes sous un sommier.
-    const enX = peigne ? deFace(peigne.face) : dessus === 'lattes' ? L > P : L < P
+    const enX = dessus === 'lattes' ? latteEnZ : L < P
     const portee = enX ? base.x1 - base.x0 : base.z1 - base.z0, etendue = enX ? base.z1 - base.z0 : base.x1 - base.x0
-    let traverses = dessus === 'panneau' ? (portee > 420 || !c.tient(L, P) ? Math.ceil(etendue / 420) - 1 : 0) : dessus === 'lattes' ? Math.ceil(etendue / 700) - 1 : 0
+    let traverses = plateau || porteSeul ? 0 : dessus === 'panneau' ? (portee > 420 || !c.tient(L, P) ? Math.ceil(etendue / 420) - 1 : 0) : dessus === 'lattes' ? Math.ceil(etendue / 700) - 1 : 0
     // Un plateau en deux morceaux se rejoint sur la traverse du milieu.
-    if (dessus === 'panneau' && !c.tient(L, P) && traverses % 2 === 0) traverses++
-    const railDe = (face: CoteBloc) => !plein(face) && (peigne?.face !== face || large(base, face) > 900) && dessus !== 'vide' && (dessus === 'lattes' || traverses > 0 || large(base, face) > 500)
+    if (dessus === 'panneau' && !plateau && !c.tient(L, P) && traverses % 2 === 0) traverses++
+    // Les lattes ne reposent que sur les deux faces où elles finissent.
+    const inutile = (face: CoteBloc) => dessus === 'lattes' && !traverses && sousTiroirs.includes(face) && deFace(face) !== enX
+    const railDe = (face: CoteBloc) => !plateau && !inutile(face) && !plein(face) && (peigne?.face !== face || large(base, face) > 900) && dessus !== 'vide' && (dessus === 'lattes' || traverses > 0 || large(base, face) > 500)
     const rails = COTES_BLOC.filter(railDe)
     const longueurs = [...(traverses ? [portee] : []), ...rails.map((x) => large(base, x))]
     const bande = !longueurs.length ? null : c.mat(Math.max(...longueurs) > 700 && H >= 250 ? 'montant95' : 'tasseau45')
@@ -248,13 +283,17 @@ export function construireBloc(c: Contexte) {
       }
       for (const b of z.tablettes) obstacles.push({ face: z.face, b })
     }
-    return { zones, seps, poteaux, renfort, nouveaux, avis }
+    if (bande && c.tient(L, P)) for (const face of sousTiroirs) if ((dessus !== 'lattes' || (traverses > 0 && deFace(face) !== enX)) && VOISINES[face].every(plein) && !estCoupe(noeudDe(b, face)))
+      avis.push({ face, zone: feuilles(noeudDe(b, face))[0].id, conseil: true, raison: `une traverse porte le dessus et prend ${bande.largeur} mm au tiroir. Coupe la façade en colonnes pour les récupérer` })
+    // Une séparation trop courte laisserait le dessus sans appui au fond.
+    const malPorte = appuis.some((a) => !seps.some((s) => s.face === a.face && s.debout && s.r.u0 <= a.u && s.r.u1 >= a.u && s.d >= profond(base, a.face) - 2 * f - 260))
+    return { zones, seps, poteaux, renfort, nouveaux, avis, plateau, sol, fin, malPorte }
   }
 
   /** Bas et hauteur de la caisse d'un tiroir. */
   function hauteurTiroir(z: Feuille) {
-    const fond = c.ep(fondTiroir(z)), y = Math.max(z.fac.v0 + JEU + 22, z.dedans.v0 + 6)
-    return { y, fond, h: Math.min(z.fac.v1 - z.fac.v0 - 2 * JEU - 45, z.dedans.v1 - 4 - y - fond) }
+    const fond = c.ep(fondTiroir(z)), y = Math.max(z.fac.v0 + JEU, z.dedans.v0) + 4
+    return { y, fond, h: z.dedans.v1 - 4 - y - fond }
   }
   /** Un fond mince plierait sous un grand tiroir chargé. */
   function fondTiroir(z: Feuille): 'structure' | 'fond' { return z.zone.genre === 'long' || z.dedans.u1 - z.dedans.u0 > 450 ? 'structure' : 'fond' }
@@ -274,10 +313,10 @@ export function construireBloc(c: Contexte) {
   const glisser = (pieces: string[], face: CoteBloc, valeur: number): Etape => ({ pieces, type: 'glisser', axe: VERS[face][0], pivot: [0, 0, 0], valeur: VERS[face][1] * valeur, de: 0, a: 1 })
 
   const fondCoupe = !c.tient(base.x1 - base.x0, base.z1 - base.z0)
-  if (sol) enDeux('Dessous', 'structure', 0, { x0: base.x0 + f, x1: base.x1 - f, z0: base.z0 + f, z1: base.z1 - f }, fondCoupe)
+  if (sol) enDeux('Dessous', fin ? 'fond' : 'structure', 0, { x0: base.x0 + f, x1: base.x1 - f, z0: base.z0 + f, z1: base.z1 - f }, fondCoupe)
 
   /** Plateau en un morceau, ou en deux s'il dépasse le format du panneau. */
-  function enDeux(nom: string, role: 'structure' | 'facade', y: number, r: Base, coupe: boolean) {
+  function enDeux(nom: string, role: 'structure' | 'facade' | 'fond', y: number, r: Base, coupe: boolean) {
     const l = r.x1 - r.x0, p = r.z1 - r.z0, ep = c.ep(role)
     const morceaux = !coupe ? [r] : l >= p ? [{ ...r, x1: Math.round((r.x0 + r.x1) / 2) }, { ...r, x0: Math.round((r.x0 + r.x1) / 2) }] : [{ ...r, z1: Math.round((r.z0 + r.z1) / 2) }, { ...r, z0: Math.round((r.z0 + r.z1) / 2) }]
     morceaux.forEach((q, i) => poser(coupe ? `${nom} ${i + 1}` : nom, role, { min: [q.x0, y, q.z0], max: [q.x1, y + ep, q.z1] }, 1))
@@ -363,12 +402,18 @@ export function construireBloc(c: Contexte) {
   }
 
   // Dessus.
-  if (dessus === 'panneau') marquer('dessus', 'dessus', () => enDeux('Dessus', 'structure', H - e, { x0: 0, x1: L, z0: 0, z1: P }, !c.tient(L, P)))
+  /** Dessus dans le contreplaqué choisi pour tenir sans traverse. */
+  function enPlateau(nom: string, x0: number, x1: number) {
+    c.pieces.push({ id: nouvelId('p'), nom, genre: 'panneau', materiau: plateau!.id, taille: [x1 - x0, plateau!.epaisseur, P], pos: [x0, haut, 0], rot: [0, 0, 0], axe: 1, fil: plateau!.fil ? 'u' : 'libre', decoupes: [] })
+  }
+  if (dessus === 'panneau') marquer('dessus', 'dessus', () => {
+    if (plateau) enPlateau('Dessus', 0, L); else enDeux('Dessus', 'structure', H - e, { x0: 0, x1: L, z0: 0, z1: P }, !c.tient(L, P))
+  })
   if (dessus === 'couvercle') {
-    const n = c.tient(L, P) ? 1 : 2
+    const n = plateau || c.tient(L, P) ? 1 : 2
     for (let i = 0; i < n; i++) {
       const x0 = i ? Math.round(L / 2) + 1 : 0, x1 = n > 1 && !i ? Math.round(L / 2) - 1 : L, nom = n > 1 ? `Couvercle ${i + 1}` : 'Couvercle'
-      const pieces = marquer('dessus', 'dessus', () => poser(nom, 'structure', { min: [x0, H - e, 0], max: [x1, H, P] }, 1))
+      const pieces = marquer('dessus', 'dessus', () => (plateau ? enPlateau(nom, x0, x1) : poser(nom, 'structure', { min: [x0, H - e, 0], max: [x1, H, P] }, 1)))
       c.ouverture(nom, 'couvercle', [{ pieces, type: 'tourner', axe: 0, pivot: [0, H, 0], valeur: -85, de: 0, a: 1 }], n > 1 ? `dessus-${i + 1}` : 'dessus')
       c.quinc('Charnières de couvercle', x1 - x0 > 900 ? 3 : 2)
     }

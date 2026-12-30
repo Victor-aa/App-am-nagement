@@ -11,6 +11,7 @@ export const MATERIAUX_DE_BASE: Materiau[] = [
   panneau('peuplier10', 'Contreplaqué peuplier 10 mm', 10, 2500, 1220, 450, '#e6d2ac'),
   panneau('peuplier5', 'Contreplaqué peuplier 5 mm', 5, 2500, 1220, 450, '#ead9b8'),
   panneau('bouleau15', 'Contreplaqué bouleau 15 mm', 15, 2500, 1250, 680, '#dcc08d'),
+  panneau('bouleau21', 'Contreplaqué bouleau 21 mm', 21, 2500, 1250, 680, '#dabd88'),
   panneau('bouleau12', 'Contreplaqué bouleau 12 mm', 12, 2500, 1250, 680, '#dec493'),
   panneau('okoume15', 'Contreplaqué okoumé 15 mm', 15, 2500, 1220, 500, '#c08a66'),
   panneau('mdf16', 'MDF 16 mm', 16, 2440, 1220, 750, '#b9976b'),

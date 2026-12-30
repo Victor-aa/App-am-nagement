@@ -6,6 +6,7 @@ import { auMoment, couchages, meublesPropres, PASSAGE_MIN, placeAuSol, poidsAmen
 import { bilanEauGaz, texteJours, type NomReserve } from '../modele/eauGaz'
 import { bilanElectrique } from '../modele/electricite'
 import { bilanPoids } from '../modele/poids'
+import { bilanRangement } from '../modele/rangement'
 import { aRegler } from '../modele/verification'
 import type { Projet, Vehicule } from '../modele/types'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
@@ -141,6 +142,7 @@ function Vues({ projets: [a, b], moment, vue }: { projets: Paire<Projet>; moment
 
 const euros = (n: number) => `${nombre(Math.round(n) || 0)} €`
 const kg = (n: number) => `${nombre(Math.round(n) || 0)} kg`
+const litres = (n: number) => `${nombre(n)} L`
 const m2 = (n: number) => `${nombre(n, 2)} m²`
 const pourcent = (n: number) => `${Math.round(n * 100)} %`
 const espace = (p: PlaceAuSol) => (p.espace ? `${nombre(p.espace.longueur)} × ${nombre(p.espace.largeur)} mm` : `Moins de ${PASSAGE_MIN / 10} cm de large`)
@@ -158,7 +160,7 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
   const pa = usePlans(a), pb = usePlans(b)
   const fixes = useMemo(() => [a, b].map((p) => {
     const poids = bilanPoids(p)
-    return { poids, elec: bilanElectrique(p), eauGaz: bilanEauGaz(p), amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
+    return { poids, elec: bilanElectrique(p), eauGaz: bilanEauGaz(p), rangement: bilanRangement(p).total, amenagement: poidsAmenagement(poids), jour: placeAuSol(auMoment(p, 'jour')), nuit: placeAuSol(auMoment(p, 'nuit')), lits: couchages(p),
       alertes: aRegler(p).map((x) => x.texte) }
   }), [a, b])
   const propres = useMemo<Paire<string[]>>(() => [meublesPropres(a, b), meublesPropres(b, a)], [a, b])
@@ -189,6 +191,7 @@ function Tableau({ a, b }: { a: Projet; b: Projet }) {
   const couchage: Ligne = { nom: 'Couchage, lit déplié', fort: true, valeurs: deux((d) => (d.lits.length ? <ul>{d.lits.map((l, k) => <li key={k}>{nombre(l.longueur)} × {nombre(l.largeur)} mm<small>dans la {l.enLongueur ? 'longueur' : 'largeur'} du van</small></li>)}</ul> : 'Aucun lit')) }
   const place: Ligne[] = [
     { nom: 'Plus grand espace le jour', valeurs: deux((d) => espace(d.jour)) },
+    { nom: 'Volume de rangement', aide: 'Tiroirs, placards, coffres et soutes', valeurs: deux((d) => litres(d.rangement)), mesure: { n: deux((d) => d.rangement), mieux: 'plus', ecrire: litres, pas: 1 } },
     lignePlace('Plancher libre la nuit', 'nuit'),
     { nom: 'Plus grand espace la nuit', valeurs: deux((d) => espace(d.nuit)) },
   ]

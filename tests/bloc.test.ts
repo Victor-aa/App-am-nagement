@@ -103,6 +103,33 @@ describe('bloc à modeler', () => {
     expect(nom(vide, 'Façade avant')).toBeUndefined()
     expect(faire(z('avant', { genre: 'panneau' }, vide.bloc)).pieces.map((p) => [p.nom, p.pos])).toEqual(faire().pieces.map((p) => [p.nom, p.pos]))
   })
+  it('dans un bloc de 300 mm, le tiroir garde 250 mm et la glacière passe', () => {
+    const libre = (m: Meuble) => {
+      const o = m.ouvertures![0].etapes[0].pieces, fond = m.pieces.find((p) => o.includes(p.id) && p.nom.endsWith('fond'))!, haut = fond.pos[1] + fond.taille[1]
+      return Math.min(...m.pieces.filter((p) => !o.includes(p.id) && p.pos[1] >= haut && [0, 2].every((a) => Math.min(p.pos[a] + p.taille[a], fond.pos[a] + fond.taille[a]) - Math.max(p.pos[a], fond.pos[a]) > 1)).map((p) => p.pos[1])) - haut
+    }
+    const cote = (m: Meuble) => m.pieces.find((p) => p.nom.includes('iroir') && p.nom.endsWith('côté gauche'))!.taille[1]
+    const glaciere = 257
+    for (const face of COTES_BLOC) for (const genre of ['tiroir', 'long'] as const) {
+      const m = faire(z(face, { genre }), [700, 300, 700])
+      expect(cote(m)).toBeGreaterThanOrEqual(250)
+      expect(libre(m)).toBeGreaterThanOrEqual(glaciere)
+    }
+    // Large ouverture : le dessus s'épaissit au lieu de prendre une traverse, et reste solide.
+    for (const [taille, face] of [[[1200, 300, 700], 'avant'], [[1800, 300, 600], 'gauche'], [[1900, 300, 1000], 'gauche']] as [V3, CoteBloc][]) {
+      const m = faire(z(face, { genre: 'long' }), taille)
+      expect(cote(m)).toBeGreaterThanOrEqual(250)
+      expect(m.pieces.filter((p) => p.nom.startsWith('Traverse'))).toEqual([])
+      expect(soliditeMeuble(m, MAT).verifiees.filter((v) => v.piece.nom === 'Dessus' && niveau(v))).toEqual([])
+    }
+    // Trop large pour se passer de traverse : l'application propose de couper la façade.
+    const large = faire(z('avant', { genre: 'long' }), [1800, 300, 600]), coupe = faire(rangees(2, 'avant', 'long'), [1800, 300, 600])
+    expect(echecsBloc(large, MAT)).toEqual([expect.objectContaining({ conseil: true, raison: expect.stringContaining('colonnes') })])
+    expect(cote(coupe)).toBeGreaterThanOrEqual(250)
+    // Lit peigne : le tiroir qui sort par le bout ne perd que l'épaisseur des lattes.
+    const lit = faire({ ...z('gauche', { genre: 'long' }), peigne: { face: 'avant', sortie: 440 } }, [1800, 300, 600])
+    expect(libre(lit)).toBeGreaterThanOrEqual(245)
+  })
   it('dit pourquoi un tiroir ne rentre pas, au lieu de le faire en silence', () => {
     const m = faire({ ...z('avant', { genre: 'long' }), faces: { avant: { id: 'avant', genre: 'long' }, arriere: { id: 'arriere', genre: 'tiroir' } } })
     expect(m.ouvertures).toHaveLength(1)

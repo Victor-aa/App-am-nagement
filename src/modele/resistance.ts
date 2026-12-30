@@ -37,6 +37,15 @@ const FAMILLES: [RegExp, Resistance][] = [
 const SAPIN: Resistance = { ...BOIS, famille: 'bois massif', E: 9000, f: 18, source: 'EN 338, classe C18 : les tasseaux du commerce ne sont pas classés' }
 const INCONNU: Resistance = { ...FIBRES, famille: 'matériau inconnu', E: 1600, f: 11, source: 'compté comme le panneau courant le plus faible' }
 
+/**
+ * Plus grand écart entre deux appuis pour un dessus sans traverse, en mm : une personne s'y couche ou y pose la main
+ * sans qu'il plie trop. Calé sur le calcul de solidité (peuplier 15 mm, matelas posé dessus), pour choisir l'épaisseur.
+ */
+export function porteeDessus(m: Materiau): number {
+  const r = resistance(m), t = m.epaisseur / 15
+  return Math.floor(Math.min(475 * Math.sqrt((r.E / 3100) * t ** 3), 1000 * ((r.f * r.kPersonne) / r.gamma / 21.75) * t ** 2))
+}
+
 /** `connu` est faux quand rien, dans le nom, ne dit de quoi il s'agit. */
 export function resistance(m: Materiau): Resistance & { connu: boolean } {
   const r = FAMILLES.find(([motif]) => motif.test(m.nom))?.[1]

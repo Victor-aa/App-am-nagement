@@ -128,6 +128,8 @@ function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: P
     ]
     const sur = (c: Boite, x: Boite) => Math.abs(x.min[1] - c.max[1]) < 6 && recouvre(c, x, 0) > 5 && recouvre(c, x, 2) > 5
     const couche = (c: Corps) => aPlatMousses.some((x) => sur(c, x))
+    // Sous un lit à charnières, une planche peut séparer la latte du matelas : la latte porte quand même.
+    const sousPlanche = (c: Corps) => /^latte/i.test(c.p.nom) && bois.some((s) => aPlat(s) && s.genreGroupe !== 'tiroir' && sur(c, s) && couche(s))
     const zone = (c: Boite, x: Boite): Zone => ({
       u0: Math.max(0, x.min[0] - c.min[0]), u1: Math.min(dimension(c, 0), x.max[0] - c.min[0]), v0: Math.max(0, x.min[2] - c.min[2]), v1: Math.min(dimension(c, 2), x.max[2] - c.min[2]),
     })
@@ -161,7 +163,7 @@ function verifierMeuble(m: Meuble, materiaux: Materiau[], sol: boolean, poses: P
     ]
 
     /* Lattes : elles se partagent la personne couchée dessus. */
-    const lattes = bois.filter((c) => c.p.genre === 'barre' && poutre(c) !== null && !auSol(c) && couche(c))
+    const lattes = bois.filter((c) => c.p.genre === 'barre' && poutre(c) !== null && !auSol(c) && (couche(c) || sousPlanche(c)))
     const tenues = new Map(lattes.map((c) => { const k = poutre(c)!, a = appuisPoutre(c, null, k); return [c, { k, a, de: c.min[k] + Math.min(...a.map((x) => x[0])), fin: c.min[k] + Math.max(...a.map((x) => x[1])) }] }))
     for (const c of lattes) {
       const k = poutre(c)!, t = k === 0 ? 2 : 0, r = resistance(mats.get(c.p.materiau)!), { I, W } = inertie(c), l = dimension(c, k), voisines = lattes.filter((o) => poutre(o) === k && Math.abs(o.max[1] - c.max[1]) < 3)
