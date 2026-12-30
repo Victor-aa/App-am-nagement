@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { INTENSITE, studio } from './eclairage'
 import { matriceInstance, matricePiece } from '../modele/controles'
 import { formePanneau } from '../modele/formes'
-import { mouvements, type Etat } from '../modele/ouvertures'
+import { montees, mouvements, type Etat } from '../modele/ouvertures'
 import type { Axe, Instance, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan } from '../modele/types'
 import { garnir, meshEquipement } from './garnitures'
@@ -215,7 +215,7 @@ export function photo(instances: Instance[], materiaux: Materiau[], vue: VueImag
     rendu.toneMapping = THREE.NeutralToneMapping
     scene.background = new THREE.Color('#dde4e4')
     eclairer(rendu, scene)
-    for (const i of instances) {
+    for (const i of montees(instances)) {
       const g = groupeMeuble(i.meuble, materiaux)
       ouvrirGroupe(g, i.meuble, i.ouvert)
       placerGroupe(g, i)

@@ -309,11 +309,13 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
 
   // Le tiroir : réchaud au bout, évier ensuite, puis un bac ouvert pour les jerricans.
   const w = pb - z0 - 2 * e - 2 * GLISSIERE, zt = zi + GLISSIERE, xt = xf - lt, y0 = e + 8, yp = yl - 12 - RECHAUD - e
-  const feux = c.jusqua('feux', lt >= 860 ? 2 : 1, 'le tiroir est trop court pour deux feux et un évier')
-  const lr = feux > 1 ? 520 : 360, le = 340
+  // Vide, le tiroir est un grand bac où poser un frigo, une glacière ou des caisses.
+  const contenu = c.param('contenu'), vide = contenu === 2, evier = contenu === 0
+  const feux = vide ? 0 : c.jusqua('feux', lt >= (evier ? 860 : 700) ? 2 : 1, 'le tiroir est trop court pour deux feux')
+  const lr = feux > 1 ? 520 : 360, le = evier ? 340 : 0
   const reste = lt - lr - le, bac = reste >= 180 ? reste : 0
-  const h = yp - y0 - e, creux = h - 140
-  const fenetres = creux < 60 ? [] : [[lt - lr + 40, lr - 80], [lt - lr - le + 40, le - 80]].map(([u, l]) => ({ forme: 'rect' as const, u, v: 90, l, h: creux }))
+  const h = vide ? Math.min(200, yp - y0 - e) : yp - y0 - e, creux = h - 140
+  const fenetres = creux < 60 || vide ? [] : [[lt - lr + 40, lr - 80], [lt - lr - le + 40, le - 80]].filter(([, l]) => l > 0).map(([u, l]) => ({ forme: 'rect' as const, u, v: 90, l, h: creux }))
   const pieces = c.groupe(() => {
     c.panneau('Tiroir cuisine, façade', 'facade', 0, [xf, JEU, z0], yl - 2 * JEU, pb - z0)
     c.panneau('Tiroir cuisine, fond', 'structure', 1, [xt, y0, zt], lt, w)
@@ -321,19 +323,21 @@ function coffreCuisine(c: Contexte, pb: number, yl: number) {
     c.panneau('Tiroir cuisine, côté couloir', 'structure', 2, [xt, y0 + e, zt + w - e], lt, h, fenetres)
     c.panneau('Tiroir cuisine, bout avant', 'structure', 0, [xt, y0 + e, zt + e], h, w - 2 * e)
     c.panneau('Tiroir cuisine, bout arrière', 'structure', 0, [xf - e, y0 + e, zt + e], h, w - 2 * e)
+    if (vide) return
     if (bac) c.panneau('Tiroir cuisine, séparation du bac', 'structure', 0, [xt + bac, y0 + e, zt + e], h, w - 2 * e)
     const ep = Math.min(260, w - 110), ue = lt - lr - le - bac + 20
-    c.panneau('Plan de travail de la cuisine', 'structure', 1, [xt + bac, yp, zt], lt - bac, w, [{ forme: 'rect', u: ue, v: Math.round((w - ep) / 2), l: 300, h: ep }])
+    c.panneau('Plan de travail de la cuisine', 'structure', 1, [xt + bac, yp, zt], lt - bac, w, !evier ? [] : [{ forme: 'rect', u: ue, v: Math.round((w - ep) / 2), l: 300, h: ep }])
     const [rl, rp] = feux > 1 ? [500, 300] : [340, 280]
     c.equipement(feux > 1 ? 'Réchaud 2 feux gaz' : 'Réchaud 1 feu gaz', [rl, 90, rp], [xf - Math.round((lr + rl) / 2), yp + e, zt + Math.round((w - rp) / 2)], '#4a5557', feux > 1 ? 4 : 2)
     // Encombrement courant d'un jerrican de 10 litres.
     const place = Math.floor((w - 2 * e) / 180)
-    if (bac >= 260 + 2 * e && place && y0 + e + 310 < yl - 12)
+    if (evier && bac >= 260 + 2 * e && place && y0 + e + 310 < yl - 12)
       for (const [i, eau] of ['propre', 'usée'].slice(0, place).entries()) c.equipement(`Jerrican 10 L eau ${eau}`, [260, 310, 180], [xt + e, y0 + e, zt + e + i * 180], i ? '#8b9698' : '#7fb0c9', i ? 1 : 11)
   })
   c.ouverture('Tiroir cuisine', 'tiroir', [glisser(pieces, 0, lt)])
   c.quinc(`Paires de glissières forte charge verrouillables ${lt} mm`, 1)
   c.quinc('Poignée de tirage', 1)
+  if (!evier) return
   c.quinc('Évier à encastrer avec bonde', 1)
   c.quinc('Robinet rabattable et pompe 12 V', 1)
 }
@@ -521,7 +525,7 @@ export const MODELES: ModeleMeuble[] = [
       { ...p('sortie', 'Sortie de la cuisine', 0, 1, 1), choix: ['À gauche du meuble', 'À droite du meuble'] },
       p('deplie', 'Largeur déplié', 700, 1600, 1150, 10, 'mm'), p('matelas', 'Coussins', 40, 150, 80, 10, 'mm'),
       p('cuisine', 'Longueur du tiroir cuisine', 700, 1500, 1000, 50, 'mm'), p('feux', 'Feux du réchaud', 1, 2, 1),
-      p('tiroirs', 'Tiroirs côté couloir', 0, 3, 2), p('recul', 'Retrait du coffre pour le passage de roue', 0, 300, 50, 5, 'mm'),
+      p('tiroirs', 'Tiroirs côté couloir', 0, 3, 2), { ...p('contenu', 'Contenu du tiroir cuisine', 0, 2, 0), choix: ['Réchaud, évier et jerricans', 'Réchaud et place pour un frigo', 'Rien : tiroir vide'] }, p('recul', 'Retrait du coffre pour le passage de roue', 0, 300, 50, 5, 'mm'),
     ],
     construire(c) {
       banquettePeigne(c, 380, (pb, yl) => coffreCuisine(c, pb, yl))

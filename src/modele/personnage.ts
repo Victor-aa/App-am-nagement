@@ -6,7 +6,7 @@ import { instancesReelles } from './adaptation'
 import { boitesPassages, largeurA, matriceInstance, matricePiece } from './controles'
 import { dehors } from './exterieur'
 import donnees from './corps.json'
-import { mouvements } from './ouvertures'
+import { montees, mouvements } from './ouvertures'
 import type { Corps, Instance, Personnage, Posture, Projet, V3, Vehicule } from './types'
 
 export const POSTURES: { v: Posture; t: string }[] = [{ v: 'debout', t: 'Debout' }, { v: 'assis', t: 'Assis' }, { v: 'allonge', t: 'Allongé' }]
@@ -173,7 +173,7 @@ function obstacle(nom: string, m: Matrix4, taille: V3, instance?: string, mou = 
 /** Meubles tels qu'ils sont ouverts, et passages de roue. `lits` force l'état des lits : 1 dépliés, 0 repliés. */
 export function decorDe(p: Projet, lits?: 0 | 1): Decor {
   const obstacles: Obstacle[] = [], bouges: string[] = []
-  for (const i of instancesReelles(p) as Instance[]) {
+  for (const i of montees(instancesReelles(p)) as Instance[]) {
     if (dehors(i.meuble)) continue
     const mi = matriceInstance(i), etat: Record<string, number> = { ...i.ouvert }
     if (lits !== undefined) for (const o of i.meuble.ouvertures ?? []) if (o.genre === 'lit' && (etat[o.id] ?? 0) !== lits) { etat[o.id] = lits; bouges.push(i.id) }

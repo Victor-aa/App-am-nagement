@@ -111,6 +111,8 @@ export interface Meuble {
   materiauxInclus?: Materiau[]
 }
 
+/** Un tiroir d'un meuble posé. */
+export interface Dans { meuble: string; ouverture: string }
 export interface Instance {
   id: string
   meuble: Meuble
@@ -124,6 +126,8 @@ export interface Instance {
   adapte?: { jeu: number }
   /** Poids de ce qui est rangé dedans, en kg. */
   contenu?: number
+  /** Tiroir où l'objet est posé : il sort avec lui. `pos` est sa place quand ce tiroir est fermé. */
+  dans?: Dans
 }
 
 export interface Chargement {

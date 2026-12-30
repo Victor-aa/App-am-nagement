@@ -43,6 +43,25 @@ export function mouvements(m: Meuble, etat: Etat | undefined): Map<string, Matri
   return res
 }
 
+/** Chemin fait par un tiroir, dans le van, selon son ouverture. */
+export function decalage(porteur: Instance, ouverture: string, etat: Etat | undefined = porteur.ouvert): V3 {
+  const o = porteur.meuble.ouvertures?.find((x) => x.id === ouverture), t = etat?.[ouverture] ?? 0
+  if (!o || t <= 0) return [0, 0, 0]
+  const d = o.etapes.reduce((m, e) => matriceEtape(e, t).multiply(m), new Matrix4())
+  return new Vector3().setFromMatrixPosition(d).applyAxisAngle(new Vector3(0, 1, 0), porteur.rotY * RAD).toArray() as V3
+}
+
+/** Les meubles là où on les voit : ce qui est rangé dans un tiroir ouvert est sorti avec lui. */
+export function montees<T extends Instance>(instances: T[]): T[] {
+  if (!instances.some((i) => i.dans)) return instances
+  return instances.map((i) => {
+    const p = i.dans && instances.find((x) => x.id === i.dans!.meuble)
+    if (!p) return i
+    const d = decalage(p, i.dans!.ouverture)
+    return { ...i, pos: i.pos.map((x, a) => x + d[a]) as V3 }
+  })
+}
+
 export const toutOuvert = (m: Meuble): Etat => Object.fromEntries((m.ouvertures ?? []).map((o) => [o.id, 1]))
 
 /** Dimensions hors tout dans un état donné. */
@@ -102,10 +121,21 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
     return [i.id, i.meuble.pieces.map((p) => boite(mi.clone().multiply(matricePiece(p)), p.taille))]
   }))
   const c = v.chargement
-  for (const i of instances) {
-    if (dehors(i.meuble)) continue
+  for (const j of instances) {
+    if (dehors(j.meuble)) continue
+    // Ce qui est rangé dans un tiroir s'ouvre une fois ce tiroir sorti.
+    const porteur = j.dans && instances.find((x) => x.id === j.dans!.meuble)
+    const sorti = porteur && instances.map((x) => (x.id === porteur.id ? { ...x, ouvert: { [j.dans!.ouverture]: 1 } } : x))
+    const i = sorti ? montees(sorti).find((x) => x.id === j.id)! : j
+    const autour = !sorti ? fixes : new Map(montees(sorti).filter((x) => x.id === porteur!.id || x.dans?.meuble === porteur!.id).map((x) => {
+      const m = matriceInstance(x), mv = mouvements(x.meuble, x.id === porteur!.id ? x.ouvert : undefined)
+      return [x.id, x.meuble.pieces.map((p) => boite(m.clone().multiply(mv.get(p.id) ?? new Matrix4()).multiply(matricePiece(p)), p.taille))]
+    }))
     const mi = matriceInstance(i)
     for (const o of i.meuble.ouvertures ?? []) {
+      const dedans = instances.filter((x) => x.dans?.meuble === i.id && x.dans.ouverture === o.id)
+      const corps = dedans.length ? i.meuble.pieces.filter((p) => !o.etapes.some((e) => e.pieces.includes(p.id))).map((p) => boite(mi.clone().multiply(matricePiece(p)), p.taille)) : []
+      const gene = (b: OBB) => instances.find((x) => x.id !== i.id && !dedans.includes(x) && (autour.get(x.id) ?? fixes.get(x.id)!).some((w) => w.intersectsOBB(b)))
       let obstacle = ''
       for (const t of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
         const mv = mouvements(i.meuble, { [o.id]: t })
@@ -115,8 +145,8 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
           if (!d || obstacle || (t < 1 && o.genre === 'lit' && p.genre === 'equipement')) continue
           const mp = mi.clone().multiply(d).multiply(matricePiece(p))
           const b = boite(mp, p.taille)
-          const voisin = instances.find((x) => x.id !== i.id && fixes.get(x.id)!.some((w) => w.intersectsOBB(b)))
-          if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
+          const voisin = gene(b)
+          if (voisin) { obstacle = `« ${voisin.meuble.nom} »`; continue }
           for (const s of sommets(p)) {
             const q = s.applyMatrix4(mp)
             if (q.y > c.hauteur + 2) obstacle ||= 'le plafond'
@@ -125,9 +155,17 @@ export function controlerOuvertures(instances: Instance[], v: Vehicule): Alerte[
             else if (o.genre === 'lit' && Math.abs(q.z) > c.longueur / 2 + 2) obstacle ||= 'le bout de la zone de chargement'
           }
         }
+        const e = dedans.length && !obstacle ? new Vector3(...decalage(i, o.id, { [o.id]: t })) : null
+        if (e) for (const x of dedans) for (const f of fixes.get(x.id)!) {
+          const b = f.clone()
+          b.center.add(e)
+          const voisin = gene(b)
+          if (voisin) obstacle ||= `« ${voisin.meuble.nom} », que touche « ${x.meuble.nom} »`
+          else if (corps.some((w) => w.intersectsOBB(b))) obstacle ||= `« ${x.meuble.nom} », qui bute contre le meuble`
+        }
         if (obstacle) break
       }
-      if (obstacle) alertes.push({ instance: i.id, texte: `: « ${o.nom} » ${ACTION[o.genre]}, gêné par ${obstacle}` })
+      if (obstacle) alertes.push({ instance: i.id, texte: `: « ${o.nom} » ${ACTION[o.genre]}, gêné par ${obstacle}` })
     }
   }
   return alertes

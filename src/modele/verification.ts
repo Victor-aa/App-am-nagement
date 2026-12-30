@@ -7,7 +7,7 @@ import { bilanEauGaz } from './eauGaz'
 import { bilanElectrique } from './electricite'
 import { dehors, verifierDehors } from './exterieur'
 import { toutMesure } from './mesures'
-import { controlerOuvertures, mouvements } from './ouvertures'
+import { controlerOuvertures, montees, mouvements } from './ouvertures'
 import { circulation, ouvertureLibre, portesDe, signePorte, type Circulation, type NomPorte } from './passages'
 import { bilanPoids, reservoir } from './poids'
 import { verifierSolidite } from './solidite'
@@ -70,7 +70,9 @@ function butees(instances: Instance[], v: Vehicule): Butee[] {
     if (Math.abs(x) <= largeurA(v, y) / 2 + JEU) return null
     return l && Math.sign(x) === signePorte(l) && Math.abs(z - l.z) <= l.largeur / 2 + JEU && y <= l.hauteur + JEU ? null : 'la paroi'
   }
-  return instances.flatMap((i): Butee[] => {
+  // Ce qui est rangé dans un tiroir s'ouvre une fois ce tiroir sorti.
+  const sortis = montees(instances.map((x) => ({ ...x, ouvert: Object.fromEntries(instances.filter((y) => y.dans?.meuble === x.id).map((y) => [y.dans!.ouverture, 1])) })))
+  return sortis.flatMap((i): Butee[] => {
     if (dehors(i.meuble)) return []
     const ferme = new Set(pointsPieces({ ...i, ouvert: {} }).filter((x) => x.points.some((p) => obstacle(p.x, p.y, p.z))).map((x) => x.piece.id))
     return (i.meuble.ouvertures ?? []).filter((o) => o.genre !== 'lit').flatMap((o): Butee[] => {

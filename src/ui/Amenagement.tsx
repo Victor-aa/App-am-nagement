@@ -5,8 +5,9 @@ import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../m
 import {
   adapterInstance, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
-  choisirModele, remplacerEquipement,
+  choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
 } from '../etat/etat'
+import { tiroirsDe } from '../modele/tiroirs'
 import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
@@ -74,7 +75,7 @@ export function Amenagement() {
     let butee: string | null = null
     const s = (scene.current = new SceneAmenagement(hote.current!, {
       selection: (id) => useEtat.setState({ selection: id }),
-      deplacer: (id, pos) => changerInstance(id, { pos }),
+      deplacer: deplacerInstance,
       deplacerPersonnage: (id, pos) => changerPersonnage(id, { pos }),
       absent: () => dire('Le personnage n’a pas pu être dessiné. Relance l’application pour réessayer.', true),
       tourner: (id, rotY, pos) => (useEtat.getState().projet.instances.some((i) => i.id === id) ? orienterInstance(id, rotY, pos) : changerPersonnage(id, { rotY })),
@@ -369,6 +370,27 @@ function Ouvertures({ i }: { i: Instance }) {
   )
 }
 
+/** Où l'objet est rangé, ou ce que portent les tiroirs du meuble. */
+function DansUnTiroir({ i, equipement }: { i: Instance; equipement: boolean }) {
+  const { projet } = useEtat()
+  const contenu = projet.instances.filter((x) => x.dans?.meuble === i.id)
+  if (contenu.length) return (
+    <Section titre="Dans ses tiroirs">
+      <ul className="liste">{contenu.map((x) => <li key={x.id}><button onClick={() => useEtat.setState({ selection: x.id })}><span>{x.meuble.nom}</span><small>{i.meuble.ouvertures?.find((o) => o.id === x.dans!.ouverture)?.nom}</small></button></li>)}</ul>
+    </Section>
+  )
+  const l = equipement || i.dans ? tiroirsDe(projet, i.id) : []
+  if (!l.length) return null
+  const cle = (d: { meuble: string; ouverture: string }) => `${d.meuble}|${d.ouverture}`
+  return (
+    <Section titre="Ranger dans un tiroir">
+      <Choix nom="Tiroir" valeur={i.dans ? cle(i.dans) : ''} options={[{ v: '', t: 'Aucun' }, ...l.map((t) => ({ v: cle(t.dans), t: `${t.ouverture.nom} (${t.porteur.meuble.nom})` }))]}
+        surChange={(v) => rangerDans(i.id, l.find((t) => cle(t.dans) === v)?.dans ?? null)} />
+      <p className="aide">{i.dans ? 'Il sort et rentre avec ce tiroir. Pour l’enlever, choisis « Aucun » ou fais-le glisser dehors.' : 'Il sortira avec le tiroir. Tu peux aussi le faire glisser au-dessus d’un tiroir ouvert.'}</p>
+    </Section>
+  )
+}
+
 const ROLES: { cle: keyof ChoixMateriaux; nom: string }[] = [{ cle: 'structure', nom: 'Structure' }, { cle: 'facade', nom: 'Façades' }, { cle: 'fond', nom: 'Fonds' }]
 
 const noteOption = (q: Parametre, l: OptionLimitee[]) => {
@@ -447,6 +469,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {!equipement && <SoliditeInstance id={i.id} />}
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
+        {!dehors(m) && <DansUnTiroir i={i} equipement={equipement} />}
         <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
         </Section>
