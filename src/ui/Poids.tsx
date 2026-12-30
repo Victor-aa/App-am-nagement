@@ -10,7 +10,7 @@ import type { Masses, Projet } from '../modele/types'
 import { Cote, Fenetre, nombre } from './commun'
 
 /** Équipements dans lesquels on range quelque chose. */
-export const RANGE = new Set(['eqfrigo', 'eqglaciere'])
+export const RANGE = new Set(['eqfrigo', 'eqglaciere', 'eqglacieretiroir'])
 
 const kg = (n: number) => `${nombre(Math.round(n) || 0)} kg`
 const pourcent = (n: number) => `${Math.round(n * 100)} %`

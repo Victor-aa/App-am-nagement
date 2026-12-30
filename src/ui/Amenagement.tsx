@@ -1,16 +1,19 @@
-import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
-  adapterInstance, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, ajusterMatelas, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
-  choisirModele, remplacerEquipement,
+  choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
 } from '../etat/etat'
+import { tiroirsDe } from '../modele/tiroirs'
 import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
+import { contenanceMaxi, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble } from '../modele/debit'
 import { toutMesure } from '../modele/mesures'
-import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
+import { bornesTaille, construireMeuble, maxiOption, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
+import { blocsDessous, epaisseurMatelas, estMatelas } from '../modele/matelas'
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, V3 } from '../modele/types'
 import { aRegler, verifier } from '../modele/verification'
 import { vignette } from '../scene/pieces3d'
@@ -18,6 +21,7 @@ import { SceneAmenagement, type Geste } from '../scene/SceneAmenagement'
 import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
+import { BulleZone, FacadesBloc, useZone } from './Bloc'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeEauGaz } from './EauGaz'
 import { ResumeElectricite } from './Electricite'
@@ -48,7 +52,7 @@ const GESTES: { v: Geste; t: string; k: string; aide: string; icone: typeof Move
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
 export function Amenagement() {
-  const { projet, selection } = useEtat()
+  const { projet, selection, zone } = useEtat()
   const hote = useRef<HTMLDivElement>(null)
   const scene = useRef<SceneAmenagement | null>(null)
   const [vue, setVue] = useState<NomVue>('perspective')
@@ -73,8 +77,9 @@ export function Amenagement() {
     // Limite atteinte en tirant sur une poignée, annoncée au relâchement.
     let butee: string | null = null
     const s = (scene.current = new SceneAmenagement(hote.current!, {
-      selection: (id) => useEtat.setState({ selection: id }),
-      deplacer: (id, pos) => changerInstance(id, { pos }),
+      selection: (id) => useEtat.setState({ selection: id, zone: null }),
+      zone: (zone) => useEtat.setState({ selection: zone?.instance ?? null, zone }),
+      deplacer: deplacerInstance,
       deplacerPersonnage: (id, pos) => changerPersonnage(id, { pos }),
       absent: () => dire('Le personnage n’a pas pu être dessiné. Relance l’application pour réessayer.', true),
       tourner: (id, rotY, pos) => (useEtat.getState().projet.instances.some((i) => i.id === id) ? orienterInstance(id, rotY, pos) : changerPersonnage(id, { rotY })),
@@ -106,7 +111,7 @@ export function Amenagement() {
     return () => { annule = true }
   }, [v])
 
-  useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(projet, selection) } }, [projet, selection, cotes])
+  useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(projet, selection, zone) } }, [projet, selection, zone, cotes])
 
   useEffect(() => { scene.current?.definirParois(choix) }, [choix])
   useEffect(() => { if (scene.current) scene.current.vue.deplacement.main = main }, [main])
@@ -187,6 +192,13 @@ export function Amenagement() {
   }
   const basculerParoi = (p: Paroi) => { const s = new Set(choix ?? autos); if (!s.delete(p)) s.add(p); setChoix(s) }
   const instance = projet.instances.find((i) => i.id === selection)
+  const bloc = instance?.meuble.modele === 'bloc', partie = useZone(instance)
+  // Un bloc se modèle d'abord : ses poignées de taille sont là dès qu'on le choisit.
+  const gesteAuto = useRef(false)
+  useEffect(() => {
+    if (bloc) { gesteAuto.current = geste !== 'taille'; setGeste('taille') }
+    else if (gesteAuto.current) { gesteAuto.current = false; setGeste('deplacer') }
+  }, [bloc, selection])
   const personnage = projet.personnages?.find((p) => p.id === selection)
   const ouvrables = projet.instances.some((i) => i.meuble.ouvertures?.length)
   const unOuvert = projet.instances.some((i) => i.meuble.ouvertures?.some((o) => estOuvert(i, o)))
@@ -215,11 +227,13 @@ export function Amenagement() {
             </Volet>
             <button data-guide="images" onClick={() => setPhotos(true)} title="De belles images de ton van, à enregistrer et à partager"><Camera />Images</button>
           </div>
+          {bloc && !partie && vue !== 'interieur' && !main && <p className="astuce haute">Tire une face pour donner sa taille au bloc. Clique sur une façade pour y mettre un tiroir ou un placard.</p>}
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
         {instance && vue !== 'interieur' && !main && <div className="groupe gestes" role="group" aria-label="Avec la souris">
-          {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => setGeste(x.v)}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
+          {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => { gesteAuto.current = false; setGeste(x.v) }}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
         </div>}
+        {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
         {vue === 'interieur' && !main && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
@@ -295,7 +309,8 @@ function Bibliotheque() {
   return (
     <aside className="panneau" data-guide="bibliotheque">
       <div className="panneau-tete">
-        <button className="principal" data-guide="creer" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
+        <button className="principal" data-guide="bloc" title="Une caisse en bois à poser dans le van : tu lui donnes ta taille, puis tu choisis chaque façade" onClick={() => poserMeuble(construireMeuble(modele('bloc')!, projet.materiaux))}><Box />Ajouter un bloc à modeler</button>
+        <button data-guide="creer" title="Dessiner un meuble pièce par pièce, dans l’atelier" onClick={() => ouvrirAtelier(meubleVierge())}><Plus />Créer un meuble</button>
         <label className="loupe"><Search /><input type="search" placeholder="Chercher un meuble" aria-label="Chercher un meuble" value={cherche} onChange={(e) => setCherche(e.target.value)} /></label>
       </div>
       <div className="puces filtres" role="group" aria-label="Catégorie">{[null, MIENS, ...categories].map((c) => <button key={c ?? ''} aria-pressed={filtre === c} onClick={() => setFiltre(c)}>{c ?? 'Tout'}</button>)}</div>
@@ -342,7 +357,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble ; en vue de côté, il monte et descend aussi</dd><dt>G</dt><dd>flèches et poignée pour déplacer et tourner</dd><dt>S</dt><dd>poignées de taille : une face, ou un coin pour tout agrandir ensemble</dd><dt>Maj</dt><dd>en glissant : garder une seule direction</dd><dt>Alt</dt><dd>en glissant : au millimètre, sans se coller</dd><dt>Échap</dt><dd>en glissant : annuler le geste</dd><dt>R</dt><dd>tourner de 90°</dd>
-            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj + flèches</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
+            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj + flèches</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Clic</dt><dd>sur une façade de bloc : choisir ce qu’on y met ; un second clic l’ouvre</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
         </details>
       </div>
@@ -350,7 +365,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
   )
 }
 
-const VERBES = (o: Ouverture, ouvert: boolean) => (o.genre === 'lit' ? (ouvert ? 'Replier' : 'Déplier') : ouvert ? 'Fermer' : 'Ouvrir')
+const VERBES = (o: Ouverture, ouvert: boolean) => (o.genre === 'table' ? (ouvert ? 'Remettre dans le lit' : /table/i.test(o.nom) ? 'Monter' : 'Ranger') : o.genre === 'lit' ? (ouvert ? 'Replier' : 'Déplier') : ouvert ? 'Fermer' : 'Ouvrir')
 
 function Ouvertures({ i }: { i: Instance }) {
   const l = i.meuble.ouvertures!
@@ -358,7 +373,7 @@ function Ouvertures({ i }: { i: Instance }) {
   const deplie = lits.length ? encombrementOuvert(i.meuble, Object.fromEntries(lits.map((o) => [o.id, 1]))) : null
   const un = l.some((o) => estOuvert(i, o))
   return (
-    <Section titre={lits.length ? 'Déplier et ouvrir' : 'Ouvrir'} action={l.length > 1 && <button className="lien" onClick={() => ouvrir({ [i.id]: Object.fromEntries(l.map((o) => [o.id, un ? 0 : 1])) })}>{un ? 'Tout fermer' : 'Tout ouvrir'}</button>}>
+    <Section titre={l.every((o) => o.genre === 'table') ? 'Utiliser la planche' : lits.length ? 'Déplier et ouvrir' : 'Ouvrir'} action={l.length > 1 && <button className="lien" onClick={() => ouvrir({ [i.id]: Object.fromEntries(l.map((o) => [o.id, un ? 0 : 1])) })}>{un ? 'Tout fermer' : 'Tout ouvrir'}</button>}>
       {l.map((o) => <div className="ouverture" key={o.id}>
         <span>{o.nom}</span>
         <input type="range" min={0} max={1} step={0.02} aria-label={`Ouverture : ${o.nom}`} value={i.ouvert?.[o.id] ?? 0} onPointerUp={(e) => e.currentTarget.blur()} onChange={(e) => ouvrir({ [i.id]: { [o.id]: Number(e.target.value) } })} />
@@ -369,11 +384,32 @@ function Ouvertures({ i }: { i: Instance }) {
   )
 }
 
+/** Où l'objet est rangé, ou ce que portent les tiroirs du meuble. */
+function DansUnTiroir({ i, equipement }: { i: Instance; equipement: boolean }) {
+  const { projet } = useEtat()
+  const contenu = projet.instances.filter((x) => x.dans?.meuble === i.id)
+  if (contenu.length) return (
+    <Section titre="Dans ses tiroirs">
+      <ul className="liste">{contenu.map((x) => <li key={x.id}><button onClick={() => useEtat.setState({ selection: x.id })}><span>{x.meuble.nom}</span><small>{i.meuble.ouvertures?.find((o) => o.id === x.dans!.ouverture)?.nom}</small></button></li>)}</ul>
+    </Section>
+  )
+  const l = equipement || i.dans ? tiroirsDe(projet, i.id) : []
+  if (!l.length) return null
+  const cle = (d: { meuble: string; ouverture: string }) => `${d.meuble}|${d.ouverture}`
+  return (
+    <Section titre="Ranger dans un tiroir">
+      <Choix nom="Tiroir" valeur={i.dans ? cle(i.dans) : ''} options={[{ v: '', t: 'Aucun' }, ...l.map((t) => ({ v: cle(t.dans), t: `${t.ouverture.nom} (${t.porteur.meuble.nom})` }))]}
+        surChange={(v) => rangerDans(i.id, l.find((t) => cle(t.dans) === v)?.dans ?? null)} />
+      <p className="aide">{i.dans ? 'Il sort et rentre avec ce tiroir. Pour l’enlever, choisis « Aucun » ou fais-le glisser dehors.' : 'Il sortira avec le tiroir. Tu peux aussi le faire glisser au-dessus d’un tiroir ouvert.'}</p>
+    </Section>
+  )
+}
+
 const ROLES: { cle: keyof ChoixMateriaux; nom: string }[] = [{ cle: 'structure', nom: 'Structure' }, { cle: 'facade', nom: 'Façades' }, { cle: 'fond', nom: 'Fonds' }]
 
 const noteOption = (q: Parametre, l: OptionLimitee[]) => {
   const x = l.find((o) => o.cle === q.cle)
-  return x && `Ramené à ${nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
+  return x && `Ramené à ${q.choix ? `« ${q.choix[x.valeur - q.min]} »` : nombre(Math.max(0, x.valeur))}${q.unite ? ` ${q.unite}` : ''} à cette taille : ${x.raison}.`
 }
 
 function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
@@ -417,6 +453,40 @@ function PositionDehors({ i, position }: { i: Instance; position: (a: number, v:
   )
 }
 
+/** D'où viennent les litres affichés sous les dimensions. */
+function NoteContenance({ m, vendu }: { m: Meuble; vendu: boolean }) {
+  const l = contenanceMeuble(m)
+  if (l === null) return null
+  const maxi = Math.round(contenanceMaxi(m.pieces[0]))
+  if (vendu) return <p className="aide">Contenance du modèle vendu. Change une dimension : les litres suivent.</p>
+  // Les cotes des vendeurs sont arrondies : 2 % de marge.
+  if (l > Math.max(1, maxi * 1.02)) return <ul className="alertes"><li>Avec ces dimensions, la contenance ne peut pas dépasser {nombre(maxi)} L.</li></ul>
+  return <p className="aide">Contenance estimée d’après les dimensions extérieures. Si tu connais la vraie, écris-la.</p>
+}
+
+/** Lien entre un matelas et le bloc qui le porte. */
+function Matelas({ i }: { i: Instance }) {
+  const { projet: { instances } } = useEtat()
+  if (!estMatelas(i.meuble)) {
+    const m = instances.find((x) => x.sur?.id === i.id)!
+    return <Section titre="Matelas"><p className="aide">Il suit la taille de ce meuble, et se plie avec lui.</p><button onClick={() => useEtat.setState({ selection: m.id, zone: null })}>Régler le matelas</button></Section>
+  }
+  const porteur = instances.find((x) => x.id === i.sur?.id), plusieurs = porteur && blocsDessous(porteur, instances).length > 1
+  return (
+    <Section titre="Mesure du matelas">
+      {porteur ? <>
+        <p><b><Check />À la mesure de « {porteur.meuble.nom} ».</b> Il change de taille avec lui{i.meuble.params?.pli ? ', et se rabat quand le lit se replie' : ''}.</p>
+        <Cote nom="Épaisseur" valeur={epaisseurMatelas(i.meuble)} min={40} max={200} raisonMin="plus fin, on sent les lattes" surChange={(v) => { const t: V3 = [...i.meuble.taille]; t[1] = i.meuble.params?.pli ? 2 * v : v; changerInstance(i.id, { meuble: tailler(i.meuble, t) }) }} />
+        {plusieurs && <label className="case"><input type="checkbox" checked={!i.sur!.seul} onChange={() => ajusterMatelas(i.id, { sur: porteur.id, seul: !i.sur!.seul })} />Couvrir aussi les blocs collés</label>}
+        <button onClick={() => changerInstance(i.id, { sur: null })}>Libre : ne plus suivre le bloc</button>
+      </> : <>
+        <p className="aide">Il garde sa propre taille. Fais-le glisser sur un bloc, ou ajuste-le tout de suite.</p>
+        <button onClick={() => ajusterMatelas(i.id)}>Ajuster au bloc</button>
+      </>}
+    </Section>
+  )
+}
+
 function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }) {
   const { projet } = useEtat()
   const m = i.meuble
@@ -434,7 +504,9 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
   const position = (a: number, v: number) => { const pos: V3 = [...i.pos]; pos[a] = v; changerInstance(i.id, { pos }) }
   const panneaux = projet.materiaux.filter((x) => x.genre === 'panneau')
   const equipement = m.pieces.every((p) => p.genre === 'equipement')
+  const matelas = projet.instances.some((x) => x.sur?.id === i.id), attache = estMatelas(m) && !!i.sur
   const vendu = mod && varianteDe(mod, m)
+  const options = mod?.params.filter((q) => !q.volume) ?? []
   const option = (cle: string, v: number) => { const n = reconstruire(m, { params: { [cle]: v } }); if (equipement) remplacerEquipement(i, n); else changerInstance(i.id, { meuble: n }) }
   return (
     <aside className="panneau droite">
@@ -444,16 +516,22 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {alertes.length > 0 && <ul className="alertes">{alertes.map((a) => <li key={a.cle} className={a.niveau === 'grave' ? 'grave' : undefined}>{insecables(a.texte)}</li>)}</ul>}
           {(!equipement || RANGE.has(m.modele ?? '')) && <Cote nom="Poids rangé dedans" valeur={i.contenu ?? 0} unite="kg" min={0} max={500} pas={1} surChange={(kg) => changerInstance(i.id, { contenu: kg || undefined })} />}
         </Section>
+        {m.modele === 'bloc' && <FacadesBloc i={i} />}
+        {(estMatelas(m) || matelas) && <Matelas i={i} />}
         {!equipement && <SoliditeInstance id={i.id} />}
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
+        {!dehors(m) && <DansUnTiroir i={i} equipement={equipement} />}
         <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
+          {mod?.params.filter((q) => q.volume).map((q) => <Cote key={q.cle} nom={q.nom} valeur={Math.round(m.params?.[q.cle] ?? q.defaut)} min={q.min} max={maxiOption(q, m.taille)} pas={q.pas} unite={q.unite ?? ''}
+            surChange={(v) => option(q.cle, Math.round(v))} />)}
+          <NoteContenance m={m} vendu={!!vendu} />
         </Section>
-        {mod && mod.params.length > 0 && <Section titre="Options">
+        {mod && options.length > 0 && !attache && <Section titre="Options">
           {mod.modeles && <Choix nom="Modèle" valeur={String(mod.modeles.indexOf(vendu!))} options={[...(vendu ? [] : [{ v: '-1', t: 'À mes cotes' }]), ...mod.modeles.map((v, k) => ({ v: String(k), t: v.nom }))]}
             surChange={(k) => { if (k !== '-1') remplacerEquipement(i, choisirModele(m, mod.modeles![Number(k)])) }} />}
-          {mod.params.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))}
+          {options.map((q) => q.choix ? <Choix key={q.cle} nom={q.nom} valeur={String(m.params?.[q.cle] ?? q.defaut)} options={q.choix.map((t, k) => ({ v: String(q.min + k), t }))} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, Number(v))} /> : <Cote key={q.cle} nom={q.nom} valeur={m.params?.[q.cle] ?? q.defaut} min={q.min} max={q.max} pas={q.pas} unite={q.unite ?? ''} note={noteOption(q, limitees)}
             surChange={(v) => option(q.cle, q.unite ? v : Math.round(v))} />)}
         </Section>}

@@ -83,6 +83,9 @@ type Description = Pick<ModeleMeuble, 'id' | 'nom' | 'categorie' | 'description'
 // Tailles, poids et prix des modèles : relevés chez les vendeurs en décembre 2026, les pages sont citées dans prix.ts.
 const eq = (d: Description): ModeleMeuble => ({ min: [20, 20, 20], max: [2000, 2000, 2000], raisons: [RAISON, RAISON, RAISON], ...d })
 
+const AAOBOSI: [number, number, number] = [440, 257, 731]
+const COTE_VENDUE = 'c’est la cote du modèle vendu, elle ne change pas'
+
 const ELEC = 'Électricité', CUISINE = 'Cuisine', EAU = 'Eau', CHAUFFAGE = 'Chauffage et sécurité', DEHORS = 'Extérieur'
 const TUYAU = 'Tuyau d’eau potable souple'
 const fcapa = (c: Contexte, cle: string) => String(Math.round(c.param(cle) * 100) / 100).replace('.', ',')
@@ -244,6 +247,29 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
       objet(c, `Glacière à compression ${c.param('litres')} L`, 'glaciere', '#8c9a9c')
       // Sur l'allume-cigare, le câble et le fusible sont ceux de la prise.
       if (!c.param('branchement')) circuit(c)
+    },
+  }),
+  // Référence D31A. Cotes de la fiche énergie du fabricant (440 × 257 × 730) et de l'annonce (439 × 248 × 731) : la plus grande de chaque est gardée,
+  // pour que l'emplacement prévu suffise dans les deux cas. Poids : fiche du vendeur. Intérieur du bac : 327 × 149 × 444. Course du tiroir estimée sur les photos.
+  eq({
+    id: 'eqglacieretiroir', nom: 'Glacière tiroir AAOBOSI 31 L', categorie: CUISINE, description: 'Glacière à compression 12 V qui s’ouvre comme un tiroir ; 31 litres annoncés, 24 sur l’étiquette énergie',
+    taille: AAOBOSI, min: AAOBOSI, max: AAOBOSI, raisons: [COTE_VENDUE, COTE_VENDUE, COTE_VENDUE],
+    params: [choix('branchement', 'Branchement', 1, 'Câble direct', 'Prise allume-cigare'), cable(3), poids(19.5)],
+    construire(c) {
+      const noir = '#1b1d1f', face = 34, bandeau = 44, bac = 470, bord = 5, tole = 13, dos = c.P - face - bac - 5, zf = c.P - face
+      const piece = (nom: string, taille: [number, number, number], pos: [number, number, number], dessin: string, kg = 0, compris = true) => { c.equipement(nom, taille, pos, noir, kg, compris); c.pieces[c.pieces.length - 1].dessin = dessin }
+      piece('Glacière tiroir AAOBOSI 31 L', [c.L - 2 * bord, c.H, dos], [bord, 0, 0], 'tiroir-froid-dos', c.param('poids'), false)
+      // Sur l'allume-cigare, le câble et le fusible sont ceux de la prise.
+      if (!c.param('branchement')) circuit(c)
+      const h = c.H - bandeau
+      piece('Dessus et commandes', [c.L, bandeau, c.P - dos], [0, h, dos], 'tiroir-froid-dessus')
+      piece('Dessous', [c.L - 2 * bord, 8, zf - dos], [bord, 0, dos], 'tiroir-froid-tole')
+      for (const [cote, x] of [['gauche', bord], ['droit', c.L - bord - tole]] as const) piece(`Côté ${cote}`, [tole, h - 8, zf - dos], [x, 8, dos], 'tiroir-froid-tole')
+      const mobiles = c.groupe(() => {
+        piece('Façade du tiroir', [c.L, h - 3, face], [0, 0, zf], 'tiroir-froid-facade')
+        piece('Bac', [c.L - 2 * (bord + tole + 2), 190, bac], [bord + tole + 2, 12, zf - bac], 'tiroir-froid-bac')
+      })
+      c.ouverture('Tiroir', 'tiroir', [{ pieces: mobiles, type: 'glisser', axe: 2, pivot: [0, 0, 0], valeur: 440, de: 0, a: 1 }])
     },
   }),
   eq({

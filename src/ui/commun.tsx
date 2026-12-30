@@ -100,13 +100,14 @@ export function Texte({ nom, valeur, surChange, cache }: { nom: string; valeur: 
   )
 }
 
-export function Choix<T extends string>({ nom, valeur, options, surChange }: { nom: string; valeur: T; options: { v: T; t: string }[]; surChange: (v: T) => void }) {
+export function Choix<T extends string>({ nom, valeur, options, surChange, note }: { nom: string; valeur: T; options: { v: T; t: string }[]; surChange: (v: T) => void; note?: string }) {
   return (
     <label className="champ">
       <span>{nom}</span>
       <select value={valeur} onChange={(e) => surChange(e.target.value as T)}>
         {options.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
       </select>
+      {note && <small className="cote-note">{note}</small>}
     </label>
   )
 }
