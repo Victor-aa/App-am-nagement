@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_: string, d: unknown) => d, pont: null }))
-import { annuler, changerInstance, deplacerInstance, dupliquerInstance, ouvrir, poserMeuble, projetVide, rangerDans, reconstruire, supprimerInstance, tournerInstance, useEtat, VEHICULE_DE_SECOURS } from '../src/etat/etat'
+import { annuler, changerInstance, deplacerInstance, dupliquerInstance, ouvrir, poserMeuble, projetOuvert, projetVide, rangerDans, reconstruire, supprimerInstance, tournerInstance, useEtat, VEHICULE_DE_SECOURS } from '../src/etat/etat'
 import { controler } from '../src/modele/controles'
 import { construireMeuble, modele } from '../src/modele/meublesPrets'
 import { controlerOuvertures, montees } from '../src/modele/ouvertures'
@@ -22,6 +22,21 @@ const alertes = () => [...controler(projet().instances, projet().vehicule), ...c
 beforeEach(() => useEtat.setState({ projetId: 'p', projet: projetVide(VEHICULE_DE_SECOURS), passe: [], futur: [], atelier: null, onglet: 'amenagement', selection: null, message: null }))
 
 describe('objets rangés dans un tiroir', () => {
+  it('range la vraie glacière dans un bloc de 300 mm, et refait les blocs d’un projet plus ancien', () => {
+    const bloc = poserMeuble(construireMeuble(modele('bloc')!, projet().materiaux, { taille: [1800, 300, 600], bloc: { faces: { gauche: { id: 'gauche', genre: 'long' } } } }))
+    const g = poserMeuble(construireMeuble(modele('eqglacieretiroir')!, projet().materiaux))
+    rangerDans(g, { meuble: bloc, ouverture: 'gauche' })
+    const pose = () => projet().instances.find((x) => x.id === g)!
+    expect(pose().dans).toEqual({ meuble: bloc, ouverture: 'gauche' })
+    expect(controler(projet().instances, projet().vehicule).filter((a) => a.instance === g)).toEqual([])
+    // Ancien bloc : son tiroir de 197 mm était plus haut perché.
+    const vieux = structuredClone(projet()), b = vieux.instances.find((x) => x.id === bloc)!
+    for (const p of b.meuble.pieces) if (p.nom.startsWith('Grand tiroir')) p.pos[1] += 15
+    vieux.instances.find((x) => x.id === g)!.pos[1] += 15
+    const neuf = projetOuvert(vieux)
+    expect(neuf.instances.find((x) => x.id === g)!.pos[1]).toBe(pose().pos[1])
+    expect(neuf.instances.find((x) => x.id === bloc)!.meuble.pieces.map((p) => p.pos)).toEqual(projet().instances.find((x) => x.id === bloc)!.meuble.pieces.map((p) => p.pos))
+  })
   it('garde la cuisine et loge une glacière tiroir de 731 mm, ou un tiroir entier vide', () => {
     const glaciere = { ...fabriquer('eqjerrican'), nom: 'Glacière tiroir', taille: [440, 257, 731] as V3 }
     const place = (params: Record<string, number>) => {

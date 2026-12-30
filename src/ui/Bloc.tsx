@@ -21,7 +21,7 @@ const phrase = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}.`
 /** Ce qu'un changement empêcherait : la raison pour la zone choisie, et les autres zones qu'il refermerait. */
 function essayer(i: Instance, bloc: ReglagesBloc, materiaux: Materiau[], cle: string): { refus?: string; autres: Echec[] } {
   const avant = new Set(echecsBloc(i.meuble, materiaux).map((e) => `${e.zone}|${e.raison}`)), apres = echecsBloc(reconstruireBloc(i.meuble, materiaux, bloc), materiaux)
-  return { refus: apres.find((e) => e.zone === cle && !e.raison.startsWith('une tablette'))?.raison, autres: apres.filter((e) => e.zone !== cle && !avant.has(`${e.zone}|${e.raison}`)) }
+  return { refus: apres.find((e) => e.zone === cle && !e.conseil && !e.raison.startsWith('une tablette'))?.raison, autres: apres.filter((e) => e.zone !== cle && !e.conseil && !avant.has(`${e.zone}|${e.raison}`)) }
 }
 
 function appliquer(i: Instance, bloc: ReglagesBloc, materiaux: Materiau[], cle: string) {

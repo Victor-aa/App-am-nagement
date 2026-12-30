@@ -762,12 +762,14 @@ function mettreAJour(range: Projet): Projet {
     if (!mod) return i
     try {
       const neuf = construireMeuble(mod, p.materiaux, i.meuble)
+      // Un bloc se déduit entièrement de ses réglages : il suit le calcul du jour, et ses tiroirs gagnent la hauteur des anciennes traverses.
+      if (mod.id === 'bloc') return { ...i, meuble: neuf }
       // Les pièces restent celles du projet ; la quincaillerie suit la notice de montage, sauf si le modèle a depuis gagné ou perdu des pièces.
       if (i.meuble.ouvertures && !mod.id.startsWith('eq') && i.meuble.pieces.length !== neuf.pieces.length) return i
       return { ...i, meuble: i.meuble.ouvertures && !mod.id.startsWith('eq') ? { ...i.meuble, quincaillerie: neuf.quincaillerie } : neuf }
     } catch { return i }
   })
-  return { ...p, instances }
+  return { ...p, instances: suivre(p, { ...p, instances }, () => {}) }
 }
 
 /* Projets rangés dans l'application */
