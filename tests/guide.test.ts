@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/scene/SceneAmenagement', () => ({ aimanter: (_i: unknown, pos: unknown) => pos }))
 const disque = new Map<string, string>()
 vi.mock('../src/plateforme', () => ({
   ecrireJson: async (n: string, v: unknown) => { disque.set(n, JSON.stringify(v)) },

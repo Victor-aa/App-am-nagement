@@ -2,16 +2,17 @@ import { Box, Copy, FlipHorizontal2, Hand, Library, Move, MoveDiagonal2, PanelLe
 import { useEffect, useRef, useState } from 'react'
 import {
   avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
-  tailler, useEtat, validerAtelier,
+  dire, tailler, useEtat, validerAtelier,
 } from '../etat/etat'
 import { poidsMeuble, poidsPiece } from '../modele/debit'
-import { recadrer } from '../modele/etirer'
+import { decaler, recadrer } from '../modele/etirer'
 import { bornesTaille, modele } from '../modele/meublesPrets'
 import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
 import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
 import type { NomVue } from '../scene/Vue3D'
+import { taillerJusquA } from './tailler'
 import { SoliditeMeuble } from './Solidite'
 import { Matrix4 } from 'three'
 import { calculer, Choix, Cote, cotesPermises, dansUnChamp, mm, nombre, REFUS_ETIRER, Section, Texte } from './commun'
@@ -65,12 +66,20 @@ export function Atelier() {
   saisieRef.current = saisie
 
   useEffect(() => {
+    let butee: string | null = null
     const s = (scene.current = new SceneEditeur(hote.current!, {
       selection: (id, ajouter) => {
         const sel = useEtat.getState().atelier?.selection ?? []
         selectionnerPieces(!id ? [] : ajouter ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id])
       },
       modifier: remplacerPieces,
+      redimensionner: (taille) => {
+        // Un modèle part toujours de l'origine ; un meuble libre y est ramené le temps du calcul, puis remis où il était.
+        const m = useEtat.getState().atelier!.meuble, r = m.modele ? { meuble: m, decalage: [0, 0, 0] as V3 } : recadrer(m), n = taillerJusquA(r.meuble, taille)
+        butee = n.butee
+        return { ...n, meuble: decaler(n.meuble, r.decalage) }
+      },
+      appliquerTaille: (n) => { modifierAtelier(() => n, []); if (butee) dire(butee) },
     }))
     return () => { scene.current = null; s.detruire() }
   }, [])
@@ -97,6 +106,7 @@ export function Atelier() {
       }
       const choix = OUTILS.find((o) => o.k.toLowerCase() === k)
       if (choix && a.selection.length) { setOutil(choix.v); setSaisie({ outil: choix.v, axe: null, texte: '' }); return }
+      if (choix?.v === 'taille' && !s) { setOutil('taille'); return }
       if (s) {
         if ('xyz'.includes(k) && k.length === 1) setSaisie({ ...s, axe: 'xyz'.indexOf(k) as Axe })
         else if (/^[\d.,+\-*/()]$/.test(e.key)) { e.preventDefault(); setSaisie({ ...s, texte: s.texte + e.key }) }
@@ -145,6 +155,7 @@ export function Atelier() {
             {ouvrable && <label className="eclate">Ouvrir<input type="range" min={0} max={1} step={0.02} value={ouverture} onChange={(e) => setOuverture(Number(e.target.value))} /></label>}</div>
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
+        {outil === 'taille' && !saisie && !main && selection.length !== 1 && meuble.pieces.length > 1 && <p className="astuce">{!selection.length || selection.length === meuble.pieces.length ? 'Tire une poignée pour changer la taille du meuble entier. Pour une seule pièce, clique dessus.' : 'Choisis une seule pièce pour l’étirer, ou aucune pour étirer le meuble entier.'}</p>}
         {saisie && <div className="saisie" role="status">
           <b>{OUTILS.find((o) => o.v === saisie.outil)!.t}</b>
           <span>{saisie.axe === null ? 'choisis un axe : X, Y ou Z' : <>sur <i style={{ color: COULEURS[saisie.axe] }}>{AXES[saisie.axe]}</i> {saisie.outil === 'taille' ? 'à' : 'de'} <strong>{saisie.texte || '…'}</strong> {saisie.outil === 'tourner' ? '°' : 'mm'}</>}</span>

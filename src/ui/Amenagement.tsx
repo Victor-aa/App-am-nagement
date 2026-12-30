@@ -1,9 +1,9 @@
-import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import {
-  adapterInstance, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, remplacerEquipement,
 } from '../etat/etat'
@@ -14,7 +14,7 @@ import { bornesTaille, construireMeuble, MODELES, modele, optionsLimitees, varia
 import type { ChoixMateriaux, Instance, Meuble, Ouverture, V3 } from '../modele/types'
 import { aRegler, verifier } from '../modele/verification'
 import { vignette } from '../scene/pieces3d'
-import { SceneAmenagement } from '../scene/SceneAmenagement'
+import { SceneAmenagement, type Geste } from '../scene/SceneAmenagement'
 import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
@@ -28,6 +28,7 @@ import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { SoliditeInstance } from './Solidite'
 import { nomVehicule, Vehicules } from './Vehicules'
+import { taillerJusquA } from './tailler'
 import { ResumeVerification } from './Verification'
 
 const VUES: { v: NomVue; t: string }[] = [
@@ -38,6 +39,11 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 ]
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
+
+const GESTES: { v: Geste; t: string; k: string; aide: string; icone: typeof Move }[] = [
+  { v: 'deplacer', t: 'Déplacer', k: 'G', icone: Move, aide: 'Fais glisser le meuble, pousse-le avec une flèche ou tourne-le avec la poignée ronde.' },
+  { v: 'taille', t: 'Taille', k: 'S', icone: MoveDiagonal2, aide: 'Tire une face pour changer une cote, ou un coin pour tout agrandir ou rétrécir ensemble.' },
+]
 
 const estOuvert = (i: Instance, o: Ouverture) => (i.ouvert?.[o.id] ?? 0) > 0.5
 
@@ -60,6 +66,7 @@ export function Amenagement() {
   const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
   const [photos, setPhotos] = useState(false)
   const [main, setMain] = useState(false)
+  const [geste, setGeste] = useState<Geste>('deplacer')
   const v = projet.vehicule
 
   useEffect(() => {
@@ -70,17 +77,8 @@ export function Amenagement() {
       deplacer: (id, pos) => changerInstance(id, { pos }),
       deplacerPersonnage: (id, pos) => changerPersonnage(id, { pos }),
       absent: () => dire('Le personnage n’a pas pu être dessiné. Relance l’application pour réessayer.', true),
-      redimensionner: (m, taille) => {
-        const n = tailler(m, taille)
-        const a = taille.findIndex((t, k) => t !== m.taille[k] && t !== n.taille[k])
-        const mod = modele(m.modele)
-        if (a < 0 || !mod) butee = null
-        else {
-          const b = cotesPermises(bornesTaille(mod, m, useEtat.getState().projet.materiaux), a)
-          butee = taille[a] < n.taille[a] ? `Minimum ${nombre(b.min)} mm : ${b.raisonMin}.` : `Maximum ${nombre(b.max)} mm : ${b.raisonMax}.`
-        }
-        return n
-      },
+      tourner: (id, rotY, pos) => (useEtat.getState().projet.instances.some((i) => i.id === id) ? orienterInstance(id, rotY, pos) : changerPersonnage(id, { rotY })),
+      redimensionner: (m, taille) => { const r = taillerJusquA(m, taille); butee = r.butee; return r },
       appliquerTaille: (id, meuble, pos) => { changerInstance(id, { meuble, pos }); if (butee) dire(butee) },
       ouvrir: (id) => { const i = useEtat.getState().projet.instances.find((x) => x.id === id); if (i) ouvrirAtelier(i.meuble, id) },
       parois: setAutos,
@@ -112,6 +110,7 @@ export function Amenagement() {
 
   useEffect(() => { scene.current?.definirParois(choix) }, [choix])
   useEffect(() => { if (scene.current) scene.current.vue.deplacement.main = main }, [main])
+  useEffect(() => { scene.current?.definirGeste(geste) }, [geste])
   useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p.v, ouvertes[p.v]) }, [ouvertes])
 
   useEffect(() => {
@@ -145,6 +144,8 @@ export function Amenagement() {
       else if (e.key === 'Escape') useEtat.setState({ selection: null })
       else if (e.key.toLowerCase() === 'd' && e.ctrlKey) { e.preventDefault(); dupliquerInstance(i.id) }
       else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) tournerInstance(i.id)
+      else if (e.key.toLowerCase() === 'g' && !e.ctrlKey) setGeste('deplacer')
+      else if (e.key.toLowerCase() === 's' && !e.ctrlKey) setGeste('taille')
       else if (e.key.toLowerCase() === 'o' && !e.ctrlKey) {
         const l = i.meuble.ouvertures ?? [], v = l.some((o) => estOuvert(i, o)) ? 0 : 1
         ouvrir({ [i.id]: Object.fromEntries(l.map((o) => [o.id, v])) })
@@ -216,6 +217,9 @@ export function Amenagement() {
           </div>
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
+        {instance && vue !== 'interieur' && !main && <div className="groupe gestes" role="group" aria-label="Avec la souris">
+          {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => setGeste(x.v)}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
+        </div>}
         {vue === 'interieur' && !main && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
@@ -337,8 +341,8 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeHomologation />
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
-            <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble</dd><dt>Alt</dt><dd>sans aimantation</dd><dt>R</dt><dd>tourner de 90°</dd>
-            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
+            <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble ; en vue de côté, il monte et descend aussi</dd><dt>G</dt><dd>flèches et poignée pour déplacer et tourner</dd><dt>S</dt><dd>poignées de taille : une face, ou un coin pour tout agrandir ensemble</dd><dt>Maj</dt><dd>en glissant : garder une seule direction</dd><dt>Alt</dt><dd>en glissant : au millimètre, sans se coller</dd><dt>Échap</dt><dd>en glissant : annuler le geste</dd><dt>R</dt><dd>tourner de 90°</dd>
+            <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj + flèches</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
         </details>
       </div>

@@ -13,7 +13,7 @@ import { nouvelId } from '../modele/types'
 import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
 import { nettoyerOuvertures } from '../modele/ouvertures'
-import { aimanter, boiteInstance } from '../scene/SceneAmenagement'
+import { aimanter, boiteInstance } from '../modele/aimants'
 import { ecrireJson, lireJson, pont } from '../plateforme'
 
 export type Onglet = 'amenagement' | 'atelier' | 'decoupe' | 'notice'
@@ -193,6 +193,10 @@ export function tournerInstance(id: string) {
   const n = { ...i, rotY: (i.rotY + 90) % 360 }
   changerInstance(id, { rotY: n.rotY, meuble: versPortesArriere(i.meuble, n.rotY), pos: aimanter(n, i.pos, projet, false) })
 }
+
+/** Oriente un meuble tourné à la souris. */
+export const orienterInstance = (id: string, rotY: number, pos: V3) =>
+  majInstance(id, (i) => ({ ...i, rotY, pos, meuble: rotY % 90 ? i.meuble : versPortesArriere(i.meuble, rotY) }))
 
 /** Distance à une paroi en dessous de laquelle le meuble y est poussé avant d'être recoupé. */
 const PRES = 300

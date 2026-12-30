@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/scene/SceneAmenagement', () => ({ aimanter: (_i: unknown, pos: unknown) => pos }))
 vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
 
 import { changerInstance, poserMeuble, projetVide, tournerInstance, useEtat } from '../src/etat/etat'

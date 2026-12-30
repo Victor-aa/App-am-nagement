@@ -31,9 +31,14 @@ export class Deplacement {
     addEventListener('blur', this.abandon)
   }
 
+  /** La souris sert à déplacer la vue : elle n'attrape rien d'autre. */
+  get occupe() { return this.espace || this.glisse || this.active }
+
   set main(v: boolean) { this.active = v; this.glisse = false; this.curseur() }
 
   private curseur() {
+    // Le curseur d'une poignée survolée cède la place.
+    this.vue.rendu.domElement.style.cursor = ''
     this.hote.style.cursor = this.espace || this.glisse ? 'grabbing' : this.active ? 'grab' : ''
   }
 
