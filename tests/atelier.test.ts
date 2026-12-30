@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/scene/SceneAmenagement', () => ({ aimanter: (_i: unknown, pos: unknown) => pos }))
 vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
 
 import { annuler, atelierEnCours, atelierOrphelin, enregistrerDansBibliotheque, modifierAtelier, modifierPieces, ouvrirAtelier, poserMeuble, projetVide, retirerMeubleVide, supprimerInstance, useEtat, validerAtelier, VEHICULE_DE_SECOURS } from '../src/etat/etat'

@@ -4,9 +4,9 @@ import { matricePiece } from '../modele/controles'
 import { bornes } from '../modele/etirer'
 import type { Axe, Materiau, Meuble, Piece, V3 } from '../modele/types'
 import { mouvements, toutOuvert } from '../modele/ouvertures'
-import { cotesBoite } from './cotes'
+import { cotesBoite, mm } from './cotes'
 import { meshPiece } from './pieces3d'
-import { Poignees } from './Poignees'
+import { Poignees, type Prise } from './Poignees'
 import { liberer, Vue3D } from './Vue3D'
 
 export type Outil = 'deplacer' | 'tourner' | 'taille'
@@ -15,6 +15,9 @@ const AIMANT = 12
 export interface RappelsEditeur {
   selection: (id: string | null, ajouter: boolean) => void
   modifier: (pieces: Piece[]) => void
+  /** Meuble entier à la nouvelle taille, et la limite atteinte s'il y en a une. */
+  redimensionner: (taille: V3) => { meuble: Meuble; butee: string | null }
+  appliquerTaille: (meuble: Meuble) => void
 }
 
 const droite = (p: Piece) => p.rot.every((r) => Math.abs(r % 90) < 1e-6)
@@ -34,6 +37,10 @@ export class SceneEditeur {
   private ancre = new THREE.Object3D()
   private depart: { ancre: THREE.Matrix4; pieces: Piece[] } | null = null
   private provisoire: Piece[] | null = null
+  /** Pièces choisies tenues directement à la souris. */
+  private glisse: { plan: THREE.Plane; point: THREE.Vector3; ancre: THREE.Vector3 } | null = null
+  /** Alt : sans aimantation. */
+  private libre = false
   private appuiEn: { x: number; y: number } | null = null
   outil: Outil = 'deplacer'
   pas = 1
@@ -52,7 +59,7 @@ export class SceneEditeur {
     Object.assign(grille.material, { transparent: true, opacity: 0.28 })
     this.vue.scene.add(grille, this.lignes, this.contours, this.ancre)
     this.poignees = new Poignees(this.vue)
-    this.poignees.surEtirement = (e, fin) => this.etirer(e.axe, e.signe, e.delta, fin)
+    this.poignees.surPrise = this.tirer
     this.manip = new TransformControls(this.vue.camera, this.vue.rendu.domElement)
     this.manip.setSize(0.8)
     this.vue.scene.add(this.manip.getHelper())
@@ -61,28 +68,88 @@ export class SceneEditeur {
     this.manip.addEventListener('dragging-changed', (e) => {
       this.vue.orbite.enabled = !e.value
       if (e.value) this.depart = { ancre: this.ancre.matrix.clone(), pieces: this.choisies() }
-      else {
-        this.depart = null
-        if (this.provisoire) this.rappels.modifier(this.provisoire)
-        this.provisoire = null
-      }
+      else this.finir()
     })
     this.manip.addEventListener('objectChange', () => this.manipuler())
     const el = this.vue.rendu.domElement
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return
-      if (this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
+      if (!this.manip.axis && this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
       this.appuiEn = this.manip.axis ? null : { x: e.clientX, y: e.clientY }
+      if (this.appuiEn) this.prendre(e)
     }, { capture: true })
-    el.addEventListener('pointermove', (e) => { this.poignees.bouger(e) })
+    el.addEventListener('pointermove', (e) => { this.libre = e.altKey }, { capture: true })
+    el.addEventListener('pointermove', (e) => { if (!this.poignees.bouger(e)) this.glisser(e) })
+    el.addEventListener('pointercancel', this.renoncer)
+    addEventListener('keydown', this.touche, true)
     el.addEventListener('pointerup', (e) => {
-      if (this.poignees.lacher(e)) return
+      if (this.poignees.lacher(e) || this.deposer()) return
       const a = this.appuiEn
       this.appuiEn = null
       if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 4) return
       const t = this.vue.rayon(e).intersectObjects([...this.pieces.values()].map((p) => p.mesh), false)[0]
       this.rappels.selection((t?.object.userData.piece as string) ?? null, e.shiftKey || e.ctrlKey)
     })
+  }
+
+  /** Une pièce déjà choisie se déplace en la tirant ; sur les autres, glisser tourne la vue. */
+  private prendre(e: PointerEvent) {
+    if (this.outil !== 'deplacer' || this.eclate || this.ouverture) return
+    const t = this.vue.rayon(e).intersectObjects([...this.pieces.values()].map((p) => p.mesh), false)[0]
+    if (!t || !this.selection.includes(t.object.userData.piece)) return
+    // Le geste reste dans le plan qui fait le plus face à la caméra.
+    const d = this.vue.camera.getWorldDirection(new THREE.Vector3()).toArray().map(Math.abs), n = new THREE.Vector3().setComponent(d.indexOf(Math.max(...d)), 1)
+    this.glisse = { plan: new THREE.Plane().setFromNormalAndCoplanarPoint(n, t.point), point: t.point.clone(), ancre: this.ancre.position.clone() }
+    this.vue.orbite.enabled = false
+    this.vue.rendu.domElement.setPointerCapture(e.pointerId)
+  }
+
+  private glisser(e: PointerEvent) {
+    const g = this.glisse, a = this.appuiEn
+    if (!g || (!this.depart && a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 4)) return
+    this.depart ??= { ancre: this.ancre.matrix.clone(), pieces: this.choisies() }
+    const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
+    if (!p) return
+    p.sub(g.point)
+    if (e.shiftKey) { const l = p.toArray().map(Math.abs), k = l.indexOf(Math.max(...l)); p.fromArray(p.toArray().map((x, i) => (i === k ? x : 0))) }
+    this.ancre.position.copy(g.ancre).add(p)
+    this.manipuler()
+  }
+
+  /** Fin du geste. Faux si rien n'a bougé : c'était un clic. */
+  private deposer(): boolean {
+    if (!this.glisse) return false
+    this.glisse = null
+    this.vue.orbite.enabled = true
+    if (!this.depart) return false
+    this.finir()
+    return true
+  }
+  private finir() {
+    this.depart = this.appuiEn = null
+    const p = this.provisoire
+    this.provisoire = null
+    if (p) this.rappels.modifier(p)
+    else this.habiller()
+  }
+
+  private touche = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !(this.depart || this.poignees.active)) return
+    e.preventDefault()
+    e.stopPropagation()
+    this.renoncer()
+  }
+  /** Abandonne le geste en cours : tout revient où c'était. */
+  private renoncer = () => {
+    if (!this.depart && !this.poignees.active && !this.glisse) return
+    this.poignees.abandonner()
+    this.glisse = this.depart = this.provisoire = this.appuiEn = null
+    if (this.manip.dragging) this.manip.dragging = false
+    this.vue.orbite.enabled = true
+    this.oublier(this.meuble?.pieces ?? [])
+    for (const p of this.meuble?.pieces ?? []) this.poser(p)
+    this.appliquerEclate()
+    this.habiller()
   }
 
   private choisies() { return this.meuble?.pieces.filter((p) => this.selection.includes(p.id)) ?? [] }
@@ -94,8 +161,7 @@ export class SceneEditeur {
     this.meuble = meuble
     this.materiaux = materiaux
     this.selection = selection
-    const vus = new Set(meuble.pieces.map((p) => p.id))
-    for (const [id, x] of this.pieces) if (!vus.has(id)) { this.vue.scene.remove(x.mesh); liberer(x.mesh); this.pieces.delete(id) }
+    this.oublier(meuble.pieces)
     for (const p of meuble.pieces) this.poser(p, !memesMateriaux)
     this.appliquerEclate()
     this.habiller()
@@ -114,6 +180,12 @@ export class SceneEditeur {
     this.cadre.max.set(Math.max(min[0] + 300, max[0]) + 100, Math.max(min[1] + 300, max[1]) + 60, Math.max(min[2] + 300, max[2]) + 100)
     this.vue.viser(this.cadre)
     this.vue.regarder(vue, new THREE.Vector3(0.6, 0.5, 1.2))
+  }
+
+  /** Retire du dessin ce qui n'est pas dans la liste. */
+  private oublier(gardees: Piece[]) {
+    const vus = new Set(gardees.map((p) => p.id))
+    for (const [id, x] of this.pieces) if (!vus.has(id)) { this.vue.scene.remove(x.mesh); liberer(x.mesh); this.pieces.delete(id) }
   }
 
   private poser(p: Piece, forcer = false) {
@@ -152,7 +224,8 @@ export class SceneEditeur {
   private habiller(provisoires?: Piece[]) {
     for (const g of [this.lignes, this.contours]) { liberer(g); g.clear() }
     const sel = provisoires ?? this.choisies()
-    for (const p of sel) {
+    const entier = this.entier
+    for (const p of entier ? [] : sel) {
       const g = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...p.taille)), new THREE.LineBasicMaterial({ color: '#c2410c', depthTest: false, transparent: true }))
       g.matrixAutoUpdate = false
       g.matrix.copy(this.pieces.get(p.id)?.mesh.matrix ?? matricePiece(p))
@@ -160,12 +233,12 @@ export class SceneEditeur {
       this.contours.add(g)
     }
     if (this.avecCotes && !this.eclate && !this.ouverture && this.meuble) {
-      if (sel.length === 1) {
+      if (sel.length === 1 && !entier) {
         const p = sel[0]
         const coin = matricePiece(p).multiply(new THREE.Matrix4().makeTranslation(-p.taille[0] / 2, -p.taille[1] / 2, -p.taille[2] / 2))
         this.lignes.add(...cotesBoite(new THREE.Vector3(...p.taille), coin, 45))
       } else if (this.meuble.pieces.length) {
-        const { min, max } = bornes(this.meuble.pieces)
+        const { min, max } = bornes((entier && provisoires) || this.meuble.pieces)
         const coin = new THREE.Vector3(...min)
         this.lignes.add(...cotesBoite(new THREE.Vector3(...max).sub(coin), new THREE.Matrix4().makeTranslation(coin), 80))
       }
@@ -175,7 +248,11 @@ export class SceneEditeur {
       const p = sel[0]
       const coin = matricePiece(p).multiply(new THREE.Matrix4().makeTranslation(-p.taille[0] / 2, -p.taille[1] / 2, -p.taille[2] / 2))
       const axes = ([0, 1, 2] as Axe[]).filter((a) => p.genre === 'equipement' || (p.genre === 'panneau' ? a !== p.axe : a === p.axe))
-      this.poignees.montrer(new THREE.Vector3(...p.taille), coin, axes)
+      this.poignees.montrer(new THREE.Vector3(...p.taille), coin, { faces: axes.flatMap((axe) => [{ axe, signe: 1 as const }, { axe, signe: -1 as const }]) })
+    } else if (this.entier && !this.eclate && !this.ouverture) {
+      // Le meuble grandit vers la droite, le haut et l'avant : son coin de départ ne bouge pas.
+      const { min, max } = bornes(provisoires ?? this.meuble!.pieces), o = new THREE.Vector3(...min)
+      this.poignees.montrer(new THREE.Vector3(...max).sub(o), new THREE.Matrix4().makeTranslation(o), { faces: ([0, 1, 2] as Axe[]).map((axe) => ({ axe, signe: 1 as const })), coins: [[1, 1]] })
     } else this.poignees.montrer(null)
     if (!this.depart) {
       if (actif && this.outil !== 'taille') {
@@ -191,6 +268,29 @@ export class SceneEditeur {
       } else this.manip.detach()
     }
     this.vue.demander()
+  }
+
+  /** Rien n'est choisi, ou tout : les poignées changent la taille du meuble entier. */
+  private get entier() {
+    const n = this.meuble?.pieces.length ?? 0
+    return this.outil === 'taille' && n > 1 && (!this.selection.length || this.selection.length === n)
+  }
+
+  private tirer = (p: Prise, valeur: number, fin: boolean, e: PointerEvent) => {
+    if (!this.entier) { if (p.genre === 'face') this.etirer(p.axe, p.signe, valeur, fin, e.altKey); return }
+    const { min, max } = bornes(this.meuble!.pieces), pas = e.altKey ? 1 : 5
+    const avant = max.map((x, a) => Math.round((x - min[a]) * 10) / 10) as V3
+    const taille = avant.map((t, a) => {
+      if (p.genre === 'coin') return Math.max(20, Math.round((t * valeur) / pas) * pas)
+      return p.genre === 'face' && p.axe === a ? Math.max(20, Math.round((t + valeur) / pas) * pas) : t
+    }) as V3
+    const { meuble, butee } = this.rappels.redimensionner(taille)
+    this.poignees.dire(butee ?? `${(p.genre === 'face' ? [meuble.taille[p.axe]] : meuble.taille).map(mm).join(' × ')} mm`, !!butee)
+    if (fin) { this.poignees.dire(null); this.rappels.appliquerTaille(meuble); return }
+    for (const x of meuble.pieces) this.poser(x)
+    // Un modèle peut gagner ou perdre des pièces en changeant de taille.
+    this.oublier(meuble.pieces)
+    this.habiller(meuble.pieces)
   }
 
   /** Faces des autres pièces sur un axe, pour l'aimantation. */
@@ -211,7 +311,8 @@ export class SceneEditeur {
         if (Math.abs(v) < 1e-6) continue
         v = Math.round(v / this.pas) * this.pas
         let mieux = AIMANT
-        for (const f of this.faces(a, ids)) for (const bord of [min[a], max[a]]) {
+        if (this.libre) v = Math.round(d.getComponent(a))
+        else for (const f of this.faces(a, ids)) for (const bord of [min[a], max[a]]) {
           const e = f - (bord + d.getComponent(a))
           if (Math.abs(e) < mieux) { mieux = Math.abs(e); v = f - bord }
         }
@@ -230,24 +331,25 @@ export class SceneEditeur {
     this.habiller(this.provisoire)
   }
 
-  private etirer(axe: Axe, signe: 1 | -1, delta: number, fin: boolean) {
+  private etirer(axe: Axe, signe: 1 | -1, delta: number, fin: boolean, libre: boolean) {
     const p = this.choisies()[0]
     if (!p) return
     let bord = (signe > 0 ? p.pos[axe] + p.taille[axe] : p.pos[axe]) + signe * delta
     bord = Math.round(bord / this.pas) * this.pas
-    if (p.rot.every((r) => r === 0)) {
+    if (!libre && p.rot.every((r) => r === 0)) {
       let mieux = AIMANT
       const brut = bord
       for (const f of this.faces(axe, [p.id])) if (Math.abs(f - brut) < mieux) { mieux = Math.abs(f - brut); bord = f }
     }
     const taille = Math.max(5, signe > 0 ? bord - p.pos[axe] : p.pos[axe] + p.taille[axe] - bord)
     const n = redimensionnerPiece(p, axe, Math.round(taille * 10) / 10, signe)
-    if (fin) { this.rappels.modifier([n]); return }
+    this.poignees.dire(`${mm(n.taille[axe])} mm`)
+    if (fin) { this.poignees.dire(null); this.rappels.modifier([n]); return }
     this.poser(n)
     this.habiller([n])
   }
 
-  detruire() { this.manip.dispose(); this.vue.detruire() }
+  detruire() { removeEventListener('keydown', this.touche, true); this.manip.dispose(); this.vue.detruire() }
 }
 
 /** Change une dimension en laissant fixe la face opposée, même si la pièce est inclinée. */

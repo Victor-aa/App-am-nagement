@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/scene/pieces3d', () => ({ photo: () => 'png' }))
-vi.mock('../src/scene/SceneAmenagement', () => ({ aimanter: (_i: unknown, pos: unknown) => pos }))
 const ecrits: Record<string, unknown> = {}
 vi.mock('../src/plateforme', () => ({ ecrireJson: async (n: string, v: unknown) => { ecrits[n] = v }, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
 

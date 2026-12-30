@@ -133,3 +133,10 @@ export function recadrer(meuble: Meuble): { meuble: Meuble; decalage: V3 } {
     decalage: min,
   }
 }
+
+/** Déplace toutes les pièces d'un meuble, et les charnières avec elles. */
+export function decaler(m: Meuble, d: V3): Meuble {
+  if (d.every((x) => !x)) return m
+  const vers = (p: V3) => p.map((v, a) => Math.round((v + d[a]) * 10) / 10) as V3
+  return { ...m, pieces: m.pieces.map((p) => ({ ...p, pos: vers(p.pos) })), ouvertures: m.ouvertures?.map((o) => ({ ...o, etapes: o.etapes.map((e) => ({ ...e, pivot: vers(e.pivot) })) })) }
+}
