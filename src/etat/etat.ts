@@ -16,6 +16,7 @@ import { originaux } from '../modele/originaux'
 import { recaler, type Recalage } from '../modele/recaler'
 import { ajuster, estMatelas, plierEnsemble, portable, porteurA, suivreMatelas } from '../modele/matelas'
 import { nettoyerOuvertures } from '../modele/ouvertures'
+import { degager } from '../modele/aeration'
 import { aimanter, boiteInstance } from '../modele/aimants'
 import { videEntreMeubles } from '../modele/planche'
 import { ecrireJson, lireJson, pont } from '../plateforme'
@@ -286,8 +287,15 @@ export function rangerDans(id: string, dans: Dans | null) {
   const t = tiroirDe(projet, dans, id), r = t && mettreDansTiroir(projet, i, t)
   if (!r) return
   if (typeof r === 'string') { dire(r, true); return }
-  changerInstance(id, r)
+  changerInstance(id, { ...r, pos: degager(projet, { ...i, ...r }) ?? r.pos })
   ouvrir({ [dans.meuble]: { [dans.ouverture]: 1 } })
+}
+
+/** Décale un appareil à compresseur pour que ses grilles respirent. */
+export function laisserAir(id: string) {
+  const { projet } = get(), i = projet.instances.find((x) => x.id === id), pos = i && degager(projet, i)
+  if (pos) changerInstance(id, { pos })
+  else dire(i?.dans ? 'Pas assez de place dans ce tiroir : agrandis-le, ou range moins de choses avec l’appareil.' : 'Pas assez de place ici : écarte d’abord ce qui l’entoure, ou change-le de place.', true)
 }
 
 /** Ouvre ou ferme tout ce qui peut l'être, dans tous les meubles. */
@@ -418,6 +426,8 @@ export function poserMeuble(m: Meuble, ou?: [number, number], sur?: string) {
   const range = tiroir && mettreDansTiroir(projet, objet, tiroir.tiroir, objet.pos.map((x, a) => x - tiroir.ecart[a]) as V3)
   if (typeof range === 'string') ou = undefined
   const place = vide ? { pos: vide.pos, rotY: vide.rotY } : range && typeof range !== 'string' ? range : m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
+  // Un appareil à compresseur garde d'emblée la place pour l'air derrière lui.
+  place.pos = degager(projet, { ...objet, ...place }) ?? place.pos
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })
   set({ selection: id })
   const manque = besoin(m, projet)

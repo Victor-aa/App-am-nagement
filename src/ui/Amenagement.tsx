@@ -1,8 +1,10 @@
-import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
+import { aerationDe, espacesAir } from '../modele/aeration'
 import {
+  laisserAir,
   adapterInstance, ajusterMatelas, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
@@ -407,6 +409,22 @@ function DansUnTiroir({ i, equipement }: { i: Instance; equipement: boolean }) {
   )
 }
 
+/** Place libre devant les grilles d'un appareil à compresseur. */
+function Air({ i }: { i: Instance }) {
+  const { projet } = useEtat()
+  const { aeration: { mini, conseil, source }, espaces } = useMemo(() => espacesAir(projet, i)!, [projet, i])
+  const cm = (x: number) => `${Math.floor(x / 10)} cm`
+  return (
+    <Section titre="Place pour l’air">
+      <dl className="equilibre">{espaces.map(({ grille, libre, gene }) => <div key={grille.nom} style={{ display: 'contents' }}>
+        <dt>{grille.nom}</dt><dd style={libre < mini ? { color: 'var(--danger)' } : undefined}>{libre >= conseil ? `${cm(conseil)} ou plus` : <>{cm(libre)} jusqu’à {gene}</>}</dd>
+      </div>)}</dl>
+      <p className="aide">Garde {cm(conseil)} autour du compresseur, {cm(mini)} au minimum : c’est la zone colorée dans la vue. {source}</p>
+      {espaces.some((e) => e.libre < conseil) && <button onClick={() => laisserAir(i.id)}><Wind />Laisser la place pour l’air</button>}
+    </Section>
+  )
+}
+
 const ROLES: { cle: keyof ChoixMateriaux; nom: string }[] = [{ cle: 'structure', nom: 'Structure' }, { cle: 'facade', nom: 'Façades' }, { cle: 'fond', nom: 'Fonds' }]
 
 const noteOption = (q: Parametre, l: OptionLimitee[]) => {
@@ -525,6 +543,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         {!dehors(m) && <DansUnTiroir i={i} equipement={equipement} />}
+        {aerationDe(m) && <Air i={i} />}
         <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
           {mod?.params.filter((q) => q.volume).map((q) => <Cote key={q.cle} nom={q.nom} valeur={Math.round(m.params?.[q.cle] ?? q.defaut)} min={q.min} max={maxiOption(q, m.taille)} pas={q.pas} unite={q.unite ?? ''}
