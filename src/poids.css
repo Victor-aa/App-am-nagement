@@ -22,3 +22,8 @@
 .schema-poids .axe { stroke: var(--trait-fort); stroke-width: 10; stroke-dasharray: 50 40; }
 .schema-poids .centre circle { fill: var(--cote); fill-opacity: .25; }
 .schema-poids .centre circle, .schema-poids .centre path { stroke: var(--cote); stroke-width: 20; }
+.rangement table { width: 100%; margin-bottom: 14px; }
+.rangement thead .case { font-weight: 600; }
+.rangement .exclu, .rangement .perdu { color: var(--encre2); }
+.rangement .exclu .n { text-decoration: line-through; }
+.section[data-guide=rangement] .total { border: 0; padding: 0; }

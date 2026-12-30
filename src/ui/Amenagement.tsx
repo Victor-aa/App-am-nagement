@@ -30,6 +30,7 @@ import { ResumeHabillage } from './Habillage'
 import { ResumeHomologation } from './Homologation'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
+import { RangementInstance, ResumeRangement } from './Rangement'
 import { SoliditeInstance } from './Solidite'
 import { nomVehicule, Vehicules } from './Vehicules'
 import { taillerJusquA } from './tailler'
@@ -350,6 +351,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumePersonnages />
         <ResumeHabillage />
         <ResumeVerification mesurer={mesurer} />
+        <ResumeRangement />
         <ResumePoids />
         <ResumeElectricite />
         <ResumeEauGaz />
@@ -519,6 +521,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {m.modele === 'bloc' && <FacadesBloc i={i} />}
         {(estMatelas(m) || matelas) && <Matelas i={i} />}
         {!equipement && <SoliditeInstance id={i.id} />}
+        {!equipement && <RangementInstance id={i.id} />}
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         {!dehors(m) && <DansUnTiroir i={i} equipement={equipement} />}
