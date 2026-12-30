@@ -33,6 +33,8 @@ describe('meubles prêts', () => {
         // Deux pièces d'un même meuble ne doivent jamais occuper le même volume.
         for (let i = 0; i < b.pieces.length; i++) for (let j = i + 1; j < b.pieces.length; j++) {
           const p = b.pieces[i], q = b.pieces[j]
+          // Les pièces inclinées sont vérifiées plus bas, avec leur vraie forme.
+          if (p.rot.some(Boolean) || q.rot.some(Boolean)) continue
           const commun = [0, 1, 2].every((a) => Math.min(p.pos[a] + p.taille[a], q.pos[a] + q.taille[a]) - Math.max(p.pos[a], q.pos[a]) > 0.6)
           expect(commun, `${p.nom} et ${q.nom}`).toBe(false)
         }
@@ -87,7 +89,23 @@ describe('ouvertures', () => {
     expect(deplie('peignelarg')[2]).toBe(1150)
     expect(deplie('peignecuisine')[2]).toBe(1150)
     expect(deplie('litportefeuille')[2]).toBe(1900)
+    expect(deplie('litdeuxassises')[2]).toBe(1900)
     expect(deplie('dinette').slice(0, 1)).toEqual([1900])
+  })
+  it('le lit à deux assises : l’assise mobile reste à plat, le milieu monte, et la nuit tout est au même niveau', () => {
+    const b = construireMeuble(MODELES.find((m) => m.id === 'litdeuxassises')!, mats), o = b.ouvertures!.find((x) => x.genre === 'lit')!
+    const coussins = b.pieces.filter((q) => /^Coussin/.test(q.nom)), dessus = b.pieces.find((q) => q.nom.startsWith('Coussin d’assise ext'))!
+    const haut = (q: (typeof b.pieces)[number], t: number) => {
+      const m4 = (mouvements(b, { [o.id]: t }).get(q.id) ?? new Matrix4()).clone().multiply(matricePiece(q))
+      return Math.max(...[-1, 1].flatMap((y) => [-1, 1].map((z) => new Vector3(0, (y * q.taille[1]) / 2, (z * q.taille[2]) / 2).applyMatrix4(m4).y)))
+    }
+    const y = dessus.pos[1] + dessus.taille[1]
+    expect(coussins).toHaveLength(4)
+    for (const q of coussins) expect(haut(q, 1), q.nom).toBeCloseTo(y, 3)
+    for (const t of [0, 0.2, 0.4, 0.6, 0.8]) {
+      expect(haut(coussins.find((q) => q.nom.startsWith('Coussin d’assise int'))!, t)).toBeCloseTo(y, 3)
+      expect(haut(coussins.find((q) => q.nom.startsWith('Coussin de dossier int'))!, t)).toBeGreaterThan(y + 20)
+    }
   })
   it('la cuisine coulissante tient dans le Kangoo 2 Maxi, lit déplié et tiroir sorti par les portes arrière', () => {
     const v = (JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: (Vehicule & { portes: { arriere: { largeur: number; hauteur: number } } })[] }).vehicules.find((x) => x.id === 'renault-kangoo-2-maxi')!

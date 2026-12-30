@@ -357,6 +357,41 @@ function sommierPeigne(c: Contexte, hs: number, faireCoffre: (pb: number, yl: nu
   return mobiles
 }
 
+/**
+ * Lit à deux assises : `a` est la profondeur d'une assise, `l` la hauteur d'un dossier, `angle` son inclinaison une fois relevé.
+ * Les dossiers tournent en bas autour du dessus des coussins, et entre eux autour du dessous du bois : à plat, tout se rejoint.
+ */
+function geometrieDeuxAssises(c: Contexte, t: number) {
+  const calculer = (d: number) => {
+    const vise = (78 * Math.PI) / 180, l = Math.round((d - c.P + 2 * t * Math.sin(vise)) / (2 * (1 - Math.cos(vise)))), a = d / 2 - l
+    // L'arrondi du dossier est rattrapé par l'angle.
+    const angle = Math.atan2(t, l) + Math.acos((c.P / 2 - a) / Math.hypot(l, t))
+    return { a, l, angle, haut: Math.ceil(l * Math.sin(angle)), sommet: l * Math.sin(angle) - t * Math.cos(angle) }
+  }
+  const mini = Math.ceil((c.P + 300) / 10) * 10
+  const tient = (d: number) => { const g = calculer(d); return d <= 2 * c.P - 150 && g.a >= 300 && c.H - t - g.haut >= 150 }
+  let maxi = 2200
+  while (maxi > mini && !tient(maxi)) maxi -= 10
+  const d = c.jusqua('deplie', maxi, 'il faut la place des dossiers relevés, 300 mm d’assise et 150 mm d’appui des lattes')
+  if (d >= mini) return calculer(d)
+  c.limitees = [...c.limitees, { cle: 'deplie', valeur: mini, raison: 'en dessous, les dossiers seraient trop bas' }]
+  return calculer(mini)
+}
+
+/** Tiroirs vers l'intérieur et, derrière eux, un casier ouvert vers les portes arrière. */
+const coffreDeuxAssises = (c: Contexte) => (pb: number, yl: number) => {
+  const e = c.ep('structure'), f = c.ep('facade'), x = c.mat('tasseau45').epaisseur + JEU, L = c.L - 2 * x, bandeau = hauteurTraverse(c) + JEU
+  const casier = Math.max(200, pb - 710 - e - f), debut = c.pieces.length
+  // Dans un van bas, l'assise descend près du plancher pour garder la place de la tête : les tiroirs n'y rentrent plus.
+  const tiroirs = yl < 190 ? c.jusqua('tiroirs', 0, 'à cette hauteur, il ne reste plus la place d’un tiroir sous l’assise') : c.param('tiroirs')
+  coffre(c, x, L, pb - casier, yl, tiroirs, '', true, 710, bandeau)
+  for (const q of c.pieces.slice(debut)) q.pos[2] += casier
+  c.panneau('Casier, côté gauche', 'structure', 0, [x, 0, 0], yl, casier)
+  c.panneau('Casier, côté droit', 'structure', 0, [x + L - e, 0, 0], yl, casier)
+  c.panneau('Casier, dessous', 'structure', 1, [x + e, 0, 0], L - 2 * e, casier)
+  c.panneau('Casier, traverse arrière', 'structure', 2, [x + e, yl - bandeau, 0], L - 2 * e, bandeau)
+}
+
 /** Profondeur des assises de la dînette : le creux restant doit être comblé par les deux dossiers. */
 const largeurAssise = (c: Contexte) =>
   Math.max(Math.min(c.param('assise'), Math.floor((c.L - 400) / 2)), Math.ceil(c.L / 2 - (c.H - c.param('matelas') - 230)))
@@ -657,6 +692,47 @@ export const MODELES: ModeleMeuble[] = [
         tourner(dd, 2, [c.L - m, hs + m, 0], 90, 0.45, 0.7), glisser(dd, 0, m - b, 0.65, 0.9), glisser(dd, 1, -m, 0.88, 1),
       ])
       c.quinc('Charnières de pied repliable', 4)
+    },
+  },
+  {
+    id: 'litdeuxassises', nom: 'Lit coulissant à deux assises', categorie: 'Couchage', auCentre: true,
+    description: 'On pousse, le milieu se relève : une assise vers l’intérieur, une vers les portes arrière',
+    taille: [1200, 970, 1300], min: [600, 740, 1100], max: [1800, 1300, 1500],
+    raisons: ['en dessous, les assises sont trop étroites', 'il faut la place du coffre, des assises et des dossiers', 'il faut deux assises et les dossiers entre elles'],
+    materiaux: { fond: 'peuplier10' },
+    params: [p('deplie', 'Longueur déplié', 1400, 2200, 1900, 10, 'mm'), p('matelas', 'Coussins', 40, 120, 80, 10, 'mm'), p('tiroirs', 'Tiroirs côté intérieur', 0, 3, 2)],
+    construire(c) {
+      const e = c.ep('structure'), m = c.param('matelas'), t = m + e
+      const g = geometrieDeuxAssises(c, t), { a, l, angle } = g, hs = c.H - t - g.haut
+      const mobiles = sommierPeigne(c, hs, coffreDeuxAssises(c))
+      const assise = (cote: string, z: number) => {
+        c.panneau(`Assise ${cote}`, 'structure', 1, [0, hs, z], c.L, a)
+        coussin(c, `Coussin d’assise ${cote}`, [c.L, m, a], [0, hs + e, z])
+      }
+      // Les deux dossiers sont appuyés l'un contre l'autre, chacun incliné vers l'assise opposée.
+      const dossier = (cote: string, sens: 1 | -1, z: number) => {
+        const poser = (ep: number, profondeur: number): V3 => {
+          const u = l / 2, v = profondeur + ep / 2, co = Math.cos(angle), si = Math.sin(angle)
+          return [0, hs + t + u * si - v * co - l / 2, z + sens * (u * co + v * si) - ep / 2]
+        }
+        const debut = c.pieces.length
+        coussin(c, `Coussin de dossier ${cote}`, [c.L, l, m], poser(m, 0))
+        c.panneau(`Dossier ${cote}`, 'structure', 2, poser(e, m), c.L, l)
+        for (const q of c.pieces.slice(debut)) q.rot = [sens * (90 - (angle * 180) / Math.PI), 0, 0]
+      }
+      assise('extérieure', 0)
+      mobiles.push(...c.groupe(() => assise('intérieure', c.P - a)))
+      const da = c.groupe(() => dossier('extérieur', 1, a)), db = c.groupe(() => dossier('intérieur', -1, c.P - a))
+      // Trois charnières pliées ensemble : l'assise mobile reste à plat et à la même hauteur pendant tout le mouvement.
+      const deg = (angle * 180) / Math.PI, y = hs + t
+      c.ouverture('Lit', 'lit', [
+        tourner(mobiles, 0, [0, y, c.P - a], deg), tourner([...mobiles, ...db], 0, [0, y + g.sommet, c.P / 2], -2 * deg),
+        tourner([...mobiles, ...db, ...da], 0, [0, y, a], deg),
+      ])
+      c.quinc('Charnière piano 1000 mm', Math.ceil(c.L / 1000))
+      c.quinc('Ferrures de pivot déporté', 4)
+      c.quinc('Loquets de maintien en position relevée', 2)
+      c.quinc('Sangle de levage', 1)
     },
   },
   {

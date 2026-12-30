@@ -83,8 +83,10 @@ describe('prix indicatifs', () => {
       .filter((a) => article(a.nom, a.equipement).prix === null).map((a) => a.nom.replace(/\d+/g, 'N')))
     expect([...sans].sort()).toMatchInlineSnapshot(`
       [
+        "Ferrures de pivot déporté",
         "Loquets de maintien en position relevée",
         "Poignée de tirage",
+        "Sangle de levage",
         "Seau inox",
         "Tuyau de gaz N,N m",
       ]

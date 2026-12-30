@@ -34,7 +34,7 @@ describe('Meubles de la bibliothèque', () => {
     }
   })
   it('les lits vérifient bien leurs lattes', () => {
-    for (const id of ['lit', 'peignelong', 'peignelarg']) {
+    for (const id of ['lit', 'peignelong', 'peignelarg', 'litdeuxassises']) {
       expect(soliditeMeuble(construireMeuble(modele(id)!, MAT), MAT).verifiees.some((v) => v.usage === 'couchage' && /latte/i.test(v.piece.nom))).toBe(true)
     }
   })

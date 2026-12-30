@@ -36,7 +36,7 @@ describe('rendu des meubles', () => {
       groupe.traverse((o) => { if (o.userData.piece) expect(ids.has(o.userData.piece)).toBe(true) })
       for (const p of m.pieces.filter((q) => q.genre === 'equipement')) {
         const mesh = groupe.children.find((o) => o.userData.piece === p.id)!
-        const b = new Box3().setFromObject(mesh), attendu = new Vector3(...p.taille).multiplyScalar(0.5)
+        const b = new Box3().setFromObject(mesh), attendu = new Box3().setFromCenterAndSize(new Vector3(), new Vector3(...p.taille)).applyMatrix4(matricePiece(p).setPosition(0, 0, 0)).max
         const c = new Vector3().applyMatrix4(matricePiece(p))
         expect(b.min.clone().sub(c).add(attendu).toArray().every((x) => x > -3), p.nom).toBe(true)
         expect(b.max.clone().sub(c).sub(attendu).toArray().every((x) => x < 3), p.nom).toBe(true)
