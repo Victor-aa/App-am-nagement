@@ -1,5 +1,5 @@
 import { bornes } from '../modele/etirer'
-import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
+import { ouvertureSimple, reglerCourse, type SensOuverture } from '../modele/ouvertures'
 import type { Axe, Decoupe, Materiau, Meuble, Ouverture, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 
@@ -142,7 +142,11 @@ export function suivreOuvertures(m: Meuble, pieces: Piece[]): { ouvertures: Ouve
     if (nomsDe(toutes, m.pieces).length > new Set(restantes.map((p) => p.nom)).size) notes.push(`L’ouverture « ${o.nom} » a perdu des pièces : redonne « ouvertures » si besoin.`)
     if (!restantes.length) return []
     const sens = sensDe(o)
-    if (sens) return [{ ...ouvertureSimple(restantes, sens, o.nom), id: o.id }]
+    if (sens) {
+      // Une distance ou un angle réglé à la main reste tel quel.
+      const n = ouvertureSimple(restantes, sens, o.nom), regle = o.etapes[0].valeur, defaut = ouvertureSimple(m.pieces.filter((p) => toutes.includes(p.id)), sens).etapes[0].valeur
+      return [{ ...(Math.abs(regle - defaut) > 1 ? reglerCourse(n, Math.abs(regle)) : n), id: o.id }]
+    }
     notes.push(`Le mécanisme « ${o.nom} » garde ses anciens points de rotation : vérifie-le avec voir_image et ouvert à vrai.`)
     return [{ ...o, etapes: o.etapes.map((e) => ({ ...e, pieces: memes(e.pieces).map((p) => p.id) })).filter((e) => e.pieces.length) }]
   })

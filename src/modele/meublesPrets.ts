@@ -1,5 +1,6 @@
-import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, V3 } from './types'
+import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, ReglagesBloc, V3 } from './types'
 import { nouvelId } from './types'
+import { construireBloc, type Echec } from './bloc'
 import { EQUIPEMENTS } from './equipements'
 import { seMonte, visDe } from './notice'
 
@@ -26,6 +27,8 @@ export interface ModeleMeuble {
   max: V3
   /** Ce qui empêche de descendre sous le minimum, en largeur, hauteur et profondeur. */
   raisons?: V3Texte
+  /** Ce qu'il faut faire pour dépasser le maximum. */
+  raisonsMax?: V3Texte
   /** Limites qui dépendent des autres cotes du meuble. */
   limites?: (c: Contexte) => Limite[]
   params: Parametre[]
@@ -56,13 +59,15 @@ export class Contexte {
   quincaillerie = new Map<string, number>()
   ouvertures: Ouverture[] = []
   limitees: OptionLimitee[] = []
+  /** Zones d'un bloc refermées parce que ce qu'on y a mis ne rentre pas. */
+  echecs: Echec[] = []
   readonly L: number
   readonly H: number
   readonly P: number
   private p: Record<string, number>
   private choix: ChoixMateriaux
   private materiaux: Materiau[]
-  constructor(taille: V3, p: Record<string, number>, choix: ChoixMateriaux, materiaux: Materiau[]) {
+  constructor(taille: V3, p: Record<string, number>, choix: ChoixMateriaux, materiaux: Materiau[], readonly bloc: ReglagesBloc = {}) {
     ;[this.L, this.H, this.P] = taille
     this.p = p
     this.choix = choix
@@ -83,6 +88,12 @@ export class Contexte {
     return m
   }
   ep(role: keyof ChoixMateriaux) { return this.mat(this.choix[role]).epaisseur }
+  /** Plus grande cote d'une pièce dont l'autre mesure `a`, dans un panneau du commerce aux bords dressés ; 0 si aucune ne convient. */
+  debite(a: number, role: keyof ChoixMateriaux = 'structure') {
+    const m = this.mat(this.choix[role]), grand = Math.max(m.longueur, m.largeur) - 20, petit = Math.min(m.longueur, m.largeur) - 20
+    return a <= petit ? grand : a <= grand ? petit : 0
+  }
+  tient(a: number, b: number) { return b <= this.debite(a) }
 
   /** Panneau posé par son coin minimal ; a et b sont ses dimensions sur les deux axes du plan, dans l'ordre x, y, z. */
   panneau(nom: string, role: keyof ChoixMateriaux, axe: Axe, pos: V3, a: number, b: number, decoupes: Omit<Decoupe, 'id'>[] = []) {
@@ -115,9 +126,9 @@ export class Contexte {
     return this.pieces.slice(n).map((x) => x.id)
   }
   /** L'identifiant suit l'ordre de création : il reste le même quand le meuble est recalculé. */
-  ouverture(nom: string, genre: GenreOuverture, etapes: Etape[]) {
+  ouverture(nom: string, genre: GenreOuverture, etapes: Etape[], id = `${genre}${this.ouvertures.length + 1}`) {
     const utiles = etapes.filter((e) => e.pieces.length)
-    if (utiles.length) this.ouvertures.push({ id: `${genre}${this.ouvertures.length + 1}`, nom, genre, etapes: utiles })
+    if (utiles.length) this.ouvertures.push({ id, nom, genre, etapes: utiles })
   }
   /** Échange la gauche et la droite du meuble. */
   retourner() {
@@ -372,6 +383,35 @@ const largeurAssise = (c: Contexte) =>
   Math.max(Math.min(c.param('assise'), Math.floor((c.L - 400) / 2)), Math.ceil(c.L / 2 - (c.H - c.param('matelas') - 230)))
 
 export const MODELES: ModeleMeuble[] = [
+  {
+    id: 'bloc', nom: 'Bloc à modeler', categorie: 'Rangement', description: 'Une caisse en bois : donne-lui ta taille, puis clique sur une façade pour y mettre un tiroir, un placard, ou l’enlever',
+    taille: [1200, 400, 700], min: [150, 120, 150], max: [2400, 2100, 2000],
+    raisons: ['en dessous, les panneaux n’ont plus la place de se visser entre eux', 'en dessous, les panneaux n’ont plus la place de se visser entre eux', 'en dessous, les panneaux n’ont plus la place de se visser entre eux'],
+    raisonsMax: ['au-delà, les panneaux du commerce sont trop courts : colle un second bloc à côté', 'au-delà, le bloc dépasse la hauteur intérieure des fourgons', 'au-delà, colle un second bloc derrière'],
+    params: [{ cle: 'dessous', nom: 'Dessous', min: 0, max: 1, pas: 1, defaut: 1, choix: ['Sans', 'Fermé'] }],
+    // Une façade se débite d'un seul tenant : la hauteur ou la longueur doit rester dans la largeur d'un panneau.
+    limites: (c) => {
+      const long = Math.min(c.debite(c.H, 'facade'), c.debite(c.H)), haut = Math.min(c.debite(c.L, 'facade'), c.debite(c.P, 'facade'), c.debite(c.P))
+      const raison = 'au-delà, une façade ne sortirait plus d’un seul panneau du commerce : colle un second bloc'
+      return [{ axe: 0, max: long, raison }, { axe: 1, max: haut, raison }, { axe: 2, max: long, raison }]
+    },
+    construire: construireBloc,
+  },
+  {
+    id: 'matelas', nom: 'Matelas', categorie: 'Couchage', description: 'Seul, à poser sur un bloc : il en prend la taille tout seul', auCentre: true,
+    taille: [1900, 120, 1200], min: [150, 40, 150], max: [3500, 400, 3500],
+    raisons: ['en dessous, ce n’est plus un matelas', 'plus fin, on sent les lattes', 'en dessous, ce n’est plus un matelas'],
+    params: [{ ...p('pli', 'Partie qui se rabat', 0, 2000, 0, 10, 'mm') }],
+    construire(c) {
+      const w = c.jusqua('pli', c.P, 'pliée, elle ne peut pas dépasser le reste du matelas')
+      if (w < 50) { coussin(c, 'Matelas', [c.L, c.H, c.P], [0, 0, 0]); return }
+      // Plié en deux : la partie du dessus se rabat vers l'avant quand le lit se déplie.
+      const e = c.H / 2
+      coussin(c, 'Matelas fixe', [c.L, e, c.P], [0, 0, 0])
+      const rabat = c.groupe(() => coussin(c, 'Matelas rabattu', [c.L, e, w], [0, e, c.P - w]))
+      c.ouverture('Matelas', 'lit', [tourner(rabat, 0, [0, e, c.P], 180, 0.4, 1)], 'lit')
+    },
+  },
   {
     id: 'cuisine', nom: 'Bloc cuisine', categorie: 'Cuisine', description: 'Plan de travail avec évier, tiroirs et porte',
     taille: [1000, 880, 450], min: [400, 250, 230], max: [2400, 1100, 700],
@@ -820,17 +860,17 @@ export const modele = (id: string | undefined) => MODELES.find((m) => m.id === i
 const borner = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 // Les litres s'écrivent en nombre entier ; l'option garde ses décimales pour le prochain changement de taille.
-const contexte = (m: ModeleMeuble, materiaux: Materiau[], taille: V3, params?: Record<string, number>, choix?: ChoixMateriaux) =>
+const contexte = (m: ModeleMeuble, materiaux: Materiau[], taille: V3, params?: Record<string, number>, choix?: ChoixMateriaux, bloc?: ReglagesBloc) =>
   new Contexte(
     taille, Object.fromEntries(m.params.map((q) => { const v = borner(params?.[q.cle] ?? q.defaut, q.min, maxiOption(q, taille)); return [q.cle, q.volume ? Math.round(v) : v] })),
-    { ...CHOIX_DEFAUT, ...m.materiaux, ...choix }, materiaux,
+    { ...CHOIX_DEFAUT, ...m.materiaux, ...choix }, materiaux, bloc,
   )
 
 export interface Bornes { min: V3; max: V3; raisonMin: V3Texte; raisonMax: V3Texte }
 
 /** Tailles permises sur chaque axe, les autres cotes restant ce qu'elles sont. */
 export function bornesTaille(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'params' | 'materiaux'>, materiaux: Materiau[]): Bornes {
-  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: [0, 1, 2].map((a) => (m.min[a] === m.max[a] ? m.raisons?.[a] ?? '' : '')) as V3Texte }
+  const b: Bornes = { min: [...m.min], max: [...m.max], raisonMin: [...(m.raisons ?? ['', '', ''])], raisonMax: [0, 1, 2].map((a) => (m.min[a] === m.max[a] ? m.raisons?.[a] ?? '' : m.raisonsMax?.[a] ?? '')) as V3Texte }
   for (const l of m.limites?.(contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux)) ?? []) {
     if (l.min !== undefined && l.min > b.min[l.axe]) { b.min[l.axe] = Math.min(Math.ceil(l.min), m.max[l.axe]); b.raisonMin[l.axe] = l.raison }
     if (l.max !== undefined && l.max < b.max[l.axe]) { b.max[l.axe] = Math.max(Math.floor(l.max), m.min[l.axe]); b.raisonMax[l.axe] = l.raison }
@@ -842,9 +882,22 @@ export function bornesTaille(m: ModeleMeuble, meuble: Pick<Meuble, 'taille' | 'p
 export function optionsLimitees(meuble: Meuble, materiaux: Materiau[]): OptionLimitee[] {
   const m = modele(meuble.modele)
   if (!m) return []
-  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux)
+  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux, meuble.bloc)
   m.construire(c)
   return c.limitees
+}
+
+/** Le bloc avec d'autres façades. */
+export const reconstruireBloc = (m: Meuble, materiaux: Materiau[], bloc: ReglagesBloc) =>
+  construireMeuble(modele('bloc')!, materiaux, { id: m.id, nom: m.nom, taille: m.taille, params: m.params, materiaux: m.materiaux, bloc })
+
+/** Zones d'un bloc que sa taille ou ses autres façades empêchent de faire, avec la raison. */
+export function echecsBloc(meuble: Meuble, materiaux: Materiau[]): Echec[] {
+  const m = modele(meuble.modele)
+  if (!m || !meuble.bloc) return []
+  const c = contexte(m, materiaux, meuble.taille, meuble.params, meuble.materiaux, meuble.bloc)
+  m.construire(c)
+  return c.echecs
 }
 
 /** Reconstruit un meuble prêt à partir de son modèle, de sa taille et de ses options. */
@@ -876,7 +929,7 @@ export const maxiOption = (q: Parametre, taille: V3) => (q.volume ? Math.max(q.m
 
 export function construireMeuble(
   m: ModeleMeuble, materiaux: Materiau[],
-  o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux } = {},
+  o: { id?: string; nom?: string; taille?: V3; params?: Record<string, number>; materiaux?: ChoixMateriaux; bloc?: ReglagesBloc } = {},
 ): Meuble {
   // Sans taille demandée, un équipement prend celle du modèle vendu qui convient à ses options.
   const v = !o.taille && o.params ? varianteQuiSuffit(m, o.params) : undefined
@@ -886,13 +939,13 @@ export function construireMeuble(
   const choix = { ...CHOIX_DEFAUT, ...m.materiaux, ...o.materiaux }
   for (const l of m.limites?.(contexte(m, materiaux, taille, params, choix)) ?? [])
     if (l.min !== undefined) taille[l.axe] = Math.round(borner(Math.ceil(l.min), taille[l.axe], m.max[l.axe]))
-  const c = contexte(m, materiaux, taille, params, choix)
+  const c = contexte(m, materiaux, taille, params, choix, o.bloc)
   m.construire(c)
   const meuble: Meuble = {
     id: o.id ?? nouvelId('m'), nom: o.nom ?? m.nom, categorie: m.categorie, taille, pieces: c.pieces,
     ouvertures: c.ouvertures,
     quincaillerie: [...c.quincaillerie].map(([nom, quantite]): Quincaillerie => ({ nom, quantite })),
-    modele: m.id, params, materiaux: choix, ...(m.toit && { toit: true }), ...(m.flanc && { flanc: true }),
+    modele: m.id, params, materiaux: choix, ...(o.bloc && { bloc: o.bloc }), ...(m.toit && { toit: true }), ...(m.flanc && { flanc: true }),
   }
   // Les vis se comptent sur les assemblages réels, comme dans la notice de montage.
   return seMonte(meuble) ? { ...meuble, quincaillerie: [...meuble.quincaillerie, ...visDe(meuble)] } : meuble

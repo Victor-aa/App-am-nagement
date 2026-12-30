@@ -7,11 +7,11 @@ import { bilanEauGaz } from './eauGaz'
 import { bilanElectrique } from './electricite'
 import { dehors, verifierDehors } from './exterieur'
 import { toutMesure } from './mesures'
-import { controlerOuvertures, montees, mouvements } from './ouvertures'
+import { controlerOuvertures, faceDe, montees, mouvements } from './ouvertures'
 import { circulation, ouvertureLibre, portesDe, signePorte, type Circulation, type NomPorte } from './passages'
 import { bilanPoids, reservoir } from './poids'
 import { verifierSolidite } from './solidite'
-import type { Instance, Ouverture, Projet, Vehicule } from './types'
+import type { Instance, Meuble, Ouverture, Projet, Vehicule } from './types'
 
 export type Theme = 'place' | 'passage' | 'solidite' | 'gaz' | 'eau' | 'electricite' | 'poids' | 'exterieur'
 export const NOMS_THEMES: Record<Theme, string> = {
@@ -52,11 +52,7 @@ const nomDe = (l: Instance[], id: string) => `« ${l.find((i) => i.id === id)?.m
 /* Place */
 
 /** Direction dans laquelle s'ouvre une porte ou un tiroir, dans le repère du meuble. */
-function sens(o: Ouverture): [number, number] {
-  const e = o.etapes[0]
-  if (e.type === 'glisser' && e.axe !== 1) return e.axe === 0 ? [Math.sign(e.valeur), 0] : [0, Math.sign(e.valeur)]
-  return [0, 1]
-}
+const sens = (m: Meuble, o: Ouverture) => ({ avant: [0, 1], arriere: [0, -1], droite: [1, 0], gauche: [-1, 0] })[faceDe(m, o)]
 
 interface Butee { i: Instance; o: Ouverture; mur: string }
 /** Portes et tiroirs qui s'ouvrent vers une paroi pleine : le contrôle des ouvertures laisse passer tout ce qui sort du véhicule. */
@@ -158,7 +154,7 @@ function issues(p: Projet): Constat[] {
 
 /** Largeur du passage jusque devant une porte ou un tiroir ; 0 si l'on ne peut pas s'y tenir. */
 function devant(i: Instance, o: Ouverture, c: Circulation): number {
-  const mobiles = new Set(o.etapes.flatMap((e) => e.pieces)), [sx, sz] = sens(o), a = (i.rotY * Math.PI) / 180
+  const mobiles = new Set(o.etapes.flatMap((e) => e.pieces)), [sx, sz] = sens(i.meuble, o), a = (i.rotY * Math.PI) / 180
   const dx = sx * Math.cos(a) + sz * Math.sin(a), dz = -sx * Math.sin(a) + sz * Math.cos(a)
   const pieces = pointsPieces({ ...i, ouvert: {} }), pts = pieces.filter((x) => mobiles.has(x.piece.id)).flatMap((x) => x.points)
   if (!pts.length) return Infinity

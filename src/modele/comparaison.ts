@@ -117,6 +117,8 @@ export function couchages(projet: Projet): Couchage[] {
     const m = i.meuble
     // Une planche complète un lit, elle n'en est pas un.
     if (m.ouvertures?.some((o) => o.genre === 'table')) return []
+    // Un matelas posé dessus compte déjà pour ce lit.
+    if (projet.instances.some((x) => x.sur?.id === i.id)) return []
     if (!m.ouvertures?.some((o) => o.genre === 'lit') && !/\blit\b/i.test(m.nom) && !m.pieces.some((p) => /matelas/i.test(p.nom))) return []
     const toutes = pointsPieces(i)
     const mousse = toutes.filter(({ piece: p }) => p.genre === 'equipement' && /matelas|coussin|dossier/i.test(p.nom))

@@ -8,8 +8,8 @@ import { contenance, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble, poidsPiece } from '../modele/debit'
 import { decaler, recadrer } from '../modele/etirer'
 import { bornesTaille, modele } from '../modele/meublesPrets'
-import { ouvertureSimple, type SensOuverture } from '../modele/ouvertures'
-import type { Axe, Decoupe, Materiau, Meuble, Piece, V3 } from '../modele/types'
+import { APPUI_PEIGNE, faceDe, glisserVers, ouvertureSimple, peigneSimple, reglerCourse, type SensOuverture } from '../modele/ouvertures'
+import type { Axe, CoteBloc, Decoupe, Materiau, Meuble, Ouverture, Piece, V3 } from '../modele/types'
 import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
 import type { NomVue } from '../scene/Vue3D'
@@ -230,8 +230,10 @@ const etirable = (p: Piece, a: number) => p.genre === 'equipement' || (p.genre =
 
 const SENS: { v: SensOuverture; t: string }[] = [
   { v: 'gauche', t: 'Porte, charnière à gauche' }, { v: 'droite', t: 'Porte, charnière à droite' }, { v: 'haut', t: 'S’ouvre vers le haut' },
-  { v: 'bas', t: 'S’ouvre vers le bas' }, { v: 'tiroir', t: 'Tiroir, glisse vers l’avant' },
+  { v: 'bas', t: 'S’ouvre vers le bas' }, { v: 'tiroir', t: 'Glisse vers l’avant, comme un tiroir' }, { v: 'tiroirgauche', t: 'Glisse vers la gauche' },
+  { v: 'tiroirdroite', t: 'Glisse vers la droite' }, { v: 'tiroirarriere', t: 'Glisse vers l’arrière' },
 ]
+const VERS: { v: CoteBloc; t: string }[] = [{ v: 'avant', t: 'L’avant' }, { v: 'arriere', t: 'L’arrière' }, { v: 'gauche', t: 'La gauche' }, { v: 'droite', t: 'La droite' }]
 
 /** Rend mobiles les pièces choisies : elles s'ouvriront ensemble. */
 function OuvertureChoisie() {
@@ -239,21 +241,30 @@ function OuvertureChoisie() {
   const o = m.ouvertures?.find((x) => x.etapes.some((e) => e.pieces.some((id) => selection.includes(id))))
   const retirer = (x: Meuble) => x.ouvertures?.filter((y) => y.id !== o?.id) ?? []
   const libre = (x: Meuble) => detacher(x)
+  const e = o?.etapes.length === 1 ? o.etapes[0] : undefined, peigne = o?.genre === 'lit'
+  const changer = (f: (y: Ouverture) => Ouverture) => modifierAtelier((x) => ({ ...libre(x), ouvertures: x.ouvertures!.map((y) => (y.id === o!.id ? f(y) : y)) }))
+  // Une latte qui sort trop loin ne repose plus sur rien.
+  const lattes = e && peigne ? m.pieces.filter((p) => e.pieces.includes(p.id) && p.taille[e.axe] > 1.5 * p.taille[2 - e.axe] && p.taille[e.axe] > p.taille[1]) : []
+  const max = lattes.length ? Math.floor(Math.min(...lattes.map((p) => p.taille[e!.axe])) - APPUI_PEIGNE) : 3000
   return <Section titre="Ouverture">
     {o ? <>
       <Texte nom="S’ouvre avec" valeur={o.nom} surChange={(nom) => modifierAtelier((x) => ({ ...libre(x), ouvertures: x.ouvertures!.map((y) => (y.id === o.id ? { ...y, nom } : y)) }))} />
+      {e?.type === 'glisser' && e.axe !== 1 && <Choix nom="Glisse vers" valeur={faceDe(m, o)} options={peigne ? VERS.filter((v) => (v.v === 'avant' || v.v === 'arriere') === (e.axe === 2)) : VERS} surChange={(v) => changer((y) => glisserVers(y, v))} />}
+      {e?.type === 'glisser' && <Cote nom="Distance" valeur={Math.abs(e.valeur)} min={10} max={max} raisonMax={peigne ? `les lattes doivent garder ${APPUI_PEIGNE} mm d’appui` : undefined} surChange={(v) => changer((y) => reglerCourse(y, v))} />}
+      {e?.type === 'tourner' && <Cote nom="Angle" valeur={Math.abs(e.valeur)} unite="°" pas={5} min={5} max={180} surChange={(v) => changer((y) => reglerCourse(y, v))} />}
       <div className="actions">
         <button onClick={() => selectionnerPieces([...new Set(o.etapes.flatMap((e) => e.pieces))])}>Choisir toutes ses pièces</button>
         <button onClick={() => modifierAtelier((x) => ({ ...libre(x), ouvertures: retirer(x) }))}>Ne plus l’ouvrir</button>
       </div>
     </> : <>
-      <Choix nom="Ces pièces" valeur="" options={[{ v: '', t: 'Restent fixes' }, ...SENS]} surChange={(sens) => {
+      <Choix nom="Ces pièces" valeur="" options={[{ v: '', t: 'Restent fixes' }, ...SENS, { v: 'peigne', t: 'Lit peigne, une latte sur deux coulisse' }]} surChange={(sens) => {
         if (!sens) return
         const pieces = selectionActuelle()
-        const u = ouvertureSimple(pieces, sens as SensOuverture, pieces.length === 1 ? pieces[0].nom : undefined)
+        const u = sens === 'peigne' ? peigneSimple(pieces) : ouvertureSimple(pieces, sens as SensOuverture, pieces.length === 1 ? pieces[0].nom : undefined)
+        if (typeof u === 'string') return dire(u, true)
         modifierAtelier((x) => ({ ...libre(x), ouvertures: [...(x.ouvertures ?? []), u] }))
       }} />
-      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Le curseur « Ouvrir » en haut montre le résultat.</p>
+      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Pour un lit peigne, choisis toutes les lattes, plus la traverse et les pieds qui doivent sortir avec elles. Le curseur « Ouvrir » en haut montre le résultat.</p>
     </>}
   </Section>
 }

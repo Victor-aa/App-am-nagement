@@ -300,7 +300,8 @@ export class Poignees {
     const v = t.bouge ? this.valeur(e) : null
     this.abandonner()
     if (v !== null) this.surPrise(t.p.prise, v, true, e)
-    return true
+    // Sans mouvement, le clic vaut pour ce qu'il y a dessous.
+    return v !== null
   }
   /** Lâche la poignée sans rien appliquer. */
   abandonner() {

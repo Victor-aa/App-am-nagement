@@ -175,6 +175,17 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .cote.bulle.refus { background: var(--danger); color: var(--carte); }
 .gestes { position: absolute; left: 12px; top: 50%; translate: 0 -50%; flex-direction: column; align-items: stretch; z-index: 1; }
 .gestes button { display: flex; align-items: center; justify-content: flex-start; gap: 7px; } .gestes kbd { margin-left: auto; }
+.bulle-zone { position: absolute; left: 0; top: 0; z-index: 3; width: 344px; background: var(--carte); border-radius: 16px; box-shadow: var(--ombre-forte); padding: 10px 12px 12px; display: grid; gap: 10px; }
+.bulle-zone header { display: flex; align-items: center; gap: 8px; } .bulle-zone header span { color: var(--encre2); font-size: 13px; } .bulle-zone header .icone { margin-left: auto; width: 28px; height: 28px; }
+.bulle-zone h4 { font-size: 13px; font-weight: 600; }
+.bulle-zone svg { flex: none; }
+.choix-zone { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.choix-zone button { flex-direction: column; gap: 3px; padding: 7px 2px 6px; border-color: transparent; background: var(--creux); font-size: 12px; line-height: 1.2; }
+.choix-zone button svg { width: 32px; height: 28px; }
+.choix-zone button[aria-pressed=true] { background: var(--sapin-clair); color: var(--sapin); font-weight: 600; }
+.choix-zone button.non { opacity: .45; }
+.bulle-zone .puces button svg { width: 15px; height: 15px; }
+.bulle-zone .principal svg { width: 20px; height: 18px; }
 .outils { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; pointer-events: none; z-index: 2; }
 .groupe { gap: 2px; display: flex; align-items: center; background: var(--carte); border-radius: 12px; padding: 4px; pointer-events: auto; box-shadow: var(--ombre); }
 .groupe button { border: 0; background: none; padding: 6px 11px; border-radius: 8px; }
