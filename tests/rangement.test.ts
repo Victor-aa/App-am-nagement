@@ -54,6 +54,14 @@ describe('volume de rangement', () => {
     expect(bilan([pose(faire('bloc', { bloc: { dessus: 'couvercle' } }))]).parGenre.ferme).toBeGreaterThan(200)
   })
 
+  it('mesure pareil un tiroir qui sort vers l’avant, l’arrière ou un côté', () => {
+    const t = (face: 'avant' | 'arriere' | 'gauche' | 'droite', genre: GenreZone) => bilan([pose(faire('bloc', { taille: [900, 400, 900], bloc: { faces: { [face]: { id: face, genre } } } }))]).parGenre.tiroir
+    for (const genre of ['tiroir', 'long'] as const) {
+      expect(t('avant', genre)).toBeGreaterThan(90)
+      for (const face of ['arriere', 'gauche', 'droite'] as const) expect(t(face, genre), `${face} ${genre}`).toBe(t('avant', genre))
+    }
+  })
+
   it('retire ce qui est posé dans un meuble, et le remet si on l’enlève', () => {
     const m = faire('bloc', { bloc: { faces: { avant: { id: 'avant', genre: 'vide' } } } }), boite = faire('eqeau')
     const vide = bilan([pose(m)]).total, avec = bilan([pose(m), pose(boite, { id: 'b', pos: [0, 15, 0] })]).total
