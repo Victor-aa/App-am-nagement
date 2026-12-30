@@ -14,6 +14,7 @@ const MATERIAUX: Record<string, { prix: number; source: string; note?: string }>
   peuplier10: { prix: 72.03, source: PERIGORD },
   peuplier5: { prix: 44.78, source: PERIGORD },
   bouleau15: { prix: 167.35, source: 'https://www.smbois.com/p/contreplaque-bouleau-15-mm', note: 'taxe non précisée par le vendeur' },
+  bouleau21: { prix: 218.49, source: 'https://www.smbois.com/p/contreplaque-bouleau-21mm', note: 'taxe non précisée par le vendeur' },
   bouleau12: { prix: 144.72, source: 'https://www.smbois.com/p/contreplaque-bouleau-12mm', note: 'taxe non précisée par le vendeur' },
   okoume15: { prix: 109.91, source: 'https://www.perigordbois.fr/okoume/889-contreplaque-okoume-standard-2500x1220x15-mm-232.html' },
   mdf16: { prix: 49.9, source: 'https://www.leroymerlin.fr/produits/panneau-mdf-naturel-ep-18-mm-x-l-250-x-l-122-cm-69130586.html', note: 'relevé en 18 mm' },

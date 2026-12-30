@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { Vector3 } from 'three'
+import { Matrix3, Vector3 } from 'three'
+import { OBB } from 'three/addons/math/OBB.js'
 import { describe, expect, it } from 'vitest'
 import { adaptation, instanceReelle } from '../src/modele/adaptation'
 import { controler, largeurA, largeurPour, matriceInstance, matricePiece } from '../src/modele/controles'
@@ -8,7 +9,7 @@ import { sommets } from '../src/modele/formes'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, MODELES } from '../src/modele/meublesPrets'
 import { mouvements, toutOuvert } from '../src/modele/ouvertures'
-import type { Instance, Meuble, V3, Vehicule } from '../src/modele/types'
+import type { Instance, Meuble, Piece, V3, Vehicule } from '../src/modele/types'
 import { calculerPlans } from '../src/optim/plan'
 
 const catalogue = (JSON.parse(readFileSync('public/vehicules/catalogue.json', 'utf8')) as { vehicules: Vehicule[] }).vehicules
@@ -22,6 +23,8 @@ function plaquer(meuble: Meuble, v: Vehicule, rotY = 270, z = 0, y = 0, jeu = 5)
   return { ...i, pos: [Math.max(0, largeurPour(i, y, v) / 2 - demi), y, z] }
 }
 const placer = (meuble: Meuble, v: Vehicule) => Math.max(0, Math.min(v.chargement.hauteur - meuble.taille[1], 0))
+
+const volume = (p: Piece) => { const m = matricePiece(p); return new OBB(new Vector3().setFromMatrixPosition(m), new Vector3(...p.taille).multiplyScalar(0.5).subScalar(0.6), new Matrix3().setFromMatrix4(m)) }
 
 describe('adapter à la paroi', () => {
   for (const v of [kangoo, catalogue.find((x) => x.id === 'fiat-ducato-l2h2')!])
@@ -52,6 +55,8 @@ describe('adapter à la paroi', () => {
           }
           for (let j = 0; j < b.pieces.length; j++) for (let k = j + 1; k < b.pieces.length; k++) {
             const p = b.pieces[j], q = b.pieces[k]
+            // Une pièce inclinée se compare avec sa vraie forme.
+            if (p.rot.some(Boolean) || q.rot.some(Boolean)) { expect(volume(p).intersectsOBB(volume(q)), `${p.nom} et ${q.nom}`).toBe(false); continue }
             const commun = [0, 1, 2].every((x) => Math.min(p.pos[x] + p.taille[x], q.pos[x] + q.taille[x]) - Math.max(p.pos[x], q.pos[x]) > 0.8)
             expect(commun, `${p.nom} et ${q.nom}`).toBe(false)
           }
