@@ -279,6 +279,9 @@ export interface ReglagesEauGaz {
 export type Corps = 'homme' | 'femme'
 export type Posture = 'debout' | 'assis' | 'allonge'
 
+/** Mesures d'une personne. */
+export type Gabarit = Pick<Personnage, 'corps' | 'taille' | 'buste'>
+
 /** Personne à taille réelle, posée dans le van pour vérifier la place. Elle ne compte ni dans le poids ni dans les achats. */
 export interface Personnage {
   id: string
@@ -286,6 +289,8 @@ export interface Personnage {
   corps: Corps
   /** Pieds nus, en mm. */
   taille: number
+  /** Hauteur assise, de l'assise au sommet du crâne, en mm. Absente : celle d'une personne moyenne de cette taille. */
+  buste?: number
   posture: Posture
   /** Debout : entre les pieds. Assis : sous le bassin, à hauteur du siège. Allongé : milieu du corps, à hauteur du matelas. */
   pos: V3

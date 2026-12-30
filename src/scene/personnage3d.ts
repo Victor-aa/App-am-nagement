@@ -1,7 +1,7 @@
 // Personnages : deux corps habillés (MakeHuman, CC0) mis en posture d'après le squelette de modele/personnage.ts.
 import * as THREE from 'three'
 import { numeroOs, poser, reposDe, type Pose } from '../modele/personnage'
-import type { Corps, Posture } from '../modele/types'
+import type { Corps, Gabarit, Posture } from '../modele/types'
 import { lireGLB } from './vehicule3d'
 
 /** Une pièce du corps au repos, en mm, avec les os qui l'entraînent. */
@@ -51,13 +51,14 @@ export function modelePersonnage(corps: Corps) {
 function deformer(m: Morceau, pose: Pose, repos: THREE.Vector3[]): THREE.BufferGeometry {
   const g = m.geometrie.clone(), P = g.getAttribute('position') as THREE.BufferAttribute, N = g.getAttribute('normal') as THREE.BufferAttribute
   const p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3(), sp = new THREE.Vector3(), sn = new THREE.Vector3()
+  const e = pose.etire.map((h) => new THREE.Vector3(pose.echelle, pose.echelle * h, pose.echelle))
   for (let i = 0; i < P.count; i++) {
     p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i); sp.set(0, 0, 0); sn.set(0, 0, 0)
     for (let k = i * 4; k < i * 4 + 4; k++) {
       const w = m.poids[k], o = m.os[k]
       if (!w) continue
-      sp.addScaledVector(q.copy(p).sub(repos[o]).multiplyScalar(pose.echelle).applyQuaternion(pose.tourne[o]).add(pose.place[o]), w)
-      sn.addScaledVector(q.copy(n).applyQuaternion(pose.tourne[o]), w)
+      sp.addScaledVector(q.copy(p).sub(repos[o]).multiply(e[o]).applyQuaternion(pose.tourne[o]).add(pose.place[o]), w)
+      sn.addScaledVector(q.copy(n).setY(n.y / pose.etire[o]).applyQuaternion(pose.tourne[o]), w)
     }
     P.setXYZ(i, sp.x, sp.y, sp.z)
     sn.normalize()
@@ -67,14 +68,14 @@ function deformer(m: Morceau, pose: Pose, repos: THREE.Vector3[]): THREE.BufferG
 }
 
 /** Personnage complet, en mm, origine selon sa posture. */
-export async function groupePersonnage(corps: Corps, taille: number, posture: Posture, assise: number): Promise<THREE.Group> {
-  const morceaux = await modelePersonnage(corps), pose = poser(corps, taille, posture, assise), repos = reposDe(corps), g = new THREE.Group()
+export async function groupePersonnage(g: Gabarit, posture: Posture, assise: number): Promise<THREE.Group> {
+  const morceaux = await modelePersonnage(g.corps), pose = poser(g, posture, assise), repos = reposDe(g.corps), groupe = new THREE.Group()
   for (const m of morceaux) {
     // En chaussures debout et assis, pieds nus au lit.
     if (m.nom === (posture === 'allonge' ? 'chaussures' : 'pieds')) continue
     const mesh = new THREE.Mesh(deformer(m, pose, repos), m.matiere)
     mesh.name = m.nom
-    g.add(mesh)
+    groupe.add(mesh)
   }
-  return g
+  return groupe
 }
