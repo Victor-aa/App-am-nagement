@@ -1,5 +1,6 @@
 // Vérification du projet : une seule liste, qui réunit les contrôles de placement, de passage, de gaz, d'eau, d'électricité et de poids.
 import { instancesReelles, paroiEstimee } from './adaptation'
+import { bilanAir } from './aeration'
 import { cablage } from './cablage'
 import { auMoment, couchages, pointsPieces } from './comparaison'
 import { controler, largeurA } from './controles'
@@ -296,6 +297,29 @@ function surLeFeu(l: Instance[], v: Vehicule): Constat[] {
   }))
 }
 
+/** Appareils à compresseur dont les grilles manquent de place, ou enfermés sans sortie d'air. */
+function airAutour(p: Projet): Constat[] {
+  return p.instances.flatMap((i): Constat[] => {
+    const b = bilanAir(p, i.id)
+    if (!b) return []
+    const { mini, conseil, source } = b.aeration, res: Constat[] = []
+    // Sous le centimètre, on arrondit vers le bas : 4,6 cm ne font pas 5.
+    const dire = (l: typeof b.espaces) => liste(l.map((e) => `${Math.floor(e.libre / 10)} cm ${e.grille.nom === 'Derrière' ? 'derrière' : `du ${e.grille.nom.toLowerCase()}`}`))
+    const trop = b.espaces.filter((e) => e.libre < mini), juste = b.espaces.filter((e) => e.libre < conseil)
+    const aide = `${i.dans ? 'Décale l’appareil dans son tiroir, ou agrandis le tiroir' : 'Écarte l’appareil de ce qui le serre'}. Le bouton « Laisser la place pour l’air » de ses réglages cherche une place. Sans air, le compresseur chauffe et consomme plus.`
+    if (juste.length) res.push({
+      cle: `aeration|${i.id}`, theme: 'place', niveau: trop.length ? 'attention' : 'conseil', instance: i.id, aide, estime: source,
+      texte: trop.length ? `« ${i.meuble.nom} » manque d’air : ${dire(trop)}, au lieu de ${cm(mini)} au moins.` : `« ${i.meuble.nom} » a juste assez d’air : ${dire(juste)}. Vise ${cm(conseil)}.`,
+    })
+    if (b.ferme) res.push({
+      cle: `aeration|ferme|${i.id}`, theme: 'place', niveau: 'attention', instance: i.id, estime: source,
+      texte: `Autour de « ${i.meuble.nom} », l’air chaud du compresseur n’a pas de sortie${i.dans ? ' : le tiroir est fermé de tous les côtés' : ''}.`,
+      aide: 'Perce une entrée d’air en bas et une sortie en haut dans le meuble, près du compresseur, ou ajoute un petit ventilateur 12 V. L’application tient compte des découpes que tu fais dans l’atelier.',
+    })
+    return res
+  })
+}
+
 /* Eau, électricité, poids */
 
 function eau(p: Projet): Constat[] {
@@ -338,7 +362,7 @@ function cables(p: Projet): Constat[] {
 const solidite = (p: Projet): Constat[] => verifierSolidite(p).map((c) => ({ ...c, texte: `${nomDe(p.instances, c.instance!)} : ${c.texte}` }))
 
 /** Contrôles réunis dans la liste. Pour en ajouter un : une fonction `(p: Projet) => Constat[]`, et une ligne ici. */
-export const SOURCES: ((p: Projet) => Constat[])[] = [place, issues, acces, solidite, gazEtAir, eau, reservesEauGaz, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), cables, poids, verifierDehors]
+export const SOURCES: ((p: Projet) => Constat[])[] = [place, airAutour, issues, acces, solidite, gazEtAir, eau, reservesEauGaz, (p) => repris('electricite', bilanElectrique(p).alertes, 'Consommations estimées tant que tu ne les as pas réglées.'), cables, poids, verifierDehors]
 
 const ORDRE: Record<Niveau, number> = { grave: 0, attention: 1, conseil: 2 }
 let dernier: { p: Projet; l: Constat[] } | null = null

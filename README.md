@@ -74,6 +74,8 @@ Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources son
 
 Les équipements extérieurs portent `toit` ou `flanc` dans `src/modele/equipements.ts`. Leur place et leurs contrôles sont dans `src/modele/exterieur.ts`, leurs dessins dans `src/scene/dessins-dehors.ts`, leur pose sur la carrosserie dans `src/scene/dehors3d.ts` et la découpe dans `src/scene/coupe.ts` (12 ouvertures au plus à l'image).
 
+La place à garder pour l’air des appareils à compresseur vient du champ `aeration` de leur modèle (grilles, distances, source) ; `src/modele/aeration.ts` cherche ce qui la gêne.
+
 Le calcul de solidité est dans `src/modele/solidite.ts` (appuis lus dans la géométrie, charges, seuils), la flexion dans `src/modele/flexion.ts`, les valeurs des bois et leurs sources dans `src/modele/resistance.ts`. Un nouveau matériau de base doit y être reconnu à son nom.
 
 Toutes les longueurs sont en millimètres. Le format du catalogue est décrit par le type `Vehicule` dans `src/modele/types.ts`.

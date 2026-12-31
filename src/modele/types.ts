@@ -40,6 +40,11 @@ export interface Decoupe {
   h: number
 }
 
+/** Face d'un appareil qui doit respirer, dans le repère du meuble. Sur son axe, min et max sont égaux : c'est le plan de la grille. */
+export interface Grille { nom: string; axe: 0 | 2; signe: 1 | -1; min: V3; max: V3 }
+/** Place à garder libre devant les grilles d'un appareil : en dessous de `mini` il chauffe, à `conseil` il est à l'aise (mm). */
+export interface Aeration { grilles: Grille[]; mini: number; conseil: number; source: string }
+
 export type GenrePiece = 'panneau' | 'barre' | 'equipement'
 
 export interface Piece {

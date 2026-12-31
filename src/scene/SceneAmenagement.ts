@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { instanceReelle } from '../modele/adaptation'
+import { espacesAir, zoneAir } from '../modele/aeration'
 import { AIMANT, boiteInstance, coller, collerAngle, collerHauteur, collerTaille, croise, placeApres, proportions, voisinsDe, type Boite, type Repere } from '../modele/aimants'
 import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../modele/controles'
 import { dehors, faceDe, rangerDehors } from '../modele/exterieur'
@@ -504,9 +505,27 @@ export class SceneAmenagement {
     this.contour.updateMatrixWorld = () => { this.contour.matrixWorld.copy(this.contour.matrix) }
     this.poignees.montrer(this.interieur ? null : t, m, this.prisesDe(i))
     if (this.avecCotes && !this.interieur) this.lignes.add(...cotesBoite(t, m, 70), ...(surLeVan || i.dans ? [] : this.ecarts(i)))
+    if (!this.interieur) this.montrerAir(i, m)
     const z = this.zoneChoisie(i)
     if (z) this.lignes.add(this.plaque(i, z, 0.28))
     this.vue.demander()
+  }
+
+  /** Place à garder libre pour l'air devant les grilles : bleue si elle l'est, rouge si quelque chose la prend. */
+  private montrerAir(i: Instance, m: THREE.Matrix4) {
+    const air = espacesAir(this.projet!, i)
+    if (!air) return
+    for (const { grille, libre } of air.espaces) {
+      const { min, max } = zoneAir(grille, air.aeration.conseil), couleur = libre < air.aeration.mini ? '#c8372d' : libre < air.aeration.conseil ? '#d98a1f' : '#2f8fc4'
+      const g = new THREE.BoxGeometry(...(max.map((x, k) => x - min[k]) as V3))
+      g.translate(...(max.map((x, k) => (x + min[k]) / 2) as V3))
+      g.applyMatrix4(m)
+      const boite = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false }))
+      const bords = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: couleur, transparent: true, depthTest: false }))
+      boite.renderOrder = 11
+      bords.renderOrder = 12
+      this.lignes.add(boite, bords)
+    }
   }
 
   private estBloc = (id: string | null) => this.projet?.instances.find((x) => x.id === id)?.meuble.modele === 'bloc'
