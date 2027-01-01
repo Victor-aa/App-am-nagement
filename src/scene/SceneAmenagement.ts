@@ -16,6 +16,7 @@ import { deposer, suivre, tiroirSous } from '../modele/tiroirs'
 import { ombreContact } from './eclairage'
 import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Exterieur } from './dehors3d'
+import { Metre } from './Metre'
 import { groupePersonnage } from './personnage3d'
 import { Poignees, type Prise } from './Poignees'
 import { Portes, type Porte } from './portes3d'
@@ -55,6 +56,7 @@ const MUETS: Rappels = {
 
 export class SceneAmenagement {
   readonly vue: Vue3D
+  readonly metre: Metre
   private rappels: Rappels
   private projet: Projet | null = null
   private selection: string | null = null
@@ -101,6 +103,10 @@ export class SceneAmenagement {
       return c ? new THREE.Box3(new THREE.Vector3(-c.largeur / 2 + 120, 100, -c.longueur / 2 - 1800), new THREE.Vector3(c.largeur / 2 - 120, c.hauteur, c.longueur / 2 + 250)) : null
     }
     this.poignees = new Poignees(this.vue)
+    this.metre = new Metre(this.vue, {
+      objets: () => [...this.groupes.values(), ...this.gens.values()].filter((g) => g.groupe.visible).map((g) => ({ groupe: g.groupe, dehors: 'meuble' in g && dehors(g.meuble), personnage: !('meuble' in g) })),
+      tole: () => (this.mode === 'pleine' && !this.interieur && this.carrosserie ? this.carrosserie.distance(this.vue.lanceur) : Infinity),
+    })
     this.vue.scene.add(this.volume, this.lignes, this.contour, this.colles, this.survol)
     Object.assign(this.contour.material as THREE.LineBasicMaterial, { depthTest: false, transparent: true })
     this.contour.visible = false
@@ -119,6 +125,7 @@ export class SceneAmenagement {
     el.addEventListener('pointercancel', this.renoncer)
     addEventListener('keydown', this.touche, true)
     el.addEventListener('dblclick', (e) => {
+      if (this.metre.actif) return
       clearTimeout(this.bascule)
       const id = this.instanceSous(e)
       const devant = this.vue.lanceur.intersectObjects(this.prises, true)[0]?.distance ?? Infinity
@@ -274,6 +281,7 @@ export class SceneAmenagement {
   }
 
   regarder(vue: NomVue) {
+    this.metre.changerVue()
     this.interieur = vue === 'interieur'
     this.retirees = '?'
     const c = this.projet?.vehicule.chargement
@@ -321,7 +329,9 @@ export class SceneAmenagement {
   }
 
   synchroniser(projet: Projet, selection: string | null, zone: SceneAmenagement['zone'] = null) {
+    const avant = this.projet
     this.projet = projet
+    if (avant?.instances !== projet.instances || avant.vehicule !== projet.vehicule || avant.personnages !== projet.personnages) this.metre.changer(projet.vehicule)
     this.zone = zone
     this.survoler(null)
     if (this.selection !== selection) { this.selection = selection; this.retirees = '?' }
@@ -637,6 +647,7 @@ export class SceneAmenagement {
     if (e.button !== 0 || !this.projet) return
     const el = this.vue.rendu.domElement
     this.survoler(null)
+    if (this.metre.actif) { this.clic = { x: e.clientX, y: e.clientY, id: null }; return }
     if (this.poignees.saisir(e)) {
       el.setPointerCapture(e.pointerId)
       const { id, piece } = this.cibleSous(e)
@@ -665,6 +676,7 @@ export class SceneAmenagement {
   }
 
   private mouvement = (e: PointerEvent) => {
+    if (this.metre.actif) { if (!e.buttons) this.metre.survoler(e); return }
     if (this.poignees.bouger(e)) return
     const g = this.glisse
     if (!g && !e.buttons && this.projet?.instances.some((i) => i.meuble.modele === 'bloc')) {
@@ -803,6 +815,11 @@ export class SceneAmenagement {
   }
 
   private relache = (e: PointerEvent) => {
+    if (this.metre.actif) {
+      if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) this.metre.cliquer(e)
+      this.clic = null
+      return
+    }
     if (this.poignees.lacher(e)) return
     const g = this.glisse
     this.glisse = null
@@ -894,5 +911,5 @@ export class SceneAmenagement {
     return p ? [p.x, p.z] : null
   }
 
-  detruire() { removeEventListener('keydown', this.touche, true); clearTimeout(this.bascule); cancelAnimationFrame(this.animation); this.portes?.arreter(); this.vue.detruire() }
+  detruire() { removeEventListener('keydown', this.touche, true); clearTimeout(this.bascule); cancelAnimationFrame(this.animation); this.portes?.arreter(); this.metre.detruire(); this.vue.detruire() }
 }
