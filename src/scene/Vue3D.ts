@@ -41,6 +41,8 @@ export class Vue3D {
   private cible = new THREE.Box3(new THREE.Vector3(-1000, 0, -1000), new THREE.Vector3(1000, 1000, 1000))
   readonly conteneur: HTMLElement
   detruit = false
+  /** Garde tout le sujet à l'écran quand la fenêtre change de forme : volet ouvert, téléphone tourné. */
+  suivreForme = false
   private arreterTheme: () => void
 
   constructor(conteneur: HTMLElement) {
@@ -62,10 +64,19 @@ export class Vue3D {
     this.orbite.zoomToCursor = true
     this.orbite.addEventListener('change', () => this.demander())
     this.deplacement = new Deplacement(this)
+    // Les commandes de vue doivent connaître le premier doigt, même s'il tient un meuble : un second doigt zoome alors sans saut.
+    const el = this.rendu.domElement
+    el.addEventListener('pointerdown', () => { if (this.tenue) this.orbite.enabled = false })
+    el.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch' && !this.orbite.enabled) (this.orbite as unknown as { _trackPointer?: (e: PointerEvent) => void })._trackPointer?.(e) })
     this.observateur = new ResizeObserver(() => this.redimensionner())
     this.observateur.observe(conteneur)
     this.redimensionner()
   }
+
+  private tenue = false
+  /** Un geste tient un objet : la vue ne bouge plus. */
+  tenir(e: PointerEvent) { if (e.pointerType === 'touch') this.tenue = true; else this.orbite.enabled = false }
+  lacher() { this.tenue = false; this.orbite.enabled = true }
 
   private teinter() {
     this.scene.background = new THREE.Color(couleur('--vue'))
@@ -103,15 +114,25 @@ export class Vue3D {
   private redimensionner() {
     const { clientWidth: l, clientHeight: h } = this.conteneur
     if (!l || !h) return
+    const avant = this.perspective.aspect, forme = l / h
     this.rendu.setSize(l, h)
     this.etiquettes.setSize(l, h)
     for (const c of [this.perspective, this.interieure]) { c.aspect = l / h; c.updateProjectionMatrix() }
-    const demi = (this.ortho.top - this.ortho.bottom) / 2
-    this.ortho.left = (-demi * l) / h
-    this.ortho.right = (demi * l) / h
+    let demi = (this.ortho.top - this.ortho.bottom) / 2
+    if (this.suivreForme && avant !== forme) {
+      const [L, H] = this.cadrage
+      if (this.camera === this.ortho) demi *= Math.max(H, L / forme) / Math.max(H, L / avant)
+      else if (this.camera === this.perspective) this.perspective.position.sub(this.orbite.target).multiplyScalar(this.demiAngle(avant) / this.demiAngle(forme)).add(this.orbite.target)
+    }
+    Object.assign(this.ortho, { top: demi, bottom: -demi, left: -demi * forme, right: demi * forme })
     this.ortho.updateProjectionMatrix()
     this.demander()
   }
+
+  /** Largeur et hauteur à montrer, en vue de face. */
+  private cadrage = [1, 1]
+  /** Sinus du plus petit demi-angle de vue, en largeur ou en hauteur. */
+  private demiAngle(aspect: number) { const a = (this.perspective.fov * Math.PI) / 360; return Math.sin(Math.min(a, Math.atan(Math.tan(a) * aspect))) }
 
   viser(boite: THREE.Box3) { this.cible.copy(boite) }
 
@@ -124,13 +145,13 @@ export class Vue3D {
     if (vue === 'perspective') {
       this.camera = this.perspective
       const rayon = taille.length() / 2
-      const fov = (this.perspective.fov * Math.PI) / 360
-      const d = (rayon / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * aspect)))) * 0.98
+      const d = (rayon / this.demiAngle(aspect)) * 0.98
       this.camera.position.copy(depuis).normalize().multiplyScalar(d).add(centre)
     } else {
       this.camera = this.ortho
       const dir = DIRECTIONS[vue]
       const [l, h] = vue === 'dessus' ? [taille.z, taille.x] : vue === 'gauche' || vue === 'droite' ? [taille.z, taille.y] : [taille.x, taille.y]
+      this.cadrage = [l, h]
       const demi = Math.max(h, l / aspect) * 0.62
       Object.assign(this.ortho, { top: demi, bottom: -demi, left: -demi * aspect, right: demi * aspect, zoom: 1 })
       this.camera.position.copy(dir).multiplyScalar(8000).add(centre)

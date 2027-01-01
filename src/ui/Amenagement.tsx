@@ -24,6 +24,8 @@ import { SceneAmenagement, type Geste } from '../scene/SceneAmenagement'
 import type { Porte } from '../scene/portes3d'
 import { PAROIS, type ModeCarrosserie, type Paroi } from '../scene/vehicule3d'
 import type { NomVue } from '../scene/Vue3D'
+import { tactile } from '../scene/doigt'
+import { BarreVolets } from './BarreVolets'
 import { BulleZone, FacadesBloc, useZone } from './Bloc'
 import { Choix, Cote, cotesPermises, dansUnChamp, insecables, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 import { ResumeEauGaz } from './EauGaz'
@@ -31,6 +33,7 @@ import { ResumeElectricite } from './Electricite'
 import { InspecteurPersonnage, ResumePersonnages } from './Personnages'
 import { ResumeHabillage } from './Habillage'
 import { ResumeHomologation } from './Homologation'
+import { Marche } from './Marche'
 import { Metre } from './Metre'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
@@ -39,6 +42,7 @@ import { SoliditeInstance } from './Solidite'
 import { nomVehicule, Vehicules } from './Vehicules'
 import { taillerJusquA } from './tailler'
 import { ResumeVerification } from './Verification'
+import { ouvrirVolet, useVolet } from './volet'
 
 const VUES: { v: NomVue; t: string }[] = [
   { v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'exterieur', t: 'Extérieur' }, { v: 'dessus', t: 'Dessus' }, { v: 'gauche', t: 'Gauche' }, { v: 'droite', t: 'Droite' }, { v: 'arriere', t: 'Arrière' },
@@ -78,6 +82,13 @@ export function Amenagement() {
   const [metre, setMetre] = useState(false)
   const [geste, setGeste] = useState<Geste>('deplacer')
   const v = projet.vehicule
+  const volet = useVolet((x) => x.volet)
+  const avantChoix = useRef(selection)
+  // Petit écran : un meuble vient d'être posé, ou ses réglages n'ont plus d'objet, on revient à la vue.
+  useEffect(() => {
+    if (volet === (selection ? 'gauche' : 'droite') && avantChoix.current !== selection) ouvrirVolet(null)
+    avantChoix.current = selection
+  }, [selection])
 
   useEffect(() => {
     // Limite atteinte en tirant sur une poignée, annoncée au relâchement.
@@ -97,6 +108,7 @@ export function Amenagement() {
       basculerPorte: (p) => setOuvertes((o) => ({ ...o, [p]: !o[p] })),
       basculer: (id, o) => { const i = useEtat.getState().projet.instances.find((x) => x.id === id); if (i) ouvrir({ [id]: { [o]: (i.ouvert?.[o] ?? 0) > 0.5 ? 0 : 1 } }) },
     }))
+    s.vue.suivreForme = true
     return () => { scene.current = null; s.detruire() }
   }, [])
 
@@ -214,7 +226,7 @@ export function Amenagement() {
   const unOuvert = projet.instances.some((i) => i.meuble.ouvertures?.some((o) => estOuvert(i, o)))
 
   return (
-    <main className="trois">
+    <main className="trois" data-volet={volet ?? undefined}>
       <Bibliotheque />
       <div className="vue">
         <div className={metre ? 'toile au-metre' : 'toile'} ref={hote}
@@ -237,14 +249,14 @@ export function Amenagement() {
             </Volet>
             <button data-guide="images" onClick={() => setPhotos(true)} title="De belles images de ton van, à enregistrer et à partager"><Camera />Images</button>
           </div>
-          {bloc && !partie && vue !== 'interieur' && !main && <p className="astuce haute">Tire une face pour donner sa taille au bloc. Clique sur une façade pour y mettre un tiroir ou un placard.</p>}
+          {bloc && !partie && vue !== 'interieur' && !main && <p className="astuce haute">Tire une face pour donner sa taille au bloc. {tactile ? 'Touche' : 'Clique sur'} une façade pour y mettre un tiroir ou un placard.</p>}
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
         {instance && vue !== 'interieur' && !main && <div className="groupe gestes" role="group" aria-label="Avec la souris">
           {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => { gesteAuto.current = false; setGeste(x.v) }}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
         </div>}
         {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
-        {vue === 'interieur' && !main && !metre && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
+        {vue === 'interieur' && !main && !metre && (tactile ? <Marche marcher={(pas) => scene.current?.marcher(pas, 0)} /> : <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>)}
         {(presentes.length > 0 || ouvrables || v.banquette) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p)).map((p) => <button key={p} aria-pressed={ouvertes[p]} onClick={() => basculerPorte(p)}>{ouvertes[p] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p] ? 'Fermer' : 'Ouvrir'} {nomsPortes(projet.vehicule)[p].nom}</button>)}
           {v.banquette && <button aria-pressed={!!v.banquette.relevee} title={v.banquette.relevee ? 'Retrouver toute la longueur jusqu’aux sièges avant' : 'Garder les places arrière : seul le coffre reste à aménager'} onClick={() => changerBanquette(!v.banquette!.relevee)}><Armchair />{v.banquette.relevee ? 'Rabattre' : 'Relever'} la banquette</button>}
@@ -260,6 +272,13 @@ export function Amenagement() {
           </button>
         </div>
       </div>
+      <BarreVolets gauche="Meubles" droite={instance || personnage ? 'Réglages' : 'Mon van'}>
+        {instance && <>
+          <button aria-label="Tourner de 90°" onClick={() => tournerInstance(instance.id)}><RotateCw /></button>
+          <button aria-label="Dupliquer" onClick={() => dupliquerInstance(instance.id)}><Copy /></button>
+          <button className="danger" aria-label="Supprimer" onClick={() => supprimerInstance(instance.id)}><Trash2 /></button>
+        </>}
+      </BarreVolets>
       {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : personnage ? <InspecteurPersonnage key={personnage.id} p={personnage} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
       {photos && <Photos fermer={() => setPhotos(false)} />}
       {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
@@ -349,7 +368,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
     <aside className="panneau droite">
       <div className="defile">
         <Section titre="Aménagement">
-          {!projet.instances.length ? <p className="aide">Clique sur un meuble de la bibliothèque ou fais-le glisser dans le véhicule. Il se colle tout seul aux parois et aux autres meubles.</p> : <>
+          {!projet.instances.length ? <p className="aide">{tactile ? 'Touche un meuble de la bibliothèque pour le poser dans le véhicule.' : 'Clique sur un meuble de la bibliothèque ou fais-le glisser dans le véhicule.'} Il se colle tout seul aux parois et aux autres meubles.</p> : <>
             <ul className="liste">
               {reelles.map((i) => {
                 const n = alertes.filter((a) => a.instance === i.id).length
@@ -367,12 +386,16 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeElectricite />
         <ResumeEauGaz />
         <ResumeHomologation />
-        <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
+        {tactile ? <details className="section raccourcis"><summary>Gestes dans la vue 3D<ChevronDown /></summary>
+          <dl className="touches">
+            <dt>Un doigt</dt><dd>tourner autour du van</dd><dt>Deux doigts</dt><dd>zoomer et décaler la vue</dd><dt>Toucher</dt><dd>choisir un meuble ; toucher sa porte ou son tiroir l’ouvre</dd><dt>Glisser</dt><dd>déplacer le meuble déjà choisi, ou tirer une de ses poignées</dd>
+          </dl>
+        </details> : <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
             <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble ; en vue de côté, il monte et descend aussi</dd><dt>G</dt><dd>flèches et poignée pour déplacer et tourner</dd><dt>S</dt><dd>poignées de taille : une face, ou un coin pour tout agrandir ensemble</dd><dt>M</dt><dd>sortir ou ranger le mètre, pour mesurer dans le van</dd><dt>Maj</dt><dd>en glissant : garder une seule direction</dd><dt>Alt</dt><dd>en glissant : au millimètre, sans se coller</dd><dt>Échap</dt><dd>en glissant : annuler le geste</dd><dt>R</dt><dd>tourner de 90°</dd>
             <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj + flèches</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Clic</dt><dd>sur une façade de bloc : choisir ce qu’on y met ; un second clic l’ouvre</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
-        </details>
+        </details>}
       </div>
     </aside>
   )

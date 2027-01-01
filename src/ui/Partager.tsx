@@ -1,9 +1,10 @@
-import { Check, Copy, ExternalLink, FileDown } from 'lucide-react'
+import { Check, Copy, ExternalLink, FileDown, Send } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useEtat } from '../etat/etat'
 import { exporterProjet } from '../etat/fichiers'
 import { ecrireLien } from '../modele/partage'
 import { adresseVisite, enLigne } from '../plateforme'
+import { tactile } from '../scene/doigt'
 import { Fenetre } from './commun'
 
 /** Au-delà, certaines messageries coupent l'adresse. */
@@ -33,6 +34,7 @@ export function Partager({ fermer }: { fermer: () => void }) {
             <input readOnly aria-label="Lien de la visite" value={lien ?? 'Création du lien…'} onFocus={(e) => e.target.select()} />
             <button className="principal" disabled={!lien} onClick={() => void copier()}>{copie ? <Check /> : <Copy />}{copie ? 'Copié' : 'Copier le lien'}</button>
           </div>}
+          {tactile && lien && 'share' in navigator && <button onClick={() => void navigator.share({ title: projet.nom, url: lien }).catch(() => { /* envoi abandonné */ })}><Send />Envoyer à quelqu’un</button>}
           {enLigne && lien && <a className="lien" href={lien} target="_blank" rel="noreferrer"><ExternalLink />Voir la visite</a>}
           {projet.vehicule.perso && !projet.vehicule.maquette && <p className="aide">Ton modèle 3D importé est trop lourd pour un lien : une forme simplifiée, aux mêmes cotes, le remplacera.</p>}
           {lien && lien.length > LONG && <p className="aide">Ce lien est long, car ton projet contient des meubles dessinés par toi. Si une messagerie le coupe, envoie-le par e-mail ou envoie le fichier.</p>}

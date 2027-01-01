@@ -18,6 +18,7 @@ import { groupeMeuble, ouvrirGroupe, placerGroupe } from './pieces3d'
 import { Exterieur } from './dehors3d'
 import { Metre } from './Metre'
 import { groupePersonnage } from './personnage3d'
+import { secondDoigt, tremblement } from './doigt'
 import { Poignees, type Prise } from './Poignees'
 import { Portes, type Porte } from './portes3d'
 import { Carrosserie, modeleVehicule, paroisGenantes, type ModeCarrosserie, type Paroi } from './vehicule3d'
@@ -652,6 +653,7 @@ export class SceneAmenagement {
     if (e.button !== 0 || !this.projet) return
     const el = this.vue.rendu.domElement
     this.survoler(null)
+    if (secondDoigt(e)) { this.renoncer(); this.clic = null; return }
     if (this.metre.actif) { this.clic = { x: e.clientX, y: e.clientY, id: null }; return }
     if (this.poignees.saisir(e)) {
       el.setPointerCapture(e.pointerId)
@@ -663,8 +665,10 @@ export class SceneAmenagement {
     this.clic = { x: e.clientX, y: e.clientY, id, piece, zone: id ? this.zoneVisee(id, piece) : null }
     // À l'intérieur, glisser sert à tourner la tête.
     if (!id || this.interieur) return
+    // Au doigt, seul le meuble déjà choisi se déplace : sinon on le bousculerait en tournant autour du van.
+    if (e.pointerType === 'touch' && id !== this.selection) return
     const i = this.projet.instances.find((x) => x.id === id) ?? this.projet.personnages!.find((x) => x.id === id)!
-    this.vue.orbite.enabled = false
+    this.vue.tenir(e)
     el.setPointerCapture(e.pointerId)
     let plan: THREE.Plane
     const depart = 'meuble' in i ? this.vueDe(i).pos : i.pos, pos = new THREE.Vector3(...depart)
@@ -689,7 +693,7 @@ export class SceneAmenagement {
       this.survoler(z ? { i: this.projet.instances.find((i) => i.id === id)!, z } : null)
     }
     if (!g || !this.projet) return
-    if (!g.bouge && this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) return
+    if (!g.bouge && this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < tremblement(e)) return
     if (!g.bouge) { g.bouge = true; if (this.selection !== g.id) this.rappels.selection(g.id) }
     const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
     if (!p) return
@@ -815,22 +819,22 @@ export class SceneAmenagement {
     if (!this.glisse && !this.poignees.active) return
     this.poignees.abandonner()
     this.glisse = this.clic = null
-    this.vue.orbite.enabled = true
+    this.vue.lacher()
     if (this.projet) this.synchroniser(this.projet, this.selection, this.zone)
   }
 
   private relache = (e: PointerEvent) => {
     if (this.metre.actif) {
-      if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) this.metre.cliquer(e)
+      if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < tremblement(e)) this.metre.cliquer(e)
       this.clic = null
       return
     }
     if (this.poignees.lacher(e)) return
     const g = this.glisse
     this.glisse = null
-    this.vue.orbite.enabled = true
+    this.vue.lacher()
     if (g?.bouge) this.poser(() => (this.gens.has(g.id) ? this.rappels.deplacerPersonnage : this.rappels.deplacer)(g.id, g.pos))
-    else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) {
+    else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < tremblement(e)) {
       const { id, piece, zone } = this.clic
       if (id && zone) {
         // Premier clic : on choisit la façade. Second clic au même endroit : elle s'ouvre ou se ferme.

@@ -7,6 +7,7 @@ import { mouvements, toutOuvert } from '../modele/ouvertures'
 import { cotesBoite, mm } from './cotes'
 import { contenance, suivreVolume } from '../modele/contenance'
 import { meshPiece } from './pieces3d'
+import { secondDoigt, tactile, tremblement } from './doigt'
 import { Poignees, type Prise } from './Poignees'
 import { liberer, Vue3D } from './Vue3D'
 
@@ -44,6 +45,8 @@ export class SceneEditeur {
   private libre = false
   private appuiEn: { x: number; y: number } | null = null
   outil: Outil = 'deplacer'
+  /** Chaque appui ajoute ou retire une pièce du choix, comme avec Ctrl. */
+  plusieurs = false
   pas = 1
   avecCotes = true
   eclate = 0
@@ -62,7 +65,7 @@ export class SceneEditeur {
     this.poignees = new Poignees(this.vue)
     this.poignees.surPrise = this.tirer
     this.manip = new TransformControls(this.vue.camera, this.vue.rendu.domElement)
-    this.manip.setSize(0.8)
+    this.manip.setSize(tactile ? 1.1 : 0.8)
     this.vue.scene.add(this.manip.getHelper())
     this.vue.avantRendu.push(() => { this.manip.camera = this.vue.camera })
     this.manip.addEventListener('change', () => this.vue.demander())
@@ -75,6 +78,13 @@ export class SceneEditeur {
     const el = this.vue.rendu.domElement
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return
+      this.manip.enabled = !secondDoigt(e)
+      if (secondDoigt(e)) { this.renoncer(); this.appuiEn = null; return }
+      // Un doigt ne survole rien avant d'appuyer : on cherche maintenant l'axe visé.
+      if (e.pointerType === 'touch') {
+        const r = el.getBoundingClientRect()
+        this.manip.pointerHover({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2, button: 0 } as unknown as PointerEvent)
+      }
       if (!this.manip.axis && this.poignees.saisir(e)) { el.setPointerCapture(e.pointerId); return }
       this.appuiEn = this.manip.axis ? null : { x: e.clientX, y: e.clientY }
       if (this.appuiEn) this.prendre(e)
@@ -87,9 +97,9 @@ export class SceneEditeur {
       if (this.poignees.lacher(e) || this.deposer()) return
       const a = this.appuiEn
       this.appuiEn = null
-      if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 4) return
+      if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > tremblement(e)) return
       const t = this.vue.rayon(e).intersectObjects([...this.pieces.values()].map((p) => p.mesh), false)[0]
-      this.rappels.selection((t?.object.userData.piece as string) ?? null, e.shiftKey || e.ctrlKey)
+      this.rappels.selection((t?.object.userData.piece as string) ?? null, e.shiftKey || e.ctrlKey || this.plusieurs)
     })
   }
 
@@ -101,13 +111,13 @@ export class SceneEditeur {
     // Le geste reste dans le plan qui fait le plus face à la caméra.
     const d = this.vue.camera.getWorldDirection(new THREE.Vector3()).toArray().map(Math.abs), n = new THREE.Vector3().setComponent(d.indexOf(Math.max(...d)), 1)
     this.glisse = { plan: new THREE.Plane().setFromNormalAndCoplanarPoint(n, t.point), point: t.point.clone(), ancre: this.ancre.position.clone() }
-    this.vue.orbite.enabled = false
+    this.vue.tenir(e)
     this.vue.rendu.domElement.setPointerCapture(e.pointerId)
   }
 
   private glisser(e: PointerEvent) {
     const g = this.glisse, a = this.appuiEn
-    if (!g || (!this.depart && a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 4)) return
+    if (!g || (!this.depart && a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < tremblement(e))) return
     this.depart ??= { ancre: this.ancre.matrix.clone(), pieces: this.choisies() }
     const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
     if (!p) return
@@ -121,7 +131,7 @@ export class SceneEditeur {
   private deposer(): boolean {
     if (!this.glisse) return false
     this.glisse = null
-    this.vue.orbite.enabled = true
+    this.vue.lacher()
     if (!this.depart) return false
     this.finir()
     return true
@@ -146,7 +156,7 @@ export class SceneEditeur {
     this.poignees.abandonner()
     this.glisse = this.depart = this.provisoire = this.appuiEn = null
     if (this.manip.dragging) this.manip.dragging = false
-    this.vue.orbite.enabled = true
+    this.vue.lacher()
     this.oublier(this.meuble?.pieces ?? [])
     for (const p of this.meuble?.pieces ?? []) this.poser(p)
     this.appliquerEclate()

@@ -8,6 +8,8 @@ import { aRegler } from '../modele/verification'
 import { Fenetre, insecables } from './commun'
 import { A_AJOUTER, PARCOURS, VISITE } from './etapesGuide'
 import { placer, type Rect } from './placement'
+import { tactile } from '../scene/doigt'
+import { montrerVolet } from './volet'
 
 const essayer = (f: () => Promise<unknown>) => void f().catch((e) => { console.error(e); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) })
 const AVERTISSEMENT = 'Les cotes, les prix, les poids et la solidité sont des estimations ; la fixation des meubles au van n’est pas vérifiée. Mesure avant de couper, et fais vérifier l’électricité et le gaz par un professionnel.'
@@ -55,7 +57,7 @@ function Visite({ n }: { n: number }) {
     else setFait(true)
   }, [projet, onglet, selection])
   return (
-    <Bulle cibles={e.cibles} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection) || (!!e.resume && !!selection)}>
+    <Bulle cibles={e.cibles} titre={e.titre} texte={(tactile && e.doigt) || e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection) || (!!e.resume && !!selection)}>
       {fin ? <>
         <button onClick={quitterVisite}>Rester sur l’exemple</button>
         <button className="principal" onClick={() => { quitterVisite(); useGuide.setState({ creer: true }); essayer(allerAccueil) }}>Créer mon projet</button>
@@ -75,13 +77,13 @@ function Bulle({ cibles, titre, texte, rang, fait, fermer, preparer, ailleurs, c
 }) {
   const carte = useRef<HTMLElement>(null), cadre = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    let tour = 0, vue: Element | null = null
+    let tour = 0, vue: Element | null = null, cherchee: Element | null = null
     const suivre = () => {
       tour = requestAnimationFrame(suivre)
       const c = cibles?.map((s) => document.querySelector(s)).find((x) => x) ?? null
       // Une seule fois par cible : ensuite, la personne fait défiler comme elle veut.
-      if (c && c !== vue) c.scrollIntoView({ block: 'nearest' })
-      vue = c
+      if (c !== cherchee) { cherchee = c; if (c) montrerVolet(c) }
+      if (c && c !== vue && c.getClientRects().length) { c.scrollIntoView({ block: 'nearest' }); vue = c }
       const b = c?.getBoundingClientRect(), r: Rect | null = b && b.width ? { x: b.x, y: b.y, l: b.width, h: b.height } : null
       const t = carte.current!, { x, y } = placer(r, { l: t.offsetWidth, h: t.offsetHeight }, { l: innerWidth, h: innerHeight })
       t.style.translate = `${x}px ${y}px`
