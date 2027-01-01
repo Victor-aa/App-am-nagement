@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { largeurA } from '../modele/controles'
 import type { Vehicule } from '../modele/types'
 
-const INTERIEUR = /^(plancher|parois_interieures|plafond_interieur)$/i
+const INTERIEUR = /^(plancher|parois_interieures|plafond_interieur|banquette_\w+)$/i
 const VOISINS = /^(parois_avant|carrosserie)$/i
 const PASSAGES = /^(passages?_de_roue|roues)$/i
 

@@ -174,6 +174,7 @@ export function vehiculeMesure(v: Vehicule, r: Releve): Vehicule {
     chargement: {
       ...avant, longueur: c.longueur, largeur, hauteur, profil,
       ...(avant.recul && { recul: avant.recul.map((p) => ({ ...p, hauteur: Math.round((p.hauteur * c.hauteur) / avant.hauteur) - plancher })) }),
+      ...(avant.penche && { penche: avant.penche.map((p) => ({ ...p, hauteur: p.hauteur - plancher })) }),
       // Les portes arrière ne bougent pas : c'est depuis elles que l'on mesure.
       position: { x: avant.position.x, y: Math.round(sol), z: avant.position.z + (c.longueur - avant.longueur) / 2 },
     },

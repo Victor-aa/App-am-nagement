@@ -8815,7 +8815,7 @@
    "id": "volkswagen-golf-plus",
    "marque": "Volkswagen",
    "modele": "Golf Plus",
-   "variante": "Golf 5, banquette rabattue",
+   "variante": "Golf 5",
    "annees": "2005-2009",
    "categorie": "voiture",
    "rang": 51,
@@ -8896,6 +8896,19 @@
      "hauteur": 660,
      "hayon": true
     }
+   },
+   "banquette": {
+    "place": 670,
+    "penche": [
+     {
+      "hauteur": 0,
+      "recul": 0
+     },
+     {
+      "hauteur": 720,
+      "recul": 290
+     }
+    ]
    },
    "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html",
    "licence": "Modèle original créé pour ce projet, sans restriction d'usage dans l'application. Non officiel, sans logo ; les noms de marque servent uniquement à identifier le véhicule.",
@@ -9008,7 +9021,7 @@
      "source": "estimation, à mesurer"
     }
    },
-   "notes": "Voiture à cinq portes, pas un fourgon : la zone à aménager est celle qu'on obtient banquette arrière rabattue, des sièges avant au hayon. Plancher, longueur et largeurs de cette zone ne sont publiés nulle part : valeurs estimées, cohérentes avec le volume annoncé (1 450 litres), à mesurer. La lunette arrière est inclinée : en haut, la place s'arrête plus tôt qu'au plancher."
+   "notes": "Voiture à cinq portes, pas un fourgon : la zone à aménager est celle qu'on obtient banquette arrière rabattue, des sièges avant au hayon. Plancher, longueur et largeurs de cette zone ne sont publiés nulle part : valeurs estimées, cohérentes avec le volume annoncé (1 450 litres), à mesurer. La lunette arrière est inclinée : en haut, la place s'arrête plus tôt qu'au plancher. Banquette relevée, il reste le coffre : environ 780 mm au plancher, moins en hauteur car le dossier penche."
   }
  ]
 }

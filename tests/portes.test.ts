@@ -15,6 +15,8 @@ describe('portes des véhicules du catalogue', () => {
     it(v.id, async () => {
       const b = readFileSync(new URL(v.fichier!, dossier))
       const g = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).scene
+      // Banquette rabattue : l'application cache l'autre position.
+      g.getObjectByName('banquette_relevee')?.removeFromParent()
       const portes = new Portes(g, () => {})
       expect(portes.presentes).toEqual(['laterale', 'arriere'])
       g.traverse((o: Object3D) => { const m = (o as Mesh).material; if (m && !Array.isArray(m)) m.side = 2 })

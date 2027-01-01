@@ -1,11 +1,11 @@
-import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
+import { Armchair, BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import { aerationDe, espacesAir } from '../modele/aeration'
 import {
   laisserAir,
-  adapterInstance, ajusterMatelas, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, ajusterMatelas, changerBanquette, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
 } from '../etat/etat'
@@ -245,8 +245,9 @@ export function Amenagement() {
         </div>}
         {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
         {vue === 'interieur' && !main && !metre && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
-        {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
+        {(presentes.length > 0 || ouvrables || v.banquette) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p)).map((p) => <button key={p} aria-pressed={ouvertes[p]} onClick={() => basculerPorte(p)}>{ouvertes[p] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p] ? 'Fermer' : 'Ouvrir'} {nomsPortes(projet.vehicule)[p].nom}</button>)}
+          {v.banquette && <button aria-pressed={!!v.banquette.relevee} title={v.banquette.relevee ? 'Retrouver toute la longueur jusqu’aux sièges avant' : 'Garder les places arrière : seul le coffre reste à aménager'} onClick={() => changerBanquette(!v.banquette!.relevee)}><Armchair />{v.banquette.relevee ? 'Rabattre' : 'Relever'} la banquette</button>}
           {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <div className={metre ? 'plaque-pile au-metre' : 'plaque-pile'}>

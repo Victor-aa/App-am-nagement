@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { Box3, Raycaster, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
-import { controler, niveaux, reculA } from '../src/modele/controles'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
+
+import { changerBanquette, projetVide, useEtat } from '../src/etat/etat'
+import { glissement, reglerBanquette } from '../src/modele/banquette'
+import { controler, niveaux, pencheA, reculA } from '../src/modele/controles'
+import { releveVide, vehiculeMesure } from '../src/modele/mesures'
 import { retirer } from '../src/modele/habillage'
 import { coque, croix } from '../src/modele/metre'
-import { nomsPortes } from '../src/modele/passages'
+import { nomsPortes, portesDe } from '../src/modele/passages'
 import { nommerPrise, PRISES } from '../src/modele/photos'
 import type { Instance, Meuble, Vehicule } from '../src/modele/types'
 
@@ -49,4 +55,50 @@ it('nomme le hayon et les portes de la voiture, sans changer les vans', () => {
   expect([nomsPortes(kangoo).laterale.nom, nomsPortes(kangoo).arriere.nom]).toEqual(['la porte latérale', 'les portes arrière'])
   expect(PRISES.map((p) => nommerPrise(p, golf).nom).filter((n, k) => n !== PRISES[k].nom)).toEqual(['Hayon ouvert', 'Portes latérales'])
   expect(PRISES.map((p) => nommerPrise(p, kangoo))).toEqual(PRISES)
+})
+
+describe('banquette arrière', () => {
+  const haute = reglerBanquette(golf, true)
+  /** Même point de la voiture, dans le repère du modèle 3D. */
+  const dansLaVoiture = (v: Vehicule, z: number) => z + v.chargement.position.z
+
+  it('relevée, ne laisse que le coffre, sans rien déplacer dans la voiture', () => {
+    expect(haute.chargement.longueur).toBe(780)
+    expect(dansLaVoiture(haute, -390)).toBe(dansLaVoiture(golf, -725))
+    expect(dansLaVoiture(haute, haute.passagesRoue!.z)).toBe(dansLaVoiture(golf, golf.passagesRoue!.z))
+    expect(dansLaVoiture(haute, 100 + glissement(golf, haute))).toBe(dansLaVoiture(golf, 100))
+    expect(reglerBanquette(haute, false)).toEqual({ ...golf, banquette: { ...golf.banquette, relevee: false } })
+    expect(reglerBanquette(kangoo, true)).toBe(kangoo)
+  })
+
+  it('garde les cotes mesurées', () => {
+    const r = { ...releveVide(golf), valeurs: { longueur: 1400 } }, mesure = vehiculeMesure(golf, r)
+    const relevee = reglerBanquette(mesure, true)
+    expect(relevee.chargement.longueur).toBe(730)
+    expect(vehiculeMesure(relevee, relevee.releve!).chargement).toEqual(relevee.chargement)
+    expect(reglerBanquette(relevee, false).chargement).toEqual(mesure.chargement)
+  })
+
+  it('prévient quand un meuble bute contre le dossier, penché', () => {
+    const au = (haut: number, recule: number) => controler([{ ...caisse(haute, haut), pos: [0, 0, 390 - 150 - recule] } as Instance], haute).map((a) => a.texte)
+    expect(au(300, 130)).toEqual([])
+    expect(au(300, 0)).toEqual(['bute contre la banquette relevée, de 121 mm'])
+    expect(pencheA(golf, 700)).toBe(0)
+  })
+
+  it('le coffre relevé ne s’ouvre que par le hayon', () => {
+    expect(Object.keys(portesDe(haute)!)).toEqual(['arriere'])
+    expect(Object.keys(portesDe(golf)!)).toEqual(['laterale', 'arriere'])
+  })
+})
+
+it('changer la banquette garde la place des meubles et s’annule', () => {
+  const i = caisse(golf, 300)
+  useEtat.setState({ projet: { ...projetVide(golf), instances: [i] } })
+  changerBanquette(true)
+  const p = useEtat.getState().projet
+  expect(p.vehicule.banquette!.relevee).toBe(true)
+  expect(p.instances[0].pos[2] + p.vehicule.chargement.position.z).toBe(i.pos[2] + golf.chargement.position.z)
+  changerBanquette(false)
+  expect(useEtat.getState().projet.instances[0].pos).toEqual(i.pos)
 })

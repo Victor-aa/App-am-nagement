@@ -61,7 +61,7 @@ function butees(instances: Instance[], v: Vehicule): Butee[] {
   const portes = portesDe(v), c = v.chargement, JEU = 10
   if (!portes) return []
   const obstacle = (x: number, y: number, z: number): string | null => {
-    if (z > c.longueur / 2 + JEU) return 'la cloison de la cabine'
+    if (z > c.longueur / 2 + JEU) return v.banquette?.relevee ? 'la banquette relevée' : 'la cloison de la cabine'
     const { laterale: l, arriere: a } = portes
     if (z < -c.longueur / 2 - JEU) return a && Math.abs(x) <= a.largeur / 2 + JEU && y <= a.hauteur + JEU ? null : a?.hayon ? 'l’encadrement du hayon' : 'l’encadrement des portes arrière'
     if (Math.abs(x) <= largeurA(v, y) / 2 + JEU) return null
@@ -109,7 +109,8 @@ const sansPlanches = (l: Instance[]) => l.filter((i) => !i.meuble.ouvertures?.so
 
 function issues(p: Projet): Constat[] {
   const portes = portesDe(p.vehicule)
-  if (!portes || !p.instances.length) return []
+  // Banquette relevée, on n'entre pas dans le coffre : il n'y a pas d'issue à garder.
+  if (!portes || !p.instances.length || p.vehicule.banquette?.relevee) return []
   const noms = (['laterale', 'arriere'] as const).filter((n) => portes[n])
   /** Portes par lesquelles une personne peut encore sortir, debout ou en se glissant. */
   const etat = (q: Projet, nuit = false) => {

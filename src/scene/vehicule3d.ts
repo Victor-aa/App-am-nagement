@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
+import { reglerBanquette } from '../modele/banquette'
 import { vehiculeTole } from '../modele/habillage'
 import { dessinerHabillage } from './habillage3d'
 import { ajusterInterieur } from './interieur3d'
@@ -45,7 +46,9 @@ export async function modeleVehicule(v: Vehicule, octets: ArrayBuffer | null): P
 async function caisse(v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> {
   if (!octets) return v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
   const g = await lireGLB(octets), origine = v.perso ? undefined : originaux.get(v.id)
-  if (origine) ajusterInterieur(g, origine, v)
+  // Les cotes corrigées se comparent à celles du catalogue banquette rabattue.
+  if (origine) ajusterInterieur(g, origine, reglerBanquette(v, false))
+  montrerBanquette(g, v)
   return preparerModele(g, v)
 }
 
@@ -102,7 +105,7 @@ export type ModeCarrosserie = 'pleine' | 'transparente' | 'masquee'
 export type Paroi = 'toit' | 'gauche' | 'droite' | 'arriere'
 export const PAROIS: Paroi[] = ['toit', 'gauche', 'droite', 'arriere']
 
-const JAMAIS_COUPE = /plancher|passages?_de_roue|roues|cabine/i
+const JAMAIS_COUPE = /plancher|passages?_de_roue|roues|cabine|banquette/i
 const HABILLAGE = /carrosserie|toit|vitrages|plafond|parois|porte/i
 /** Dessous et creux du véhicule : cachés quand la carrosserie est transparente, ils ne servent qu'à la rendre pleine. */
 const DESSOUS = (nom: string, matiere: string) => matiere === 'passage' || (matiere === 'joint' && /carrosserie|plancher/i.test(nom))
@@ -375,6 +378,13 @@ export class Carrosserie {
     this.bas[p].value = ouverte ? 0 : 1
     this.montrerTranches()
   }
+}
+
+/** Le modèle d'une voiture contient les deux positions de sa banquette : une seule se montre. */
+export function montrerBanquette(modele: THREE.Object3D, v: Vehicule) {
+  const a = modele.getObjectByName('banquette_relevee'), b = modele.getObjectByName('banquette_rabattue')
+  if (a) a.visible = !!v.banquette?.relevee
+  if (b) b.visible = !v.banquette?.relevee
 }
 
 /** Parois placées entre la caméra et l'aménagement. */

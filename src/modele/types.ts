@@ -179,6 +179,8 @@ export interface Chargement {
   profil?: { hauteur: number; largeur: number }[]
   /** Arrière incliné d'une voiture : de combien la limite arrière avance, selon la hauteur. Absent : arrière droit. */
   recul?: { hauteur: number; recul: number }[]
+  /** Dossier qui ferme l'avant et penche vers l'arrière : de combien la limite avant recule, selon la hauteur. Absent : avant droit. */
+  penche?: { hauteur: number; recul: number }[]
 }
 
 /** Passages libres des portes de chargement. `z` : milieu de la porte latérale, depuis le centre du plancher. `battante` : portes de voiture, une de chaque côté. */
@@ -232,6 +234,8 @@ export interface Vehicule {
   passagesRoue: PassagesRoue | null
   /** Ouvertures de chargement ; absentes d'un véhicule importé. */
   portes?: Portes
+  /** Banquette arrière d'une voiture. `place` : longueur qu'elle prend une fois relevée ; `penche` : forme de son dossier. */
+  banquette?: { place: number; penche: { hauteur: number; recul: number }[]; relevee?: boolean }
   /** Distance entre les essieux ; absente d'un véhicule importé. */
   empattement?: number
   /** Champs du catalogue, donnés à l'utilisateur pour qu'il sache quoi mesurer. */

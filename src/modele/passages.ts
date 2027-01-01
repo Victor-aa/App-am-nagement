@@ -21,7 +21,8 @@ export function portesDe(v: Vehicule): Portes | null {
     const nu = vehiculeNu(v), p = portesDe(nu), monte = v.chargement.position.y - nu.chargement.position.y
     return p && { ...(p.laterale && { laterale: { ...p.laterale, hauteur: p.laterale.hauteur - monte } }), ...(p.arriere && { arriere: { ...p.arriere, hauteur: p.arriere.hauteur - monte } }) }
   }
-  if (v.portes) return v.portes
+  // Banquette relevée, les portes latérales ne donnent plus sur la place à aménager.
+  if (v.portes) return v.banquette?.relevee ? { arriere: v.portes.arriere } : v.portes
   const c = v.chargement, m = v.maquette
   if (!m) return null
   // Comme dans la maquette dessinée : la porte latérale est à droite et commence contre la cabine.
