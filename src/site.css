@@ -1,0 +1,54 @@
+/* Ce que le site ajoute : visite par lien, partage, messages pleine page. */
+.partage { display: grid; gap: 26px; padding-bottom: 24px; }
+.partage section { display: grid; gap: 10px; justify-items: start; }
+.partage h3 { font: 500 20px/1.2 var(--titres); }
+.partage .lien, .pied-site .lien { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.partage .lien svg { width: 15px; height: 15px; }
+.partage .lien:hover, .pied-site .lien:hover { text-decoration: underline; text-underline-offset: 3px; }
+.partage-lien { display: flex; gap: 8px; width: 100%; }
+.partage-lien input { flex: 1; }
+.partage-lien button { white-space: nowrap; }
+
+.pied-site { max-width: 1240px; margin: 0 auto; padding: 0 40px 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; color: var(--encre2); font-size: 13px; }
+.pied-site > p { margin-right: auto; }
+
+.seul { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 30px 24px; text-align: center; }
+.seul .logo { width: 52px; height: 52px; }
+.seul h1 { max-width: 22ch; }
+.seul p { max-width: 46ch; color: var(--encre2); font-size: 15px; }
+.seul button, .bouton { margin-top: 8px; padding: 11px 20px; font-weight: 600; }
+.bouton { border-radius: 9px; background: var(--sapin); color: var(--sur-sapin); text-decoration: none; }
+.a-l-etroit body { overflow: auto; }
+.a-l-etroit .app { min-width: 1024px; }
+
+.visite { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 0 10px 10px; }
+.visite > header { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
+.visite > header .logo { display: block; width: 34px; height: 34px; }
+.visite > header div { flex: 1; min-width: 0; }
+.visite h1 { font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visite > header p { color: var(--encre2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visite > header button { white-space: nowrap; padding: 9px 15px; }
+.visite-haut { position: absolute; inset: 12px 12px auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; pointer-events: none; }
+.visite-bas { position: absolute; inset: auto 12px 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.visite-bas button { pointer-events: auto; padding: 9px 15px; border: 0; border-radius: 99px; box-shadow: var(--ombre); }
+.visite-bas button:first-child { margin-right: auto; }
+.visite-bas [aria-pressed=true], .visite-bas [aria-expanded=true] { color: var(--sapin); background: var(--sapin-clair); font-weight: 600; }
+.visite-pas { position: absolute; right: 12px; top: 50%; translate: 0 -50%; flex-direction: column; }
+.visite-pas button { padding: 13px; }
+.visite-attente { position: absolute; inset: 0; display: grid; place-items: center; color: var(--encre2); pointer-events: none; }
+.visite-note { position: absolute; left: 50%; top: 45%; translate: -50% 0; width: max-content; max-width: calc(100% - 40px); }
+.visite-liste { position: absolute; left: 12px; bottom: 62px; width: min(330px, calc(100% - 24px)); max-height: min(60%, 460px); overflow-y: auto; background: var(--carte); border-radius: 14px; box-shadow: var(--ombre-forte); padding: 14px 18px 18px; }
+.visite-liste header { display: flex; justify-content: space-between; align-items: center; }
+.visite-liste h2 { font: 500 20px/1.2 var(--titres); }
+.visite-liste li { display: grid; padding: 9px 0; border-top: 1px solid var(--trait); }
+.visite-liste ul { margin-top: 10px; }
+.visite-liste small { color: var(--encre2); }
+@media (max-width: 640px) {
+  .visite { padding: 0; }
+  .visite > header { padding: 9px 12px; gap: 10px; }
+  .visite h1 { font-size: 18px; }
+  .visite .vue { border-radius: 0; }
+  .visite .groupe button { padding: 9px 10px; }
+  .visite-haut .groupe + .groupe { margin-left: auto; }
+  .visite-bas { padding-bottom: env(safe-area-inset-bottom); }
+}

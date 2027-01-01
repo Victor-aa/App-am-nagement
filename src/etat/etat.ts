@@ -878,7 +878,8 @@ async function reprendreAncien() {
   await pont.supprimer('reprise.json')
 }
 
-export async function demarrer() {
+/** Lit les véhicules livrés avec l'application ; liste vide s'ils sont illisibles. */
+async function lireCatalogue(): Promise<Vehicule[]> {
   let catalogue: Vehicule[] = []
   try {
     const r = await fetch('./vehicules/catalogue.json')
@@ -887,6 +888,12 @@ export async function demarrer() {
   for (const v of catalogue) originaux.set(v.id, v)
   const exemple = vehiculeExemple(catalogue)
   if (exemple) originaux.set(exemple.id, exemple)
+  return catalogue
+}
+export const chargerCatalogue = async () => (await lireCatalogue()).length > 0
+
+export async function demarrer() {
+  let catalogue = await lireCatalogue()
   const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses, gabarit] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),

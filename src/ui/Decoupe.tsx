@@ -9,7 +9,7 @@ import type { Materiau, Vehicule } from '../modele/types'
 import { nouvelId } from '../modele/types'
 import type { Panneau } from '../optim/decoupe'
 import type { PlanMateriau } from '../optim/plan'
-import { enOctets, pont } from '../plateforme'
+import { enLigne, enOctets, pont } from '../plateforme'
 import { ListeCourses, Precautions, PrixArticles, PrixMateriau } from './Courses'
 import { Cote, Fenetre, mm, nombre, Section, Texte } from './commun'
 import { usePlans } from './plans'
@@ -45,7 +45,7 @@ export function Decoupe() {
             <button onClick={() => setMateriaux('formats')}><Layers />Matériaux, formats et prix</button>
           </Section>
           <div className="actions">
-            <button className="principal" disabled={!courses || vide} onClick={() => void pont.pdf(`${nomFichier(projet.nom)} - découpe`).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />Exporter en PDF</button>
+            <button className="principal" disabled={!courses || vide} onClick={() => void pont.pdf(`${nomFichier(projet.nom)} - découpe`).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />{enLigne ? 'Imprimer ou enregistrer en PDF' : 'Exporter en PDF'}</button>
             <button disabled={!courses || vide} onClick={() => void csv()}><Table />Exporter la liste en CSV</button>
           </div>
         </div>

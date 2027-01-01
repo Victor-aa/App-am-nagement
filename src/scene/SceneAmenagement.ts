@@ -65,6 +65,8 @@ export class SceneAmenagement {
   private decor: Decor | null = null
   /** Appelé quand un personnage vient d'être dessiné : son modèle se charge à part. */
   surPersonnage: (() => void) | null = null
+  /** Portes du van, connues quand son modèle est chargé. Sert aux scènes en lecture seule. */
+  surPortes: ((presentes: Porte[]) => void) | null = null
   private animation = 0
   private bascule: ReturnType<typeof setTimeout> | undefined
   private carrosserie: Carrosserie | null = null
@@ -164,6 +166,7 @@ export class SceneAmenagement {
     this.retirees = '?'
     for (const p of this.portes.presentes) { this.portes.regler(p, this.ouvertes[p], true); this.carrosserie.definirPorte(p, this.ouvertes[p]) }
     this.rappels.portes(this.portes.presentes)
+    this.surPortes?.(this.portes.presentes)
     if (this.ombre) { this.vue.scene.remove(this.ombre); liberer(this.ombre) }
     const d = v.dimensions
     this.ombre = ombreContact(d.largeur - 120, d.longueur - 160, 330, 0.62)
