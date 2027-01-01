@@ -128,7 +128,8 @@ export function placeProche(i: Instance, f: Exclude<Face, 'toit'>, projet: Proje
   const depart = essai(u0, i.pos[1])
   let mieux = depart, loin = gene(depart) ? Infinity : 0
   if (loin) for (let du = -c.longueur; du <= c.longueur; du += 20) for (let dy = -600; dy <= 600; dy += 20) {
-    const d = Math.hypot(du, dy)
+    // Il vaut mieux glisser à la même hauteur que descendre.
+    const d = Math.hypot(du, dy * 3)
     if (d >= loin) continue
     const x = essai(u0 + du, i.pos[1] + dy)
     if (!gene(x)) { mieux = x; loin = d }

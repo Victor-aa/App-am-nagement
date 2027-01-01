@@ -252,7 +252,7 @@ export function Amenagement() {
           {bloc && !partie && vue !== 'interieur' && !main && <p className="astuce haute">Tire une face pour donner sa taille au bloc. Clique sur une façade pour y mettre un tiroir ou un placard.</p>}
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
-        {instance && vue !== 'interieur' && !main && <div className="groupe gestes" role="group" aria-label="Avec la souris">
+        {instance && vue !== 'interieur' && !main && <div className={instance.meuble.flanc ? 'groupe gestes en-haut' : 'groupe gestes'} role="group" aria-label="Avec la souris">
           {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => { gesteAuto.current = false; setGeste(x.v) }}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
           {instance.meuble.flanc && <div className="cotes-van" role="group" aria-label="Paroi du van">
             {cotesDe(instance.meuble).map((f) => <button key={f} aria-pressed={faceDe(instance) === f} title={`Poser ${nomCote(f, hayon)}`} onClick={() => passerSur(instance.id, f)}>{{ gauche: 'Gauche', arriere: hayon ? 'Hayon' : 'Arrière', droite: 'Droite' }[f]}</button>)}

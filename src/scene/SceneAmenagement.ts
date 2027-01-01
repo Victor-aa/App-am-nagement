@@ -4,7 +4,7 @@ import { espacesAir, zoneAir } from '../modele/aeration'
 import { AIMANT, boiteInstance, coller, collerAngle, collerHauteur, collerTaille, croise, placeApres, proportions, voisinsDe, type Boite, type Repere } from '../modele/aimants'
 import { boitesPassages, hauteurToit, largeurA, largeurPour, matriceInstance, niveaux, pencheA, reculA } from '../modele/controles'
 import { portesDe } from '../modele/passages'
-import { angleDe, cotesDe, dehors, faceDe, rangerDehors, type CoteVan } from '../modele/exterieur'
+import { angleDe, cotesDe, decoupeDe, dehors, faceDe, rangerDehors, type CoteVan } from '../modele/exterieur'
 import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
 import { cadrer, boites } from '../modele/photos'
 import { zonesVues, type ZoneVue } from '../modele/bloc'
@@ -718,10 +718,14 @@ export class SceneAmenagement {
       const n = face === 'arriere' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(face === 'gauche' ? 1 : -1, 0, 0)
       const loin = face === 'arriere' ? d.longueur / 2 + c.position.z : d.largeur / 2 + (face === 'gauche' ? -1 : 1) * c.position.x
       const point = ray.intersectPlane(new THREE.Plane(n, -loin), new THREE.Vector3())
-      if (!point || point.y < 0 || point.y > haut || (face === 'arriere' ? Math.abs(point.x) > d.largeur / 2 : Math.abs(point.z) > c.longueur / 2)) return []
+      if (!point || point.y < 0 || point.y > haut || (face === 'arriere' ? Math.abs(point.x) > d.largeur / 2 : point.z < -d.longueur / 2 - c.position.z || point.z > c.longueur / 2)) return []
+      // Le dos d'une paroi ne se voit que si une autre a été retirée.
+      if (face !== garder && ray.direction.dot(n) > 0 && !this.retireesVues.size) return []
       return [{ face, point, retiree: this.retireesVues.has(face), distance: point.distanceTo(ray.origin) }]
     })
-    return l.find((x) => x.face === garder) ?? l.sort((a, b) => Number(a.retiree) - Number(b.retiree) || a.distance - b.distance)[0] ?? null
+    l.sort((a, b) => a.distance - b.distance)
+    // La première paroi en place arrête le regard ; à travers une paroi retirée, on vise celle qui se voit derrière.
+    return l.find((x) => x.face === garder) ?? l.find((x) => !x.retiree) ?? l[0] ?? null
   }
 
   /** Une fenêtre tirée hors de sa paroi passe sur celle que vise la souris. */
@@ -805,7 +809,11 @@ export class SceneAmenagement {
   /** Une fenêtre ou un store glisse dans le plan de sa paroi, et s'aligne sur les autres. */
   private glisserFlanc(i: Instance, p: THREE.Vector3, libre: boolean): V3 {
     const f = faceDe(i), k = f === 'arriere' ? 0 : 2, [L, H] = i.meuble.taille, r: V3 = [i.pos[0], p.y, i.pos[2]]
-    r[k] = p.getComponent(k)
+    // La découpe reste dans la tôle plate : ni sur un feu, ni dans un angle du van.
+    const trou = decoupeDe(i.meuble), v = this.projet!.vehicule, porteArriere = portesDe(v)?.arriere
+    const bord = trou ? Math.max(0, ((f === 'arriere' ? porteArriere?.largeur ?? v.chargement.largeur : v.chargement.longueur) - trou.l) / 2) : Infinity
+    const borner = (x: number) => Math.max(-bord, Math.min(bord, x))
+    r[k] = borner(p.getComponent(k))
     if (libre) return r.map(Math.round) as V3
     const coller = (x: number, demi: number, cibles: { centre: number; demi: number }[]) => {
       let mieux = AIMANT / 2, val = Math.round(x / 10) * 10
@@ -815,9 +823,10 @@ export class SceneAmenagement {
     const autres = this.projet!.instances.filter((x) => x.id !== i.id && x.meuble.flanc && x.meuble.modele === i.meuble.modele)
     r[1] = coller(r[1] + H / 2, H / 2, autres.map((x) => ({ centre: x.pos[1] + x.meuble.taille[1] / 2, demi: x.meuble.taille[1] / 2 }))) - H / 2
     // À l'arrière, le milieu de chaque porte attire la fenêtre.
-    const porte = f === 'arriere' && portesDe(this.projet!.vehicule)?.arriere
+    const porte = f === 'arriere' && porteArriere
     const milieux = porte ? (porte.hayon ? [0] : [-porte.largeur / 4, porte.largeur / 4]).map((centre) => ({ centre, demi: L / 2 })) : []
     r[k] = coller(r[k], L / 2, [...milieux, ...autres.filter((x) => faceDe(x) === 'arriere' === (f === 'arriere')).map((x) => ({ centre: x.pos[k], demi: x.meuble.taille[0] / 2 }))])
+    r[k] = borner(r[k])
     return r
   }
 
