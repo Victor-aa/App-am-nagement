@@ -8,7 +8,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape.
 - **Comparer** : depuis l'accueil, deux projets côte à côte, avec des vues 3D liées, de jour ou lits dépliés, et leur prix, leur poids et la place qu'ils laissent. Rien n'est modifié.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
-- **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
+- **Véhicule** : 51 véhicules intégrés (50 fourgons et ludospaces, et la Volkswagen Golf Plus de 2005), ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Mesurer une distance** : hauteur sous plafond, espace libre devant un meuble ou distance entre deux points, à tout moment dans la vue 3D (touche M).
 - **Mesurer mon van** : une mesure à la fois, avec un schéma, ou sur une fiche PDF à emporter. La maquette, la place des meubles et les découpes suivent les cotes relevées ; l'habillage encore à poser est déduit.
 - **Isolation et habillage** : isolant, tasseaux, panneau et revêtement au choix pour les parois, le plafond et le plancher. Les surfaces, le prix, le poids et la place perdue sont calculés, la vue 3D et la place des meubles suivent. Colle, vis, adhésif et pare-vapeur ne sont pas comptés.

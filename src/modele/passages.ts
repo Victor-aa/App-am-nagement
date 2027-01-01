@@ -31,6 +31,19 @@ export function portesDe(v: Vehicule): Portes | null {
   }
 }
 
+/** Nom des portes de ce véhicule : un van a une porte coulissante et deux battants, une voiture deux portes latérales et un hayon. */
+export function nomsPortes(v: Vehicule): Record<NomPorte, { nom: string; ouverte: string; bouchee: string }> {
+  const p = v.portes
+  return {
+    laterale: p?.laterale?.battante
+      ? { nom: 'les portes latérales', ouverte: 'Portes latérales ouvertes', bouchee: 'Les portes latérales sont bouchées' }
+      : { nom: 'la porte latérale', ouverte: 'Porte latérale ouverte', bouchee: 'La porte latérale est bouchée' },
+    arriere: p?.arriere?.hayon
+      ? { nom: 'le hayon', ouverte: 'Hayon ouvert', bouchee: 'Le hayon est bouché' }
+      : { nom: 'les portes arrière', ouverte: 'Portes arrière ouvertes', bouchee: 'Les portes arrière sont bouchées' },
+  }
+}
+
 /** Côté d'une porte latérale sur l'axe x : la droite du véhicule est vers les x négatifs. */
 export const signePorte = (l: NonNullable<Portes['laterale']>) => (l.cote === 'droite' ? -1 : 1)
 

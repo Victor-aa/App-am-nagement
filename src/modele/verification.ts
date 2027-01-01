@@ -9,7 +9,7 @@ import { bilanElectrique } from './electricite'
 import { dehors, verifierDehors } from './exterieur'
 import { toutMesure } from './mesures'
 import { controlerOuvertures, faceDe, montees, mouvements } from './ouvertures'
-import { circulation, ouvertureLibre, portesDe, signePorte, type Circulation, type NomPorte } from './passages'
+import { circulation, nomsPortes, ouvertureLibre, portesDe, signePorte, type Circulation } from './passages'
 import { bilanPoids, reservoir } from './poids'
 import { verifierSolidite } from './solidite'
 import type { Instance, Meuble, Ouverture, Projet, Vehicule } from './types'
@@ -63,7 +63,7 @@ function butees(instances: Instance[], v: Vehicule): Butee[] {
   const obstacle = (x: number, y: number, z: number): string | null => {
     if (z > c.longueur / 2 + JEU) return 'la cloison de la cabine'
     const { laterale: l, arriere: a } = portes
-    if (z < -c.longueur / 2 - JEU) return a && Math.abs(x) <= a.largeur / 2 + JEU && y <= a.hauteur + JEU ? null : 'l’encadrement des portes arrière'
+    if (z < -c.longueur / 2 - JEU) return a && Math.abs(x) <= a.largeur / 2 + JEU && y <= a.hauteur + JEU ? null : a?.hayon ? 'l’encadrement du hayon' : 'l’encadrement des portes arrière'
     if (Math.abs(x) <= largeurA(v, y) / 2 + JEU) return null
     return l && Math.sign(x) === signePorte(l) && Math.abs(z - l.z) <= l.largeur / 2 + JEU && y <= l.hauteur + JEU ? null : 'la paroi'
   }
@@ -107,8 +107,6 @@ function place(p: Projet): Constat[] {
 /** Le jour, une planche ou une table amovible s'enlève pour passer : elle ne ferme aucun chemin. */
 const sansPlanches = (l: Instance[]) => l.filter((i) => !i.meuble.ouvertures?.some((o) => o.genre === 'table'))
 
-const NOMS_PORTES: Record<NomPorte, string> = { laterale: 'La porte latérale est bouchée', arriere: 'Les portes arrière sont bouchées' }
-
 function issues(p: Projet): Constat[] {
   const portes = portesDe(p.vehicule)
   if (!portes || !p.instances.length) return []
@@ -133,12 +131,12 @@ function issues(p: Projet): Constat[] {
   else {
     for (const e of jour) {
       if (!e.sort) res.push({
-        cle: `issue|${e.nom}`, theme: 'passage', niveau: 'attention', instance: e.gene[0], texte: `${NOMS_PORTES[e.nom]}${par(e)}.`,
+        cle: `issue|${e.nom}`, theme: 'passage', niveau: 'attention', instance: e.gene[0], texte: `${nomsPortes(p.vehicule)[e.nom].bouchee}${par(e)}.`,
         aide: 'Il ne reste qu’une sortie. Garde une issue de secours sur un autre côté que la porte d’entrée.', estime,
       })
       // Un lit au fond d'un van est courant : l'arrière ne sert alors pas à entrer.
       else if (e.nom === 'laterale' && e.gene.length && circulation(e.l, p.vehicule, ['laterale']).entree('laterale') < INFRANCHISSABLE) res.push({
-        cle: 'entree|laterale', theme: 'passage', niveau: 'conseil', instance: e.gene[0], texte: `Par la porte latérale, on n’entre plus à pied${par(e) && `, gêné${par(e)}`}.`,
+        cle: 'entree|laterale', theme: 'passage', niveau: 'conseil', instance: e.gene[0], texte: `Par ${nomsPortes(p.vehicule).laterale.nom}, on n’entre plus à pied${par(e) && `, gêné${par(e)}`}.`,
         aide: 'Il reste de quoi se glisser. Décale ce qui gêne si tu veux entrer par là.',
       })
     }

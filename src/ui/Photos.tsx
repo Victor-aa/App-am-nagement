@@ -3,7 +3,8 @@ import { Copy, Download, Images } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { octetsVehicule, useEtat } from '../etat/etat'
 import { auMoment, type Moment } from '../modele/comparaison'
-import { AMBIANCES, FORMATS, pixels, PRISES, type Ambiance, type Carrosserie, type Format, type Porte, type Prise } from '../modele/photos'
+import { AMBIANCES, FORMATS, pixels, nommerPrise, PRISES, type Ambiance, type Carrosserie, type Format, type Porte, type Prise } from '../modele/photos'
+import { nomsPortes } from '../modele/passages'
 import type { Projet } from '../modele/types'
 import { pont } from '../plateforme'
 import { StudioPhoto } from '../scene/StudioPhoto'
@@ -11,7 +12,7 @@ import { Choix, Fenetre } from './commun'
 import { nomVehicule } from './Vehicules'
 
 const VANS: { v: Carrosserie; t: string }[] = [{ v: 'entier', t: 'Entier' }, { v: 'ouvert', t: 'Parois ouvertes' }, { v: 'meubles', t: 'Sans van' }]
-const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'Porte latérale ouverte' }, { v: 'arriere', t: 'Portes arrière ouvertes' }]
+const PORTES: Porte[] = ['laterale', 'arriere']
 const MOMENTS: { v: Moment | 'actuel'; t: string }[] = [{ v: 'actuel', t: 'Comme dans le projet' }, { v: 'jour', t: 'Rangés et fermés' }, { v: 'nuit', t: 'Lits dépliés' }, { v: 'ouvert', t: 'Tout ouvert' }]
 const TAILLES = [{ v: '1920', t: 'Normale, pour partager' }, { v: '3840', t: 'Très grande, pour imprimer' }]
 
@@ -57,7 +58,7 @@ export function Photos({ fermer }: { fermer: () => void }) {
   const [message, setMessage] = useState<{ texte: string; erreur?: boolean } | null>(null)
   const montre = useMemo(() => (moment === 'actuel' ? projet : auMoment(projet, moment)), [projet, moment])
   const lits = projet.instances.some((i) => i.meuble.ouvertures?.some((o) => o.genre === 'lit'))
-  const prises = PRISES.filter((p) => p.id !== 'meubles' || projet.instances.length)
+  const prises = PRISES.filter((p) => p.id !== 'meubles' || projet.instances.length).map((p) => nommerPrise(p, projet.vehicule))
 
   useEffect(() => {
     let annule = false
@@ -174,7 +175,7 @@ export function Photos({ fermer }: { fermer: () => void }) {
           <div className="photos-ambiances" role="group" aria-label="Ambiance">{AMBIANCES.map((a) => <button key={a.id} aria-pressed={ambiance === a} onClick={() => setAmbiance(a)}><i style={{ background: `linear-gradient(${a.mur}, ${a.sol})` }} />{a.nom}</button>)}</div>
           <h4>Van</h4>
           <div className="segments" role="group" aria-label="Van">{VANS.map((x) => <button key={x.v} aria-pressed={van === x.v} onClick={() => setVan(x.v)}>{x.t}</button>)}</div>
-          {PORTES.map((p) => <label className="case" key={p.v}><input type="checkbox" disabled={van === 'meubles' || forcees.includes(p.v)} checked={portes.includes(p.v) || forcees.includes(p.v)} onChange={() => setPortes(portes.includes(p.v) ? portes.filter((x) => x !== p.v) : [...portes, p.v])} />{p.t}</label>)}
+          {PORTES.map((p) => <label className="case" key={p}><input type="checkbox" disabled={van === 'meubles' || forcees.includes(p)} checked={portes.includes(p) || forcees.includes(p)} onChange={() => setPortes(portes.includes(p) ? portes.filter((x) => x !== p) : [...portes, p])} />{nomsPortes(projet.vehicule)[p].ouverte}</label>)}
           {forcees.length > 0 && van !== 'meubles' && <p className="aide">Un meuble ouvert passe par là : la porte reste ouverte.</p>}
           {projet.instances.length > 0 && <Choix nom="Meubles" valeur={moment} options={MOMENTS.filter((m) => m.v !== 'nuit' || lits)} surChange={setMoment} />}
           <h4>Image</h4>

@@ -1,7 +1,7 @@
 // Dessine l'isolation et l'habillage choisis, contre la tôle, dans le repère de l'aménagement (mm, plancher fini à y = 0).
 // Les noms des groupes comptent : Carrosserie s'en sert pour les couper avec leur paroi et les rendre transparents.
 import * as THREE from 'three'
-import { largeurA } from '../modele/controles'
+import { largeurA, reculA } from '../modele/controles'
 import { baiePorte, coucheVide, epaisseurDe, produitDe, vehiculeTole } from '../modele/habillage'
 import type { Couche, Materiau, Point, Vehicule } from '../modele/types'
 import { matieresBois, tissu, TRAME_BOIS, TRAME_TISSU, unie } from './matieres'
@@ -84,8 +84,13 @@ export function dessinerHabillage(v: Vehicule): THREE.Group | null {
     const x = h.parois!, a = aspect(x), g = groupe('parois_habillage'), e = ep(x)
     const porte = baiePorte(vehiculeTole(v)), linteau = porte ? porte.hauteur - epaisseurDe(h.plancher) : 0
     const bornes = (y0: number, y1: number) => [y0, ...(c.profil ?? []).map((p) => p.hauteur).filter((y) => y > y0 && y < y1).sort((p, q) => p - q), y1]
+    // Sous une lunette inclinée, le haut du panneau s'arrête avant la vitre.
+    const droit = c.recul?.filter((p) => !p.recul).at(-1)?.hauteur ?? H
     for (const s of [1, -1] as const) {
-      const pan = (y0: number, y1: number, t: [number, number][]) => {
+      const pan = (y0: number, y1: number, t: [number, number][]): void => {
+        if (y0 < droit && y1 > droit) { pan(y0, droit, t); return pan(droit, y1, t) }
+        const fond = y1 > droit ? reculA(v, y1) - L : -L
+        t = t.map(([p, q]) => [Math.max(p, fond), q])
         const utiles = t.filter(([p, q]) => q - p > 1)
         if (y1 - y0 < 1 || !utiles.length) return
         tirer(g, a, rainurer(bornes(y0, y1).map((y): Point => [s * (largeurA(v, y) / 2 - avance(x)), y]), a.lames, [s, 0]), e, [s, 0], utiles)
@@ -96,7 +101,7 @@ export function dessinerHabillage(v: Vehicule): THREE.Group | null {
   }
   if (!coucheVide(h.plafond)) {
     const x = h.plafond!, a = aspect(x), l = largeurA(v, H) / 2 + epaisseurDe(h.parois), y = H - avance(x)
-    tirer(groupe('plafond_habillage'), a, rainurer([[-l, y], [l, y]], a.lames, [0, 1]), ep(x), [0, 1], [[-L, L]])
+    tirer(groupe('plafond_habillage'), a, rainurer([[-l, y], [l, y]], a.lames, [0, 1]), ep(x), [0, 1], [[reculA(v, H) - L, L]])
   }
   if (!coucheVide(h.plancher)) {
     const x = h.plancher!, a = aspect(x), l = largeurA(v, 0) / 2 + epaisseurDe(h.parois), y = avance(x)

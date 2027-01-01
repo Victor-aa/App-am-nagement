@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { instanceReelle } from '../modele/adaptation'
 import { espacesAir, zoneAir } from '../modele/aeration'
 import { AIMANT, boiteInstance, coller, collerAngle, collerHauteur, collerTaille, croise, placeApres, proportions, voisinsDe, type Boite, type Repere } from '../modele/aimants'
-import { boitesPassages, largeurA, largeurPour, matriceInstance } from '../modele/controles'
+import { boitesPassages, largeurA, largeurPour, matriceInstance, niveaux, reculA } from '../modele/controles'
 import { dehors, faceDe, rangerDehors } from '../modele/exterieur'
 import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
 import { cadrer, boites } from '../modele/photos'
@@ -208,14 +208,14 @@ export class SceneAmenagement {
       this.volume.add(m)
     }
     // Gabarit intérieur, utile quand la carrosserie est masquée.
-    const profil = c.profil?.length ? [...c.profil].sort((a, b) => a.hauteur - b.hauteur) : [{ hauteur: 0, largeur: c.largeur }, { hauteur: c.hauteur, largeur: c.largeur }]
+    const profil = niveaux(v).map((y) => ({ hauteur: y, largeur: largeurA(v, y) })), bout = (y: number) => reculA(v, y) - lz
     const g: THREE.Vector3[] = []
-    for (const z of [-lz, lz]) {
-      const tour = [...profil.map((p) => new THREE.Vector3(p.largeur / 2, p.hauteur, z)), ...[...profil].reverse().map((p) => new THREE.Vector3(-p.largeur / 2, p.hauteur, z))]
+    for (const z of [bout, () => lz]) {
+      const tour = [...profil.map((p) => new THREE.Vector3(p.largeur / 2, p.hauteur, z(p.hauteur))), ...[...profil].reverse().map((p) => new THREE.Vector3(-p.largeur / 2, p.hauteur, z(p.hauteur)))]
       tour.forEach((p, i) => g.push(p, tour[(i + 1) % tour.length]))
     }
     const haut = profil[profil.length - 1]
-    for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, -lz), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
+    for (const s of [-1, 1]) g.push(new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, bout(haut.hauteur)), new THREE.Vector3((s * haut.largeur) / 2, haut.hauteur, lz))
     this.volume.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: '#2c5f4c', transparent: true, opacity: 0.5 })))
     if (this.epuree) for (const o of this.volume.children) if (o instanceof THREE.LineSegments) o.visible = false
     this.vue.viser(new THREE.Box3(new THREE.Vector3(-c.largeur / 2, -150, -lz), new THREE.Vector3(c.largeur / 2, c.hauteur, lz + 350)))
@@ -617,6 +617,7 @@ export class SceneAmenagement {
     for (const a of [0, 2] as Axe[]) for (const s of [-1, 1]) {
       const depart = s > 0 ? b.max[a] : b.min[a]
       let arrivee = (s * (a === 0 ? largeurPour(i, i.pos[1], v) : v.chargement.longueur)) / 2
+      if (a === 2 && s < 0) arrivee += reculA(v, b.max[1])
       for (const w of voisins) {
         if (!croise(b, w, a)) continue
         const f = s > 0 ? w.min[a] : w.max[a]

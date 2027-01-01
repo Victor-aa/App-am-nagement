@@ -177,10 +177,12 @@ export interface Chargement {
   /** Centre du plancher de chargement dans le repère du GLB (mm). */
   position: { x: number; y: number; z: number }
   profil?: { hauteur: number; largeur: number }[]
+  /** Arrière incliné d'une voiture : de combien la limite arrière avance, selon la hauteur. Absent : arrière droit. */
+  recul?: { hauteur: number; recul: number }[]
 }
 
-/** Passages libres des portes de chargement. `z` : milieu de la porte latérale, depuis le centre du plancher. */
-export interface Portes { laterale?: { largeur: number; hauteur: number; cote: 'droite' | 'gauche'; z: number }; arriere?: { largeur: number; hauteur: number } }
+/** Passages libres des portes de chargement. `z` : milieu de la porte latérale, depuis le centre du plancher. `battante` : portes de voiture, une de chaque côté. */
+export interface Portes { laterale?: { largeur: number; hauteur: number; cote: 'droite' | 'gauche'; z: number; battante?: boolean }; arriere?: { largeur: number; hauteur: number; hayon?: boolean } }
 
 export interface PassagesRoue { longueur: number; largeur: number; hauteur: number; z: number }
 

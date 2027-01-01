@@ -8810,6 +8810,205 @@
     }
    },
    "notes": "Largeur arrière mesurée au seuil ; 1082 mm à 1 m du plancher. Seuil publié : 565 mm."
+  },
+  {
+   "id": "volkswagen-golf-plus",
+   "marque": "Volkswagen",
+   "modele": "Golf Plus",
+   "variante": "Golf 5, banquette rabattue",
+   "annees": "2005-2009",
+   "categorie": "voiture",
+   "rang": 51,
+   "fichier": "glb/volkswagen-golf-plus.glb",
+   "dimensions": {
+    "longueur": 4206,
+    "largeur": 1759,
+    "hauteur": 1580
+   },
+   "chargement": {
+    "longueur": 1450,
+    "largeur": 1220,
+    "hauteur": 720,
+    "position": {
+     "x": 0,
+     "y": 700,
+     "z": -1142
+    },
+    "profil": [
+     {
+      "hauteur": 0,
+      "largeur": 1220
+     },
+     {
+      "hauteur": 360,
+      "largeur": 1220
+     },
+     {
+      "hauteur": 580,
+      "largeur": 1160
+     },
+     {
+      "hauteur": 720,
+      "largeur": 1020
+     }
+    ],
+    "recul": [
+     {
+      "hauteur": 420,
+      "recul": 0
+     },
+     {
+      "hauteur": 500,
+      "recul": 65
+     },
+     {
+      "hauteur": 600,
+      "recul": 150
+     },
+     {
+      "hauteur": 680,
+      "recul": 225
+     },
+     {
+      "hauteur": 720,
+      "recul": 300
+     }
+    ]
+   },
+   "passagesRoue": {
+    "longueur": 600,
+    "largeur": 110,
+    "hauteur": 100,
+    "z": -210
+   },
+   "empattement": 2578,
+   "largeur_entre_passages": 1000,
+   "portes": {
+    "laterale": {
+     "largeur": 600,
+     "hauteur": 700,
+     "cote": "droite",
+     "z": 415,
+     "battante": true
+    },
+    "arriere": {
+     "largeur": 980,
+     "hauteur": 660,
+     "hayon": true
+    }
+   },
+   "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html",
+   "licence": "Modèle original créé pour ce projet, sans restriction d'usage dans l'application. Non officiel, sans logo ; les noms de marque servent uniquement à identifier le véhicule.",
+   "auteur": "Généré par Claude pour le projet",
+   "approximatif": true,
+   "cotes_estimees": [
+    "hauteur_plancher",
+    "chargement_longueur",
+    "chargement_largeur",
+    "largeur_entre_passages",
+    "chargement_hauteur",
+    "porte_laterale_largeur",
+    "porte_laterale_hauteur",
+    "portes_arriere_largeur",
+    "portes_arriere_hauteur",
+    "passage_roue_longueur",
+    "passage_roue_hauteur",
+    "profil_parois",
+    "forme_carrosserie"
+   ],
+   "cotes_detail": {
+    "longueur": {
+     "valeur": 4206,
+     "statut": "verifiee",
+     "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html"
+    },
+    "largeur": {
+     "valeur": 1759,
+     "statut": "verifiee",
+     "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html"
+    },
+    "largeur_retroviseurs": {
+     "valeur": 1950,
+     "statut": "verifiee",
+     "source": "https://www.km77.com/coches/volkswagen/golf-plus/2005/estandar/mediciones-propias"
+    },
+    "hauteur": {
+     "valeur": 1580,
+     "statut": "verifiee",
+     "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html"
+    },
+    "empattement": {
+     "valeur": 2578,
+     "statut": "verifiee",
+     "source": "https://www.largus.fr/fiche-technique/Volkswagen/Golf+Plus/I/2005/Monospace+5+Portes/19+TDI+105ch+Carat-846741.html"
+    },
+    "porte_a_faux_avant": {
+     "valeur": 877,
+     "statut": "verifiee",
+     "source": "https://www.km77.com/coches/volkswagen/golf-plus/2005/estandar/mediciones-propias"
+    },
+    "porte_a_faux_arriere": {
+     "valeur": 751,
+     "statut": "verifiee",
+     "source": "https://www.km77.com/coches/volkswagen/golf-plus/2005/estandar/mediciones-propias"
+    },
+    "hauteur_plancher": {
+     "valeur": 700,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "chargement_longueur": {
+     "valeur": 1450,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "chargement_largeur": {
+     "valeur": 1220,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "largeur_entre_passages": {
+     "valeur": 1000,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "chargement_hauteur": {
+     "valeur": 720,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "porte_laterale_largeur": {
+     "valeur": 600,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "porte_laterale_hauteur": {
+     "valeur": 700,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "portes_arriere_largeur": {
+     "valeur": 980,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "portes_arriere_hauteur": {
+     "valeur": 660,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "passage_roue_longueur": {
+     "valeur": 600,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    },
+    "passage_roue_hauteur": {
+     "valeur": 100,
+     "statut": "estimee",
+     "source": "estimation, à mesurer"
+    }
+   },
+   "notes": "Voiture à cinq portes, pas un fourgon : la zone à aménager est celle qu'on obtient banquette arrière rabattue, des sièges avant au hayon. Plancher, longueur et largeurs de cette zone ne sont publiés nulle part : valeurs estimées, cohérentes avec le volume annoncé (1 450 litres), à mesurer. La lunette arrière est inclinée : en haut, la place s'arrête plus tôt qu'au plancher."
   }
  ]
 }

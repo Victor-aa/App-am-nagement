@@ -170,7 +170,7 @@ export function portesPlan(p: Projet): { nom: string; largeur: number; hauteur: 
   const portes = portesDe(p.vehicule), { avant } = chassis(p.vehicule)
   if (!portes) return []
   return [
-    ...(portes.laterale ? [{ nom: `Porte latérale, à ${signePorte(portes.laterale) < 0 ? 'droite' : 'gauche'}`, largeur: portes.laterale.largeur, hauteur: portes.laterale.hauteur, essieu: avant - portes.laterale.z }] : []),
-    ...(portes.arriere ? [{ nom: 'Portes arrière', largeur: portes.arriere.largeur, hauteur: portes.arriere.hauteur, essieu: avant + p.vehicule.chargement.longueur / 2 }] : []),
+    ...(portes.laterale ? [{ nom: `${portes.laterale.battante ? 'Porte latérale arrière' : 'Porte latérale'}, à ${signePorte(portes.laterale) < 0 ? 'droite' : 'gauche'}`, largeur: portes.laterale.largeur, hauteur: portes.laterale.hauteur, essieu: avant - portes.laterale.z }] : []),
+    ...(portes.arriere ? [{ nom: portes.arriere.hayon ? 'Hayon' : 'Portes arrière', largeur: portes.arriere.largeur, hauteur: portes.arriere.hauteur, essieu: avant + p.vehicule.chargement.longueur / 2 }] : []),
   ]
 }

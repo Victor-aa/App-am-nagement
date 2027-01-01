@@ -16,6 +16,10 @@ export const PRISES: Prise[] = [
   { id: 'meubles', nom: 'Meubles seuls', van: 'meubles', portes: [] },
 ]
 
+/** Sur une voiture, les vues des portes portent le nom de son hayon et de ses portes latérales. */
+export const nommerPrise = (p: Prise, v: Vehicule): Prise =>
+  p.id === 'arriere' && v.portes?.arriere?.hayon ? { ...p, nom: 'Hayon ouvert' } : p.id === 'laterale' && v.portes?.laterale?.battante ? { ...p, nom: 'Portes latérales' } : p
+
 export const FORMATS = [
   { id: 'paysage', nom: 'Paysage', aide: '16:9, pour un écran ou un site', l: 16, h: 9 },
   { id: 'photo', nom: 'Photo', aide: '3:2, pour imprimer', l: 3, h: 2 },

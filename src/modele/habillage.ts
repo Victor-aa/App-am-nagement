@@ -99,7 +99,7 @@ export function retirer(v: Vehicule, { parois, plafond, plancher }: Record<Surfa
   // Les passages de roue ne sont pas habillés : l'espace entre eux ne change pas, mais ils dépassent moins.
   const saillie = r ? (largeur - (c.largeur - 2 * r.largeur)) / 2 : 0
   return {
-    ...v, chargement: { ...c, hauteur, largeur, profil, position: { ...c.position, y: c.position.y + plancher } },
+    ...v, chargement: { ...c, hauteur, largeur, profil, ...(c.recul && { recul: c.recul.map((p) => ({ ...p, hauteur: p.hauteur - plancher })) }), position: { ...c.position, y: c.position.y + plancher } },
     passagesRoue: r && saillie > 0 && r.hauteur > plancher ? { ...r, largeur: saillie, hauteur: arrondi(r.hauteur - plancher) } : null,
   }
 }
