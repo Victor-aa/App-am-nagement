@@ -9,7 +9,7 @@ import { accorder, listeDebit, type Ligne } from '../modele/debit'
 import { notice, seMonte, vissage, type EtapeNotice, type Notice as Montage } from '../modele/notice'
 import type { Instance, Materiau, Piece, Quincaillerie } from '../modele/types'
 import { axesPlan } from '../modele/types'
-import { pont } from '../plateforme'
+import { enLigne, pont } from '../plateforme'
 import { dessinerNotice, FORMAT, type Dessin } from '../scene/dessins'
 import { mm, Section } from './commun'
 import { Precautions } from './Courses'
@@ -54,8 +54,8 @@ export function Notice() {
           </Section>}
           {appareils.length > 0 && <Section titre="Sans notice"><p className="aide">{[...new Set(appareils.map((i) => i.meuble.nom))].join(', ')} : suis la notice du fabricant.</p></Section>}
           <div className="actions">
-            <button className="principal" disabled={!complet} onClick={() => void pont.pdf(titre).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />Exporter en PDF</button>
-            <button disabled={!complet} onClick={() => window.print()}><Printer />Imprimer</button>
+            <button className="principal" disabled={!complet} onClick={() => void pont.pdf(titre).then((n) => { if (n) dire(`PDF enregistré : ${n}`) })}><FileDown />{enLigne ? 'Imprimer ou enregistrer en PDF' : 'Exporter en PDF'}</button>
+            {!enLigne && <button disabled={!complet} onClick={() => window.print()}><Printer />Imprimer</button>}
           </div>
         </div>
       </aside>

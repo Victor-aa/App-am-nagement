@@ -59,8 +59,9 @@ async function transaction<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) =
   const db = await base()
   return new Promise((ok, ko) => {
     const r = f(db.transaction('fichiers', mode).objectStore('fichiers'))
-    r.onsuccess = () => { ok(r.result); db.close() }
-    r.onerror = () => { ko(r.error); db.close() }
+    // Une écriture n'est faite qu'à la fin de la transaction : elle peut encore échouer, faute de place.
+    r.transaction!.oncomplete = () => { ok(r.result); db.close() }
+    r.transaction!.onabort = () => { ko(r.transaction?.error ?? r.error); db.close() }
   })
 }
 
@@ -84,10 +85,24 @@ const navigateur: Pont = {
     for (const f of fichiers) { telecharger(f.nom, f.octets); await new Promise((ok) => setTimeout(ok, 300)) }
     return 'dossier des téléchargements'
   },
-  pdf: async () => { window.print(); return null },
+  pdf: (nom) => new Promise((ok) => {
+    // Le titre de la page devient le nom proposé pour le PDF.
+    const titre = document.title, fin = () => { clearTimeout(t); removeEventListener('afterprint', fin); document.title = titre; ok(null) }
+    const t = setTimeout(fin, 120000)
+    addEventListener('afterprint', fin)
+    document.title = nom
+    window.print()
+  }),
 }
 
 export const pont: Pont = window.pont ?? navigateur
+/** Ouvert dans un navigateur, et non dans l'application Windows. */
+export const enLigne = !window.pont
+
+const SITE = 'https://victor-aa.github.io/App-am-nagement/'
+export const APPLICATION_WINDOWS = 'https://github.com/Victor-aa/App-am-nagement/releases/latest'
+/** Adresse d'une visite 3D. Ce qui suit le # reste dans le navigateur : l'hébergeur ne le reçoit pas. */
+export const adresseVisite = (texte: string) => `${enLigne ? location.href.split(/[?#]/)[0] : SITE}#visite=${texte}`
 
 export const enOctets = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as ArrayBuffer
 export const enTexte = (o: ArrayBuffer) => new TextDecoder().decode(o)

@@ -1,0 +1,54 @@
+name: Site web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Essayer le site dans Chrome
+        run: node tests/essai-site.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-site
+          path: essai-site-*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  # Settings > Pages > Source doit être réglé sur « GitHub Actions ».
+  publier:
+    needs: construire
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    # Une mise en ligne commencée va au bout.
+    concurrency:
+      group: pages
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4

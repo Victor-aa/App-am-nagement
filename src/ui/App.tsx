@@ -1,7 +1,7 @@
 import { Check, ChevronRight, Moon, Redo2, Share, Sun, Undo2, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { allerAccueil, annuler, atelierEnCours, atelierOrphelin, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, retirerMeubleVide, sauverProjet, useEtat, type Onglet } from '../etat/etat'
-import { exporterProjet, ouvrirFichierProjet } from '../etat/fichiers'
+import { ouvrirFichierProjet } from '../etat/fichiers'
 import { Accueil } from './Accueil'
 import { Amenagement } from './Amenagement'
 import { Atelier } from './Atelier'
@@ -11,9 +11,12 @@ import { Decoupe } from './Decoupe'
 import { BoutonGuide, Guide } from './Guide'
 import { Logo } from './Logo'
 import { MiseAJour } from './MiseAJour'
+import { Partager } from './Partager'
+import { PetitEcran } from './Site'
 import { Notice } from './Notice'
 import { choisirTheme, useTheme } from './theme'
-import { pont } from '../plateforme'
+import { enLigne, pont } from '../plateforme'
+import { vivreDansUnNavigateur } from '../web/navigateur'
 
 const ONGLETS: { id: Onglet; nom: string }[] = [
   { id: 'amenagement', nom: 'Véhicule' }, { id: 'atelier', nom: 'Atelier meuble' }, { id: 'decoupe', nom: 'Bois et découpe' }, { id: 'notice', nom: 'Montage' },
@@ -30,6 +33,8 @@ const quitterAtelier = () => {
 export function App() {
   const { pret, onglet, projetId, projet, passe, futur, atelier, modifie, message } = useEtat()
   const [claude, setClaude] = useState(false)
+  const [partage, setPartage] = useState(false)
+  const [etroit, setEtroit] = useState(enLigne && innerWidth < 900)
   const sombre = useTheme() === 'sombre'
   const peutAnnuler = onglet === 'atelier' ? !!atelier?.passe.length : onglet === 'amenagement' && passe.length > 0
   const peutRetablir = onglet === 'atelier' ? !!atelier?.futur.length : onglet === 'amenagement' && futur.length > 0
@@ -48,6 +53,8 @@ export function App() {
     return () => removeEventListener('keydown', f)
   }, [])
 
+  useEffect(() => (enLigne && pret ? vivreDansUnNavigateur(quitterAtelier) : undefined), [pret])
+
   const aller = (o: Onglet) => {
     if (o !== 'atelier') retirerMeubleVide()
     if (o === 'atelier' && (!atelier || atelierOrphelin(useEtat.getState()))) ouvrirAtelier(meubleVierge())
@@ -55,6 +62,7 @@ export function App() {
   }
   const accueil = () => { if (quitterAtelier()) allerAccueil().catch((e) => { console.error(e); dire(ECHEC, true) }) }
 
+  if (etroit) return <PetitEcran continuer={() => setEtroit(false)} />
   if (!pret) return <div className="chargement">Ouverture de l’atelier…</div>
   return (
     <div className="app">
@@ -80,7 +88,7 @@ export function App() {
           <BoutonGuide />
           <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
           {pont.claude && <button className="discret reduit" title="Claude" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
-          {projetId && <button className="reduit" onClick={() => void exporterProjet()} title="Exporter : enregistre une copie du projet dans un fichier .van, à garder ou à partager"><Share />Exporter</button>}
+          {projetId && <button className="reduit" onClick={() => setPartage(true)} title="Partager : une visite 3D par lien, ou une copie du projet dans un fichier .van"><Share />Partager</button>}
         </div>
       </header>
       {!projetId && <Accueil />}
@@ -90,6 +98,7 @@ export function App() {
       {projetId && onglet === 'notice' && <Notice />}
       <Guide quitterAtelier={quitterAtelier} />
       {claude && <Claude fermer={() => setClaude(false)} />}
+      {partage && projetId && <Partager fermer={() => setPartage(false)} />}
       {message && <div key={message.id} role="status" className={message.erreur ? 'message erreur' : 'message'}>{message.texte}</div>}
     </div>
   )
