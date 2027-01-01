@@ -55,6 +55,9 @@ const MUETS: Rappels = {
   selection() {}, zone() {}, deplacer() {}, deplacerPersonnage() {}, absent() {}, tourner() {}, redimensionner: (meuble) => ({ meuble, butee: null }), appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
 }
 
+/** Place laissée au montant arrière et aux feux sur un flanc, en mm. */
+const MONTANT = 90
+
 export class SceneAmenagement {
   readonly vue: Vue3D
   readonly metre: Metre
@@ -809,10 +812,11 @@ export class SceneAmenagement {
   /** Une fenêtre ou un store glisse dans le plan de sa paroi, et s'aligne sur les autres. */
   private glisserFlanc(i: Instance, p: THREE.Vector3, libre: boolean): V3 {
     const f = faceDe(i), k = f === 'arriere' ? 0 : 2, [L, H] = i.meuble.taille, r: V3 = [i.pos[0], p.y, i.pos[2]]
-    // La découpe reste dans la tôle plate : ni sur un feu, ni dans un angle du van.
+    // La découpe reste dans la zone de chargement, et le cadre devant le montant arrière et les feux (65 à 85 mm relevés sur les modèles).
     const trou = decoupeDe(i.meuble), v = this.projet!.vehicule, porteArriere = portesDe(v)?.arriere
     const bord = trou ? Math.max(0, ((f === 'arriere' ? porteArriere?.largeur ?? v.chargement.largeur : v.chargement.longueur) - trou.l) / 2) : Infinity
-    const borner = (x: number) => Math.max(-bord, Math.min(bord, x))
+    const fond = trou && f !== 'arriere' ? Math.min(bord, L / 2 + MONTANT - v.chargement.longueur / 2) : -bord
+    const borner = (x: number) => Math.max(fond, Math.min(bord, x))
     r[k] = borner(p.getComponent(k))
     if (libre) return r.map(Math.round) as V3
     const coller = (x: number, demi: number, cibles: { centre: number; demi: number }[]) => {
