@@ -1,4 +1,5 @@
 // Où un meuble se colle quand on le déplace ou qu'on change sa taille : parois, plafond, passages de roue et meubles voisins.
+import { reculs } from './aeration'
 import { boitesPassages, largeurPour } from './controles'
 import { dehors } from './exterieur'
 import type { Axe, Instance, Projet, V3, Vehicule } from './types'
@@ -42,7 +43,7 @@ export interface Reglage {
 /** Colle un meuble aux parois et aux meubles voisins, et le garde dans le véhicule. Dit aussi à quoi il s'est collé. */
 export function coller(i: Instance, pos: V3, projet: Projet, { seuil = AIMANT, pas = 0, axes = [0, 2] }: Reglage = {}): { pos: V3; reperes: Repere[] } {
   const c = projet.vehicule.chargement, p: V3 = [...pos], reperes: Repere[] = []
-  const b = boiteInstance({ ...i, pos: p }), voisins = voisinsDe(i, projet)
+  const b = boiteInstance({ ...i, pos: p }), voisins = voisinsDe(i, projet), grilles = reculs(i.meuble)
   for (const a of [0, 2] as Axe[]) {
     if (!axes.includes(a)) continue
     const demi = (b.max[a] - b.min[a]) / 2
@@ -50,6 +51,13 @@ export function coller(i: Instance, pos: V3, projet: Projet, { seuil = AIMANT, p
     // Chaque cible : place du centre du meuble, et face touchée.
     const cibles: [number, number][] = [[-limite + demi, -limite], [limite - demi, limite]]
     const large = elargir(b, seuil)
+    // Une face à grilles s'arrête aussi à la bonne distance, pour laisser passer l'air.
+    for (const { axe, signe, recul } of grilles) {
+      const m = axeMonde(i.rotY, axe, signe)
+      if (m?.axe !== a || recul < 1) continue
+      const s = m.signe
+      for (const f of [s * limite, ...voisins.filter((w) => croise(b, w, a)).map((w) => (s > 0 ? w.min[a] : w.max[a]))]) cibles.push([f - s * (demi + recul), f])
+    }
     for (const w of voisins) if (croise(large, w, a)) cibles.push([w.max[a] + demi, w.max[a]], [w.min[a] - demi, w.min[a]], [w.min[a] + demi, w.min[a]], [w.max[a] - demi, w.max[a]])
     let mieux = seuil, val = pas ? Math.round(p[a] / pas) * pas : p[a], face: number | null = null
     for (const [centre, f] of cibles) if (Math.abs(centre - p[a]) < mieux) { mieux = Math.abs(centre - p[a]); val = centre; face = f }

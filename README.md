@@ -9,6 +9,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Comparer** : depuis l'accueil, deux projets côte à côte, avec des vues 3D liées, de jour ou lits dépliés, et leur prix, leur poids et la place qu'ils laissent. Rien n'est modifié.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
+- **Mesurer une distance** : hauteur sous plafond, espace libre devant un meuble ou distance entre deux points, à tout moment dans la vue 3D (touche M).
 - **Mesurer mon van** : une mesure à la fois, avec un schéma, ou sur une fiche PDF à emporter. La maquette, la place des meubles et les découpes suivent les cotes relevées ; l'habillage encore à poser est déduit.
 - **Isolation et habillage** : isolant, tasseaux, panneau et revêtement au choix pour les parois, le plafond et le plancher. Les surfaces, le prix, le poids et la place perdue sont calculés, la vue 3D et la place des meubles suivent. Colle, vis, adhésif et pare-vapeur ne sont pas comptés.
 - **Déplacer et changer la taille** : un meuble choisi se glisse, se pousse avec une flèche ou se tourne ; en mode « Taille », une poignée change une cote et un coin agrandit tout ensemble. Il se colle aux parois et aux voisins, la face collée s'allume. Alt : au millimètre ; Maj : une seule direction ; Échap : annuler. Les calculs sont dans `src/modele/aimants.ts`.
@@ -88,6 +89,8 @@ Les masses publiées des véhicules et leurs sources sont dans `src/modele/masse
 Les consommations de départ, l'ensoleillement (NASA POWER) et leurs sources sont dans `src/modele/electricite.ts` ; ceux de l'eau et du gaz dans `src/modele/eauGaz.ts`.
 
 Les équipements extérieurs portent `toit` ou `flanc` dans `src/modele/equipements.ts`. Leur place et leurs contrôles sont dans `src/modele/exterieur.ts`, leurs dessins dans `src/scene/dessins-dehors.ts`, leur pose sur la carrosserie dans `src/scene/dehors3d.ts` et la découpe dans `src/scene/coupe.ts` (12 ouvertures au plus à l'image).
+
+La place à garder pour l’air des appareils à compresseur vient du champ `aeration` de leur modèle (grilles, distances, source) ; `src/modele/aeration.ts` cherche ce qui la gêne.
 
 Le calcul de solidité est dans `src/modele/solidite.ts` (appuis lus dans la géométrie, charges, seuils), la flexion dans `src/modele/flexion.ts`, les valeurs des bois et leurs sources dans `src/modele/resistance.ts`. Un nouveau matériau de base doit y être reconnu à son nom.
 

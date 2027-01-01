@@ -1,4 +1,4 @@
-import type { Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, ReglagesBloc, V3 } from './types'
+import type { Aeration, Axe, ChoixMateriaux, Decoupe, Etape, GenreOuverture, Materiau, Meuble, Ouverture, Piece, Quincaillerie, ReglagesBloc, V3 } from './types'
 import { nouvelId } from './types'
 import { porteeDessus } from './resistance'
 import { construireBloc, type Echec } from './bloc'
@@ -48,6 +48,8 @@ export interface ModeleMeuble {
   flanc?: boolean
   /** Un tiroir sort par un bout du meuble : posé contre une paroi, il est tourné vers les portes arrière. */
   sortieArriere?: boolean
+  /** Grilles à garder dégagées, selon la taille (appareils à compresseur). */
+  aeration?: (taille: V3) => Aeration
   materiaux?: Partial<ChoixMateriaux>
   construire: (c: Contexte) => void
 }

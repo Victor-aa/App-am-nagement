@@ -1,6 +1,7 @@
 // Équipements achetés : électricité, cuisine, eau, chauffage. Chacun apporte ses câbles, fusibles et tuyaux à la liste de courses.
 import { BORDS } from './fenetres'
 import type { Contexte, ModeleMeuble, Parametre, Variante } from './meublesPrets'
+import type { Aeration, V3 } from './types'
 
 /** Sections de câble (mm²) et calibres de fusible (A) courants. */
 const SECTIONS = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50]
@@ -116,6 +117,22 @@ const fenetre = (genre: number, l: number, h: number, kg: number, dehors?: [numb
 }
 /** Longueur du coffre et avancée de la toile. */
 const store = (genre: number, L: number, avancee: number, kg: number) => v(`${metres(L)} m, ${genre ? 'léger, ' : ''}avancée ${metres(avancee)} m`, L, genre ? 80 : 120, 95, kg, { genre, avancee })
+
+/** Caisson du compresseur de la glacière à tiroir, derrière la caisse : plan coté du D31 (734 de long, dont 569 de caisse) ; hauteur relevée sur les photos. */
+export const CAISSON_FROID = { largeur: 351, hauteur: 215, profondeur: 165 }
+/** Ses grilles sont sur les deux flancs du caisson. Derrière, le dos est plein, mais la notice demande de l'espace autour de tout le caisson. */
+function aerationTiroirFroid([L]: V3): Aeration {
+  const { largeur: l, hauteur: h, profondeur: p } = CAISSON_FROID, x0 = (L - l) / 2, x1 = x0 + l
+  return {
+    mini: 50, conseil: 100,
+    source: 'Repère : la notice de l’Airxcel D31, un appareil presque identique, demande au moins 5 à 10 cm autour du compresseur. AAOBOSI ne publie pas la sienne : vérifie dans celle livrée avec l’appareil.',
+    grilles: [
+      { nom: 'Derrière', axe: 2, signe: -1, min: [x0, 0, 0], max: [x1, h, 0] },
+      { nom: 'Côté gauche', axe: 0, signe: -1, min: [x0, 0, 0], max: [x0, h, p] },
+      { nom: 'Côté droit', axe: 0, signe: 1, min: [x1, 0, 0], max: [x1, h, p] },
+    ],
+  }
+}
 
 export const EQUIPEMENTS: ModeleMeuble[] = [
   eq({
@@ -255,6 +272,7 @@ export const EQUIPEMENTS: ModeleMeuble[] = [
     id: 'eqglacieretiroir', nom: 'Glacière tiroir AAOBOSI 31 L', categorie: CUISINE, description: 'Glacière à compression 12 V qui s’ouvre comme un tiroir ; 31 litres annoncés, 24 sur l’étiquette énergie',
     taille: AAOBOSI, min: AAOBOSI, max: AAOBOSI, raisons: [COTE_VENDUE, COTE_VENDUE, COTE_VENDUE],
     params: [choix('branchement', 'Branchement', 1, 'Câble direct', 'Prise allume-cigare'), cable(3), poids(19.5)],
+    aeration: aerationTiroirFroid,
     construire(c) {
       const noir = '#1b1d1f', face = 34, bandeau = 44, bac = 470, bord = 5, tole = 13, dos = c.P - face - bac - 5, zf = c.P - face
       const piece = (nom: string, taille: [number, number, number], pos: [number, number, number], dessin: string, kg = 0, compris = true) => { c.equipement(nom, taille, pos, noir, kg, compris); c.pieces[c.pieces.length - 1].dessin = dessin }

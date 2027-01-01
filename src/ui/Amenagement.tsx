@@ -1,8 +1,10 @@
-import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
+import { aerationDe, espacesAir } from '../modele/aeration'
 import {
+  laisserAir,
   adapterInstance, ajusterMatelas, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
@@ -28,6 +30,7 @@ import { ResumeElectricite } from './Electricite'
 import { InspecteurPersonnage, ResumePersonnages } from './Personnages'
 import { ResumeHabillage } from './Habillage'
 import { ResumeHomologation } from './Homologation'
+import { Metre } from './Metre'
 import { Photos } from './Photos'
 import { RANGE, ResumePoids } from './Poids'
 import { RangementInstance, ResumeRangement } from './Rangement'
@@ -71,6 +74,7 @@ export function Amenagement() {
   const [choixVehicule, setChoixVehicule] = useState<false | 'choisir' | 'corriger' | 'mesurer'>(false)
   const [photos, setPhotos] = useState(false)
   const [main, setMain] = useState(false)
+  const [metre, setMetre] = useState(false)
   const [geste, setGeste] = useState<Geste>('deplacer')
   const v = projet.vehicule
 
@@ -117,6 +121,9 @@ export function Amenagement() {
   useEffect(() => { scene.current?.definirParois(choix) }, [choix])
   useEffect(() => { if (scene.current) scene.current.vue.deplacement.main = main }, [main])
   useEffect(() => { scene.current?.definirGeste(geste) }, [geste])
+  const mesurerLibre = (oui: boolean) => { if (oui) useEtat.setState({ selection: null, zone: null }); setMetre(oui) }
+  // Choisir un meuble dans une liste range le mètre : la souris sert de nouveau à le déplacer.
+  useEffect(() => { if (selection) setMetre(false) }, [selection])
   useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p.v, ouvertes[p.v]) }, [ouvertes])
 
   useEffect(() => {
@@ -127,6 +134,7 @@ export function Amenagement() {
         const pas = { KeyW: [90, 0], KeyS: [-90, 0], KeyA: [0, -90], KeyD: [0, 90] }[e.code]
         if (pas) { scene.current?.marcher(pas[0], pas[1]); return }
       }
+      if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) { useEtat.setState({ selection: null, zone: null }); setMetre((x) => !x); return }
       const { selection: id, projet: p } = useEtat.getState()
       const i = p.instances.find((x) => x.id === id)
       const pas = e.shiftKey ? 1 : 10
@@ -208,7 +216,7 @@ export function Amenagement() {
     <main className="trois">
       <Bibliotheque />
       <div className="vue">
-        <div className="toile" ref={hote}
+        <div className={metre ? 'toile au-metre' : 'toile'} ref={hote}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             const m = trouverMeuble(e.dataTransfer.getData('text/meuble'))
@@ -235,12 +243,13 @@ export function Amenagement() {
           {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => { gesteAuto.current = false; setGeste(x.v) }}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
         </div>}
         {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
-        {vue === 'interieur' && !main && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
+        {vue === 'interieur' && !main && !metre && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
         {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
           {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
           {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
-        <div className="plaque-pile">
+        <div className={metre ? 'plaque-pile au-metre' : 'plaque-pile'}>
+          <Metre scene={() => scene.current} actif={metre} changer={mesurerLibre} estime={!toutMesure(v)} />
           <button className={v.releve ? 'mesurer fait' : 'mesurer'} onClick={() => setChoixVehicule('mesurer')} title={v.releve ? 'Revoir ou compléter tes mesures' : 'Relever les vraies cotes, avant de couper du bois'}>{v.releve ? <><Check />{toutMesure(v) ? 'Mesuré par toi' : 'Mesures à compléter'}</> : <><Ruler />Mesurer mon van</>}</button>
           <button className="plaque" onClick={() => setChoixVehicule('choisir')}>
             <b>{nomVehicule(v)}</b><span>{v.variante}</span>
@@ -358,7 +367,7 @@ function Resume({ mesurer }: { mesurer: () => void }) {
         <ResumeHomologation />
         <details className="section raccourcis"><summary>Raccourcis clavier et souris<ChevronDown /></summary>
           <dl className="touches">
-            <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble ; en vue de côté, il monte et descend aussi</dd><dt>G</dt><dd>flèches et poignée pour déplacer et tourner</dd><dt>S</dt><dd>poignées de taille : une face, ou un coin pour tout agrandir ensemble</dd><dt>Maj</dt><dd>en glissant : garder une seule direction</dd><dt>Alt</dt><dd>en glissant : au millimètre, sans se coller</dd><dt>Échap</dt><dd>en glissant : annuler le geste</dd><dt>R</dt><dd>tourner de 90°</dd>
+            <dt>Espace</dt><dd>gardé appuyé en bougeant la souris : déplacer la vue (ou glisser avec le clic droit)</dd><dt>Glisser</dt><dd>déplacer un meuble ; en vue de côté, il monte et descend aussi</dd><dt>G</dt><dd>flèches et poignée pour déplacer et tourner</dd><dt>S</dt><dd>poignées de taille : une face, ou un coin pour tout agrandir ensemble</dd><dt>M</dt><dd>sortir ou ranger le mètre, pour mesurer dans le van</dd><dt>Maj</dt><dd>en glissant : garder une seule direction</dd><dt>Alt</dt><dd>en glissant : au millimètre, sans se coller</dd><dt>Échap</dt><dd>en glissant : annuler le geste</dd><dt>R</dt><dd>tourner de 90°</dd>
             <dt>Flèches</dt><dd>décaler de 10 mm</dd><dt>Maj + flèches</dt><dd>décaler de 1 mm</dd><dt>Ctrl D</dt><dd>dupliquer</dd><dt>O</dt><dd>ouvrir ou fermer le meuble choisi</dd><dt>Clic</dt><dd>sur une porte du meuble choisi : l’ouvrir</dd><dt>Clic</dt><dd>sur une façade de bloc : choisir ce qu’on y met ; un second clic l’ouvre</dd><dt>Double-clic</dt><dd>sur un meuble : l’ouvrir dans l’atelier ; sur une porte du van : l’ouvrir</dd>
           </dl>
         </details>
@@ -403,6 +412,22 @@ function DansUnTiroir({ i, equipement }: { i: Instance; equipement: boolean }) {
       <Choix nom="Tiroir" valeur={i.dans ? cle(i.dans) : ''} options={[{ v: '', t: 'Aucun' }, ...l.map((t) => ({ v: cle(t.dans), t: `${t.ouverture.nom} (${t.porteur.meuble.nom})` }))]}
         surChange={(v) => rangerDans(i.id, l.find((t) => cle(t.dans) === v)?.dans ?? null)} />
       <p className="aide">{i.dans ? 'Il sort et rentre avec ce tiroir. Pour l’enlever, choisis « Aucun » ou fais-le glisser dehors.' : 'Il sortira avec le tiroir. Tu peux aussi le faire glisser au-dessus d’un tiroir ouvert.'}</p>
+    </Section>
+  )
+}
+
+/** Place libre devant les grilles d'un appareil à compresseur. */
+function Air({ i }: { i: Instance }) {
+  const { projet } = useEtat()
+  const { aeration: { mini, conseil, source }, espaces } = useMemo(() => espacesAir(projet, i)!, [projet, i])
+  const cm = (x: number) => `${Math.floor(x / 10)} cm`
+  return (
+    <Section titre="Place pour l’air">
+      <dl className="equilibre">{espaces.map(({ grille, libre, gene }) => <div key={grille.nom} style={{ display: 'contents' }}>
+        <dt>{grille.nom}</dt><dd style={libre < mini ? { color: 'var(--danger)' } : undefined}>{libre >= conseil ? `${cm(conseil)} ou plus` : <>{cm(libre)} jusqu’à {gene}</>}</dd>
+      </div>)}</dl>
+      <p className="aide">Garde {cm(conseil)} autour du compresseur, {cm(mini)} au minimum : c’est la zone colorée dans la vue. {source}</p>
+      {espaces.some((e) => e.libre < conseil) && <button onClick={() => laisserAir(i.id)}><Wind />Laisser la place pour l’air</button>}
     </Section>
   )
 }
@@ -525,6 +550,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
         {!equipement && <Paroi i={i} corriger={corriger} />}
         {!!m.ouvertures?.length && <Ouvertures i={instanceReelle(i, projet.vehicule)} />}
         {!dehors(m) && <DansUnTiroir i={i} equipement={equipement} />}
+        {aerationDe(m) && <Air i={i} />}
         <Section titre="Dimensions" guide="dimensions">
           {['Largeur', 'Hauteur', 'Profondeur'].map((n, a) => <Cote key={n} nom={n} valeur={m.taille[a]} {...cotesPermises(limites, a)} surChange={(v) => taille(a, v)} />)}
           {mod?.params.filter((q) => q.volume).map((q) => <Cote key={q.cle} nom={q.nom} valeur={Math.round(m.params?.[q.cle] ?? q.defaut)} min={q.min} max={maxiOption(q, m.taille)} pas={q.pas} unite={q.unite ?? ''}

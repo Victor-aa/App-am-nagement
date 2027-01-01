@@ -1,5 +1,6 @@
 // Appareils achetés, dessinés en vraie grandeur dans leur encombrement. La face visible regarde vers +Z. Aucune marque n'est dessinée.
 import * as THREE from 'three'
+import { CAISSON_FROID } from '../modele/equipements'
 import type { Piece, V3 } from '../modele/types'
 import { bloc, objet, rond, tour } from './garnitures'
 import { metal, unie } from './matieres'
@@ -409,12 +410,16 @@ const laque = () => unie('#1b1d1f', 0.42)
 const toleFroid = (t: V3) => bloc(t, laque())
 /** Compartiment du compresseur, avec ses grilles et sa prise à l'arrière. */
 function dosFroid([L, H, P]: V3) {
-  const corps = bloc([L, H, P], laque())
+  // Le caisson du compresseur dépasse derrière la caisse, plus étroit et plus bas qu'elle. Ses grilles sont sur ses deux flancs, son dos est plein.
+  const { largeur: l, hauteur: h, profondeur: p } = CAISSON_FROID, caisse = P - p, y = -H / 2 + h / 2, zc = -P / 2 + p / 2
+  const corps = bloc([L, H, caisse], laque())
+  corps.geometry.translate(0, 0, P / 2 - caisse / 2)
+  corps.add(bloc([l, h, p], laque(), [0, y, zc]))
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 8; k++) corps.add(bloc([1.4, H * 0.42, 4], unie(SOMBRE, 0.9), [s * L / 2, 0, -P / 2 + 34 + k * 11], 0.6))
-    for (const y of [-0.3, -0.38]) corps.add(rond(4, 2, metal('zingue'), [s * L / 2, y * H, P / 2 - 24], COTE))
+    for (const dz of [-1, 1]) for (let k = 0; k < 14; k++) corps.add(bloc([1.4, 4, 44], unie('#050606', 0.95), [s * l / 2, y - h * 0.36 + k * h * 0.055, zc + 8 + dz * 26], 0.6))
+    for (const v of [-0.3, -0.38]) corps.add(rond(4, 2, metal('zingue'), [s * L / 2, v * H, P / 2 - 24], COTE))
   }
-  corps.add(...ouies(10, L * 0.55, 4, 11, [-L * 0.12, 0, -P / 2]), bloc([44, 26, 3], unie(SOMBRE, 0.7), [L * 0.34, -H * 0.3, -P / 2], 1.2))
+  corps.add(bloc([44, 26, 3], unie(SOMBRE, 0.7), [l * 0.3, y - h * 0.25, -P / 2 + 0.5], 1.2))
   return corps
 }
 /** Couvercle plat, et bandeau avancé qui porte les commandes à gauche. */
