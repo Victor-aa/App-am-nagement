@@ -44,7 +44,7 @@ function raccourcirVehicule(v: Vehicule): Pick<Lien, 'base' | 'vehicule'> {
   return { base: o.id, vehicule: ecarts }
 }
 
-async function passer(octets: Uint8Array<ArrayBuffer>, t: CompressionStream | DecompressionStream, limite = Infinity): Promise<Uint8Array<ArrayBuffer>> {
+export async function passer(octets: Uint8Array<ArrayBuffer>, t: CompressionStream | DecompressionStream, limite = Infinity): Promise<Uint8Array<ArrayBuffer>> {
   const morceaux: Uint8Array<ArrayBuffer>[] = []
   let taille = 0
   const lecteur = new Blob([octets]).stream().pipeThrough(t as ReadableWritablePair<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>).getReader()

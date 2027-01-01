@@ -35,9 +35,40 @@ jobs:
         with:
           path: dist
 
+  # Connexion et synchronisation, avec un faux service ; puis les droits de la base, dans une vraie base PostgreSQL.
+  compte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      base:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: essai
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: psql -q -v ON_ERROR_STOP=1 -f tests/comptes.sql postgresql://postgres:essai@localhost:5432/postgres
+      - run: npx vite build --outDir dist-compte
+        env:
+          COMPTE_URL: http://localhost:4555
+          COMPTE_CLE: essai
+      - run: node tests/essai-compte.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-compte
+          path: essai-compte-*.png
+          if-no-files-found: ignore
+
   # Settings > Pages > Source doit être réglé sur « GitHub Actions ».
   publier:
-    needs: construire
+    needs: [construire, compte]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

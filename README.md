@@ -48,6 +48,18 @@ Ce qui change entre les deux passe par `src/plateforme.ts` (`pont`, `enLigne`) :
 
 Après avoir ajouté ou changé le GLB d'un véhicule, refaire son image : `node outils/apercus-vehicules.mjs identifiant`.
 
+## Compte en ligne
+
+Facultatif : il synchronise les projets et les meubles de la bibliothèque entre le site et l'application Windows. Connexion par code reçu par e-mail, sans mot de passe. Le code est dans `src/compte/` : `service.ts` parle au service (Supabase), `synchro.ts` compare les versions, `compte.ts` relie les deux à l'application.
+
+Tant que `compte.config.json` est vide, le compte n'apparaît nulle part. Pour l'ouvrir :
+
+1. Créer un projet Supabase et y exécuter `supabase/migrations/`.
+2. Dans Supabase, régler un serveur d'e-mails (SMTP), puis mettre `{{ .Token }}` dans les modèles « Magic link or OTP » et « Confirm sign up » : l'application attend un code, pas un lien.
+3. Mettre l'adresse du projet et sa clé **publishable** dans `compte.config.json`. Ces deux valeurs sont publiques ; la clé secrète ne doit jamais être dans le dépôt.
+
+Essais : `tests/synchro.test.ts` (règles), `tests/essai-compte.mjs` (deux navigateurs et un faux service), `tests/comptes.sql` (droits de la base).
+
 ## Développer
 
 ```

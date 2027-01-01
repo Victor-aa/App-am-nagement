@@ -1,14 +1,16 @@
 // Ce qu'on ne voit que sur le site, pas dans l'application Windows.
 import { useState } from 'react'
 import { APPLICATION_WINDOWS } from '../plateforme'
+import { useCompte } from '../compte/compte'
 import { Fenetre } from './commun'
 import { Logo } from './Logo'
 
 export function PiedDuSite() {
   const [ouvert, setOuvert] = useState(false)
+  const connecte = useCompte((e) => !!e.email)
   return (
     <footer className="pied-site">
-      <p>Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».</p>
+      <p>{connecte ? 'Tes projets sont enregistrés sur cet appareil et dans ton compte.' : 'Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».'}</p>
       <a className="lien" href={APPLICATION_WINDOWS} target="_blank" rel="noreferrer">Application Windows</a>
       <button className="lien" onClick={() => setOuvert(true)}>À propos et données</button>
       {ouvert && <APropos fermer={() => setOuvert(false)} />}

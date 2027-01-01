@@ -52,3 +52,9 @@
   .visite-haut .groupe + .groupe { margin-left: auto; }
   .visite-bas { padding-bottom: env(safe-area-inset-bottom); }
 }
+
+.compte form { display: grid; gap: 12px; justify-items: start; }
+.compte .champ { width: 100%; }
+.compte [autocomplete=one-time-code] { font-size: 20px; letter-spacing: .2em; }
+.compte-liens { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.compte-case { display: flex; align-items: center; gap: 8px; }

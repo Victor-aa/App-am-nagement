@@ -6,6 +6,7 @@ import { Accueil } from './Accueil'
 import { Amenagement } from './Amenagement'
 import { Atelier } from './Atelier'
 import { Claude } from './Claude'
+import { BoutonCompte } from './Compte'
 import { dansUnChamp, Texte } from './commun'
 import { Decoupe } from './Decoupe'
 import { BoutonGuide, Guide } from './Guide'
@@ -15,6 +16,7 @@ import { Partager } from './Partager'
 import { PetitEcran } from './Site'
 import { Notice } from './Notice'
 import { choisirTheme, useTheme } from './theme'
+import { brancherCompte } from '../compte/compte'
 import { enLigne, pont } from '../plateforme'
 import { vivreDansUnNavigateur } from '../web/navigateur'
 
@@ -54,6 +56,7 @@ export function App() {
   }, [])
 
   useEffect(() => (enLigne && pret ? vivreDansUnNavigateur(quitterAtelier) : undefined), [pret])
+  useEffect(() => (pret ? brancherCompte() : undefined), [pret])
 
   const aller = (o: Onglet) => {
     if (o !== 'atelier') retirerMeubleVide()
@@ -85,6 +88,7 @@ export function App() {
             <button className="icone" disabled={!peutAnnuler} onClick={annuler} aria-label="Annuler" title="Annuler (Ctrl+Z)"><Undo2 /></button>
             <button className="icone" disabled={!peutRetablir} onClick={retablir} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 /></button>
           </>}
+          <BoutonCompte reduit={!!projetId} />
           <BoutonGuide />
           <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
           {pont.claude && <button className="discret reduit" title="Claude" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
