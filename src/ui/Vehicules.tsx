@@ -94,7 +94,7 @@ function ChampsChargement({ v, surChange }: { v: Vehicule; surChange: (v: Vehicu
         ...v, chargement: { ...c, largeur: x, profil: c.profil?.map((p) => ({ ...p, largeur: Math.round((p.largeur * x) / c.largeur) })) },
         passagesRoue: r && { ...r, largeur: Math.max(0, (x - entre) / 2) },
       })} />
-      <Cote nom="Hauteur utile" valeur={c.hauteur} min={300} surChange={(x) => surChange({ ...v, chargement: { ...c, hauteur: x, profil: c.profil?.map((p) => ({ ...p, hauteur: Math.round((p.hauteur * x) / c.hauteur) })) } })} />
+      <Cote nom="Hauteur utile" valeur={c.hauteur} min={300} surChange={(x) => surChange({ ...v, chargement: { ...c, hauteur: x, profil: c.profil?.map((p) => ({ ...p, hauteur: Math.round((p.hauteur * x) / c.hauteur) })), ...(c.recul && { recul: c.recul.map((p) => ({ ...p, hauteur: Math.round((p.hauteur * x) / c.hauteur) })) }) } })} />
       <label className="case"><input type="checkbox" checked={!!r} onChange={(e) => surChange({ ...v, passagesRoue: e.target.checked ? { longueur: 800, largeur: 200, hauteur: 300, z: Math.round(-c.longueur / 6) } : null })} />Passages de roue</label>
       {r && <>
         <Cote nom="Largeur entre passages" valeur={entre} min={200} max={c.largeur} surChange={(x) => surChange({ ...v, passagesRoue: { ...r, largeur: (c.largeur - x) / 2 } })} />

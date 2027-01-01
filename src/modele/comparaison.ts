@@ -147,6 +147,7 @@ export function reserves(a: Projet, b: Projet, courses?: [Courses, Courses]): st
   const va = a.vehicule, vb = b.vehicule
   const interieur = (p: Projet) => { const v = vehiculeNu(p.vehicule); return JSON.stringify([v.chargement, v.passagesRoue]) }
   if (va.id !== vb.id) l.push('Les deux projets n’ont pas le même van.')
+  else if (!!va.banquette?.relevee !== !!vb.banquette?.relevee) l.push('La banquette arrière est relevée dans un projet et rabattue dans l’autre : la place disponible n’est pas la même.')
   else if (interieur(a) !== interieur(b)) l.push('Les cotes du van ne sont pas les mêmes dans les deux projets : reporte tes mesures dans l’autre pour comparer à égalité.')
   if (JSON.stringify(va.habille?.choix) !== JSON.stringify(vb.habille?.choix)) l.push('L’isolation et l’habillage ne sont pas les mêmes : la place, le poids et le prix en dépendent.')
   const ra = reglagesPoids(a), rb = reglagesPoids(b)

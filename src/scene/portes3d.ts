@@ -34,6 +34,13 @@ function boite(l: THREE.Mesh[]) {
   return b
 }
 
+/** Fait tourner une pièce autour d'un axe qui passe par le point donné. */
+function tourner(o: THREE.Object3D, depart: THREE.Vector3, axe: THREE.Vector3, sens: 'x' | 'y', angle: number) {
+  o.rotation.set(0, 0, 0)
+  o.rotation[sens] = angle
+  o.position.copy(depart).sub(axe).applyEuler(o.rotation).add(axe)
+}
+
 /** Distance du premier point visible touché : les parties retirées par la coupe ne comptent pas. */
 export function distanceVisible(l: THREE.Mesh[], lanceur: THREE.Raycaster): number {
   const t: THREE.Intersection[] = []
@@ -49,7 +56,7 @@ export function distanceVisible(l: THREE.Mesh[], lanceur: THREE.Raycaster): numb
   return d
 }
 
-/** Portes d'un véhicule du catalogue : la latérale coulisse vers l'arrière, les battants arrière pivotent. */
+/** Portes d'un véhicule du catalogue : la latérale coulisse vers l'arrière et les battants arrière pivotent ; sur une voiture, portes latérales à charnières et hayon relevé. */
 export class Portes {
   readonly presentes: Porte[] = []
   private battants: Record<Porte, Battant[]> = { laterale: [], arriere: [] }
@@ -64,18 +71,32 @@ export class Portes {
 
   constructor(modele: THREE.Object3D, redessiner: () => void) {
     this.redessiner = redessiner
-    const lat = modele.getObjectByName('porte_laterale'), arr = modele.getObjectByName('portes_arriere')
-    if (lat) {
+    const laterales: THREE.Object3D[] = []
+    // Le lecteur nomme aussi les morceaux d'une pièce d'après elle : on ne garde que la pièce entière.
+    modele.traverse((o) => { if (/^porte_laterale/.test(o.name) && !/^porte_laterale/.test(o.parent?.name ?? '')) laterales.push(o) })
+    const arr = modele.getObjectByName('portes_arriere'), hayon = modele.getObjectByName('portes_arriere_hayon')
+    for (const lat of laterales) {
       const b = boite(meshes(lat))
       const signe = Math.sign(b.min.x + b.max.x) || -1
-      const course = (b.max.z - b.min.z) * 0.97
       const depart = lat.position.clone()
-      this.battants.laterale.push({
-        objet: lat,
-        // La porte se décolle d'abord de la caisse, puis recule le long de son rail.
-        poser: (t) => lat.position.set(depart.x + signe * 0.09 * Math.min(1, t * 4), depart.y, depart.z - course * Math.max(0, (t - 0.12) / 0.88)),
-      })
-      this.presentes.push('laterale')
+      if (/battante/.test(lat.name)) {
+        // Porte de voiture : elle tourne autour de son bord avant, au ras de la tôle.
+        const axe = new THREE.Vector3(signe > 0 ? b.max.x - 0.025 : b.min.x + 0.025, 0, b.max.z)
+        this.battants.laterale.push({ objet: lat, poser: (t) => tourner(lat, depart, axe, 'y', -signe * t * 1.13) })
+      } else {
+        const course = (b.max.z - b.min.z) * 0.97
+        this.battants.laterale.push({
+          objet: lat,
+          // La porte se décolle d'abord de la caisse, puis recule le long de son rail.
+          poser: (t) => lat.position.set(depart.x + signe * 0.09 * Math.min(1, t * 4), depart.y, depart.z - course * Math.max(0, (t - 0.12) / 0.88)),
+        })
+      }
+    }
+    if (laterales.length) this.presentes.push('laterale')
+    if (hayon) {
+      const b = boite(meshes(hayon)), depart = hayon.position.clone(), axe = new THREE.Vector3(0, b.max.y - 0.006, b.max.z)
+      this.battants.arriere.push({ objet: hayon, poser: (t) => tourner(hayon, depart, axe, 'x', t * 1.36) })
+      this.presentes.push('arriere')
     }
     if (arr) {
       const l = meshes(arr), b = boite(l)

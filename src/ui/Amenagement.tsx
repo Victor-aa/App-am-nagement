@@ -1,11 +1,11 @@
-import { BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
+import { Armchair, BookOpen, Box, Camera, Check, ChevronDown, Copy, DoorClosed, DoorOpen, Eye, Hammer, Hand, Move, MoveDiagonal2, Plus, RotateCw, Ruler, Search, Trash2, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { encombrementOuvert } from '../modele/ouvertures'
 import { adaptation, instanceReelle, instancesReelles, paroiEstimee } from '../modele/adaptation'
 import { aerationDe, espacesAir } from '../modele/aeration'
 import {
   laisserAir,
-  adapterInstance, ajusterMatelas, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
+  adapterInstance, ajusterMatelas, changerBanquette, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
   supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
 } from '../etat/etat'
@@ -13,6 +13,7 @@ import { tiroirsDe } from '../modele/tiroirs'
 import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
 import { contenanceMaxi, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble } from '../modele/debit'
+import { nomsPortes } from '../modele/passages'
 import { toutMesure } from '../modele/mesures'
 import { bornesTaille, construireMeuble, maxiOption, MODELES, modele, optionsLimitees, varianteDe, type OptionLimitee, type Parametre } from '../modele/meublesPrets'
 import { blocsDessous, epaisseurMatelas, estMatelas } from '../modele/matelas'
@@ -46,7 +47,7 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
   { v: 'pleine', t: 'Pleine' }, { v: 'transparente', t: 'Transparente' }, { v: 'masquee', t: 'Aménagement seul' },
 ]
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
-const PORTES: { v: Porte; t: string }[] = [{ v: 'laterale', t: 'la porte latérale' }, { v: 'arriere', t: 'les portes arrière' }]
+const PORTES: Porte[] = ['laterale', 'arriere']
 
 const GESTES: { v: Geste; t: string; k: string; aide: string; icone: typeof Move }[] = [
   { v: 'deplacer', t: 'Déplacer', k: 'G', icone: Move, aide: 'Fais glisser le meuble, pousse-le avec une flèche ou tourne-le avec la poignée ronde.' },
@@ -124,7 +125,7 @@ export function Amenagement() {
   const mesurerLibre = (oui: boolean) => { if (oui) useEtat.setState({ selection: null, zone: null }); setMetre(oui) }
   // Choisir un meuble dans une liste range le mètre : la souris sert de nouveau à le déplacer.
   useEffect(() => { if (selection) setMetre(false) }, [selection])
-  useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p.v, ouvertes[p.v]) }, [ouvertes])
+  useEffect(() => { for (const p of PORTES) scene.current?.definirPorte(p, ouvertes[p]) }, [ouvertes])
 
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
@@ -244,8 +245,9 @@ export function Amenagement() {
         </div>}
         {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
         {vue === 'interieur' && !main && !metre && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
-        {(presentes.length > 0 || ouvrables) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
-          {PORTES.filter((p) => presentes.includes(p.v)).map((p) => <button key={p.v} aria-pressed={ouvertes[p.v]} onClick={() => basculerPorte(p.v)}>{ouvertes[p.v] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p.v] ? 'Fermer' : 'Ouvrir'} {p.t}</button>)}
+        {(presentes.length > 0 || ouvrables || v.banquette) && <div className="battants" role="group" aria-label="Ouvrir et fermer">
+          {PORTES.filter((p) => presentes.includes(p)).map((p) => <button key={p} aria-pressed={ouvertes[p]} onClick={() => basculerPorte(p)}>{ouvertes[p] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p] ? 'Fermer' : 'Ouvrir'} {nomsPortes(projet.vehicule)[p].nom}</button>)}
+          {v.banquette && <button aria-pressed={!!v.banquette.relevee} title={v.banquette.relevee ? 'Retrouver toute la longueur jusqu’aux sièges avant' : 'Garder les places arrière : seul le coffre reste à aménager'} onClick={() => changerBanquette(!v.banquette!.relevee)}><Armchair />{v.banquette.relevee ? 'Rabattre' : 'Relever'} la banquette</button>}
           {ouvrables && <button data-guide="ouvrir" aria-pressed={unOuvert} onClick={() => toutOuvrir(unOuvert ? 0 : 1)}>{unOuvert ? <DoorOpen /> : <DoorClosed />}{unOuvert ? 'Fermer' : 'Ouvrir'} tous les meubles</button>}
         </div>}
         <div className={metre ? 'plaque-pile au-metre' : 'plaque-pile'}>
@@ -466,10 +468,10 @@ function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
 const COTES: { v: Exclude<Face, 'toit'>; t: string }[] = [{ v: 'gauche', t: 'Côté conducteur (gauche)' }, { v: 'droite', t: 'Côté passager (droite)' }, { v: 'arriere', t: 'Portes arrière' }]
 /** Place d'un équipement posé sur la carrosserie : elle suit la tôle, il ne reste qu'à le faire glisser. */
 function PositionDehors({ i, position }: { i: Instance; position: (a: number, v: number) => void }) {
-  const m = i.meuble, f = faceDe(i), trou = decoupeDe(m)
+  const m = i.meuble, f = faceDe(i), trou = decoupeDe(m), hayon = useEtat().projet.vehicule.portes?.arriere?.hayon
   return (
     <Section titre="Position">
-      {f !== 'toit' && <Choix nom="Côté" valeur={f} options={estStore(m) ? COTES.slice(0, 2) : COTES} surChange={(v) => changerInstance(i.id, { rotY: angleDe(v), pos: [0, i.pos[1], (v === 'arriere') === (f === 'arriere') ? i.pos[2] : 0] })} />}
+      {f !== 'toit' && <Choix nom="Côté" valeur={f} options={estStore(m) ? COTES.slice(0, 2) : hayon ? COTES.map((x) => (x.v === 'arriere' ? { ...x, t: 'Hayon' } : x)) : COTES} surChange={(v) => changerInstance(i.id, { rotY: angleDe(v), pos: [0, i.pos[1], (v === 'arriere') === (f === 'arriere') ? i.pos[2] : 0] })} />}
       {(f === 'toit' || f === 'arriere') && <Cote nom="Décalage à gauche" valeur={i.pos[0]} surChange={(v) => position(0, v)} />}
       {f !== 'toit' && <Cote nom="Hauteur au-dessus du plancher" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />}
       {f !== 'arriere' && <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />}

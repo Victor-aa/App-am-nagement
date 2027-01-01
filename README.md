@@ -1,6 +1,6 @@
 # Atelier Van
 
-Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et plans de découpe.
+Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et plans de découpe. Un seul code donne l'application Windows et le site web, https://victor-aa.github.io/App-am-nagement/.
 
 ## Utiliser
 
@@ -8,7 +8,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape.
 - **Comparer** : depuis l'accueil, deux projets côte à côte, avec des vues 3D liées, de jour ou lits dépliés, et leur prix, leur poids et la place qu'ils laissent. Rien n'est modifié.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
-- **Véhicule** : 50 véhicules intégrés, ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
+- **Véhicule** : 51 véhicules intégrés (50 fourgons et ludospaces, et la Volkswagen Golf Plus de 2005), ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
 - **Mesurer une distance** : hauteur sous plafond, espace libre devant un meuble ou distance entre deux points, à tout moment dans la vue 3D (touche M).
 - **Mesurer mon van** : une mesure à la fois, avec un schéma, ou sur une fiche PDF à emporter. La maquette, la place des meubles et les découpes suivent les cotes relevées ; l'habillage encore à poser est déduit.
 - **Isolation et habillage** : isolant, tasseaux, panneau et revêtement au choix pour les parois, le plafond et le plancher. Les surfaces, le prix, le poids et la place perdue sont calculés, la vue 3D et la place des meubles suivent. Colle, vis, adhésif et pare-vapeur ne sont pas comptés.
@@ -32,6 +32,7 @@ Application Windows pour concevoir l'aménagement de son van en 3D : véhicule, 
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 - **Assistant vocal** : un assistant qui tourne sur l'ordinateur avec un petit modèle local (Hermes Agent, par exemple) peut interroger et modifier le projet ouvert, avec des outils plus simples que ceux de Claude. Voir « Relier un assistant vocal ».
 
+- **Partager** : un lien ouvre une visite 3D du van, sur ordinateur ou téléphone. Le van est écrit dans l'adresse elle-même (`src/modele/partage.ts`) : pas de serveur. Prix, poids, relevé de mesures et dossier d’homologation n’y sont pas. Le même bouton enregistre le projet dans un fichier `.van`, qui passe de l'application au site et inversement.
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
 
 ## Relier un assistant vocal
@@ -54,11 +55,20 @@ Augmenter `version` dans `package.json` et l'envoyer sur `main` (`npm version 0.
 
 L'application lit les versions publiées sans identifiant : le dépôt indiqué dans `build.publish` doit être public.
 
+## Site web
+
+`.github/workflows/site.yml` construit le site, l'essaie dans Chrome et le met en ligne sur GitHub Pages à chaque envoi sur `main`. Une fois, dans le dépôt : Settings > Pages > Source > GitHub Actions.
+
+Ce qui change entre les deux passe par `src/plateforme.ts` (`pont`, `enLigne`) : dans un navigateur, les projets vont dans IndexedDB et le PDF passe par l'impression. Un seul onglet à la fois modifie les projets (`src/web/navigateur.ts`).
+
+Après avoir ajouté ou changé le GLB d'un véhicule, refaire son image : `node outils/apercus-vehicules.mjs identifiant`.
+
 ## Développer
 
 ```
 npm install
 npm test          # calculs : meubles, débit, découpe, placement
+npm run dev       # site, dans le navigateur
 npm run app       # construit et ouvre l'application
 npm run windows   # fabrique l'installateur dans livraison/
 ```
@@ -74,6 +84,7 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `src/scene` | Affichage et manipulation 3D (Three.js) |
 | `src/ui` | Écrans (React) |
 | `src/etat` | État de l'application, annulation, fichiers |
+| `src/web` | Ce qui ne sert que dans un navigateur |
 | `src/claude` | Exécution des demandes de Claude et de l'assistant vocal |
 | `electron` | Fenêtre Windows, accès au disque, serveur MCP pour Claude (`relais.cjs`, `outils.cjs`) |
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |

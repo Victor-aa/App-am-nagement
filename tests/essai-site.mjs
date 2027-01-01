@@ -1,0 +1,112 @@
+// Essaie le site construit dans un vrai navigateur, servi dans un sous-dossier comme sur GitHub Pages.
+// node tests/essai-site.mjs (CHROMIUM : chemin du navigateur, sinon Chrome installé)
+import assert from 'node:assert/strict'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import path from 'node:path'
+import { chromium, devices } from 'playwright-core'
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
+const dist = path.resolve('dist')
+let octets = 0
+const serveur = createServer((req, res) => {
+  const f = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/van\//, '/').replace(/\/$/, '/index.html'))
+  if (!f.startsWith(dist) || !existsSync(f)) { res.writeHead(404).end(); return }
+  octets += statSync(f).size
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' })
+  createReadStream(f).pipe(res)
+}).listen(0)
+const adresse = `http://localhost:${serveur.address().port}/van/`
+const nav = await chromium.launch({ ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }), env: { ...process.env, LC_ALL: 'C.UTF-8' }, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const erreurs = []
+const surveiller = (page) => {
+  page.setDefaultTimeout(30000)
+  page.on('pageerror', (e) => erreurs.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()) })
+  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(adresse)) erreurs.push(`Appel extérieur : ${r.url()}`) })
+  return page
+}
+try {
+  const ctx = await nav.newContext({ viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true })
+  const page = surveiller(await ctx.newPage())
+  const bouton = (t, p = page) => p.getByRole('button', { name: t })
+  await page.goto(adresse)
+  await bouton('Créer mon premier projet').waitFor()
+  await page.screenshot({ path: 'essai-site-accueil.png' })
+  await bouton('Créer mon premier projet').click()
+  await page.locator('.vehicules .apercu img').nth(10).waitFor()
+  await page.locator('.vehicules').evaluate((e) => e.scrollTo(0, 1e5))
+  await page.waitForTimeout(800)
+  assert.ok(octets < 15e6, `Le choix du véhicule charge ${Math.round(octets / 1e6)} Mo`)
+  await page.locator('input[type=search]').fill('kangoo maxi')
+  await page.locator('.vehicules li > button', { hasText: 'Maxi' }).click()
+  await bouton('Créer le projet').click()
+  await page.locator('.trois').waitFor()
+  await page.keyboard.press('Escape')
+  const fermer = page.locator('dialog[open]').getByRole('button', { name: 'Fermer' })
+  if (await fermer.count()) await fermer.first().click()
+  for (const m of ['cuisine', 'peignelong']) await page.locator(`.carte[data-guide="${m}"]`).click()
+  await page.locator('.sauve', { hasText: 'Enregistré' }).waitFor()
+  await page.screenshot({ path: 'essai-site-projet.png' })
+
+  // Recharger la page retrouve le projet ouvert ; Précédent revient aux projets, Suivant y retourne.
+  await page.reload()
+  const liste = page.locator('.panneau.droite .liste li')
+  await liste.nth(1).waitFor()
+  await page.goBack()
+  await page.locator('.projet').waitFor()
+  await page.goForward()
+  await liste.nth(1).waitFor()
+
+  // Le PDF passe par l'impression du navigateur.
+  await page.evaluate(() => { window.print = () => { window.imprime = document.title; dispatchEvent(new Event('afterprint')) } })
+  await bouton('Bois et découpe').click()
+  await bouton('Imprimer ou enregistrer en PDF').click()
+  assert.match(await page.evaluate(() => window.imprime), /découpe$/)
+  assert.equal(await page.title(), 'Atelier Van')
+
+  await bouton('Partager').click()
+  await bouton('Copier le lien').click()
+  await bouton('Copié').waitFor()
+  await page.screenshot({ path: 'essai-site-partage.png' })
+  const telecharge = page.waitForEvent('download')
+  await bouton('Enregistrer le fichier .van').click()
+  assert.match((await telecharge).suggestedFilename(), /\.van$/)
+  const lien = await page.evaluate(() => navigator.clipboard.readText())
+  assert.ok(lien.startsWith(`${adresse}#visite=`) && lien.length < 2000, `Lien de ${lien.length} caractères`)
+
+  // Un second onglet prend la main ; le premier le dit.
+  const second = surveiller(await ctx.newPage())
+  await second.goto(adresse)
+  await second.locator('.projet').waitFor()
+  await page.getByText('ouvert dans un autre onglet').waitFor()
+
+  // La visite, sur le téléphone de quelqu'un d'autre.
+  const tel = await nav.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+  const visite = surveiller(await tel.newPage())
+  await visite.goto(lien)
+  const attente = visite.locator('.visite-attente')
+  await attente.waitFor({ state: 'detached' })
+  await visite.screenshot({ path: 'essai-site-visite.png' })
+  await bouton('Intérieur', visite).tap()
+  await bouton('Nuit', visite).tap()
+  await visite.waitForTimeout(1500)
+  await visite.screenshot({ path: 'essai-site-visite-interieur.png' })
+  await bouton('2 éléments', visite).tap()
+  assert.equal(await visite.locator('.visite-liste li').count(), 2)
+  await visite.screenshot({ path: 'essai-site-visite-liste.png' })
+  await bouton('Faire ma version', visite).tap()
+  await visite.getByText('besoin d’un grand écran').waitFor()
+  await visite.screenshot({ path: 'essai-site-etroit.png' })
+  await bouton('Continuer quand même', visite).tap()
+  await visite.locator('.panneau.droite .liste li').nth(1).waitFor()
+  await tel.close()
+
+  const coupe = surveiller(await ctx.newPage())
+  const avant = erreurs.length
+  await coupe.goto(lien.slice(0, -40))
+  await coupe.getByText('Cette visite ne s’ouvre pas').waitFor()
+  erreurs.length = avant
+  assert.deepEqual(erreurs, [])
+  console.log(`Site essayé : ${Math.round(octets / 1e5) / 10} Mo chargés, lien de ${lien.length} caractères.`)
+} catch (e) { console.error('Erreurs de la page :', erreurs); throw e } finally { await nav.close(); serveur.close() }

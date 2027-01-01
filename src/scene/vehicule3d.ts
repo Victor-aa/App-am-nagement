@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { originaux } from '../modele/originaux'
 import type { Vehicule } from '../modele/types'
+import { reglerBanquette } from '../modele/banquette'
 import { vehiculeTole } from '../modele/habillage'
 import { dessinerHabillage } from './habillage3d'
 import { ajusterInterieur } from './interieur3d'
@@ -45,7 +46,9 @@ export async function modeleVehicule(v: Vehicule, octets: ArrayBuffer | null): P
 async function caisse(v: Vehicule, octets: ArrayBuffer | null): Promise<THREE.Group> {
   if (!octets) return v.maquette ? preparerModele(dessinerMaquette(v), v) : fourgonSimplifie(v)
   const g = await lireGLB(octets), origine = v.perso ? undefined : originaux.get(v.id)
-  if (origine) ajusterInterieur(g, origine, v)
+  // Les cotes corrigées se comparent à celles du catalogue banquette rabattue.
+  if (origine) ajusterInterieur(g, origine, reglerBanquette(v, false))
+  montrerBanquette(g, v)
   return preparerModele(g, v)
 }
 
@@ -102,7 +105,7 @@ export type ModeCarrosserie = 'pleine' | 'transparente' | 'masquee'
 export type Paroi = 'toit' | 'gauche' | 'droite' | 'arriere'
 export const PAROIS: Paroi[] = ['toit', 'gauche', 'droite', 'arriere']
 
-const JAMAIS_COUPE = /plancher|passages?_de_roue|roues|cabine/i
+const JAMAIS_COUPE = /plancher|passages?_de_roue|roues|cabine|banquette/i
 const HABILLAGE = /carrosserie|toit|vitrages|plafond|parois|porte/i
 /** Dessous et creux du véhicule : cachés quand la carrosserie est transparente, ils ne servent qu'à la rendre pleine. */
 const DESSOUS = (nom: string, matiere: string) => matiere === 'passage' || (matiere === 'joint' && /carrosserie|plancher/i.test(nom))
@@ -223,7 +226,9 @@ export class Carrosserie {
 
   private fermer() {
     const c = this.v.chargement, k = this.coupe
-    const tole = this.meshes.filter((m) => m.habillage && /^(peinture|plastique|jour|carrosserie)/.test(m.origine[0].name)).map((m) => m.mesh)
+    // Sur une voiture, les montants des vitres sont noirs : ils font partie de la tôle.
+    const matieres = this.v.portes?.laterale?.battante ? /^(peinture|plastique|jour|noir_brillant)/ : /^(peinture|plastique|jour|carrosserie)/
+    const tole = this.meshes.filter((m) => m.habillage && matieres.test(m.origine[0].name)).map((m) => m.mesh)
     if (!tole.length) return
     const matiere = new THREE.MeshStandardMaterial({ name: 'tranche', color: '#aeb3b3', roughness: 0.75, side: THREE.DoubleSide })
     const poser = (bords: [Points, Points][], visible: () => boolean) => {
@@ -236,13 +241,13 @@ export class Carrosserie {
     }
     const suite = (de: number, a: number, pas: number) => { const n = Math.max(2, Math.ceil((a - de) / pas)); return Array.from({ length: n + 1 }, (_, i) => de + ((a - de) * i) / n) }
     const dedans = largeurA(this.v, 0) / 2 - 4, demi = this.v.dimensions.largeur / 2, fond = -c.longueur / 2
-    const porte = this.boite((m) => /porte_laterale/i.test(m.nom)), arche = this.boite((m) => /passages?_de_roue/i.test(m.nom))
+    const laterales = [...new Set(this.meshes.map((m) => m.nom).filter((n) => /porte_laterale/i.test(n)))].map((n) => this.boite((m) => m.nom === n)), arche = this.boite((m) => /passages?_de_roue/i.test(m.nom))
     const COTES: [number, Paroi][] = [[1, 'gauche'], [-1, 'droite']]
     /** Tranche d'un flanc le long du véhicule, à la hauteur donnée ; la partie portée par la porte latérale part avec elle. */
     const longer = (hauteur: (z: number) => number, bord: number, visible: (p: Paroi) => boolean) => {
       const zs = suite(fond - 150, k.avant, 6), flancs = peau(tole, [2, 1, 0], zs.map((z) => [z, hauteur(z)]))
       for (const [s, paroi] of COTES) {
-        const devantPorte = (z: number) => !porte.isEmpty() && Math.sign(porte.min.x + porte.max.x) === s && z > porte.min.z && z < porte.max.z
+        const devantPorte = (z: number) => laterales.some((b) => Math.sign(b.min.x + b.max.x) === s && z > b.min.z && z < b.max.z)
         let bords: [Points, Points][] = [], ouvrant = false
         const finir = () => { const o = ouvrant; poser(bords, () => visible(paroi) && !(o && this.ouvertes.laterale)); bords = [] }
         zs.forEach((z, i) => {
@@ -355,7 +360,8 @@ export class Carrosserie {
 
   retirer(parois: ReadonlySet<Paroi>) {
     const c = this.v.chargement
-    const demi = Math.min(c.largeur, ...(c.profil ?? []).map((p) => p.largeur)) / 2 - 2
+    // L'encadrement d'un hayon déborde un peu dans la zone : sans cette marge, un éclat resterait en l'air dans l'angle ouvert.
+    const demi = Math.min(c.largeur, ...(c.profil ?? []).map((p) => p.largeur)) / 2 - (this.v.portes?.arriere?.hayon ? 24 : 2)
     // La zone d'un véhicule importé est réglée à l'œil : on coupe plus large pour toujours voir l'intérieur.
     const cote = this.v.perso && !this.v.maquette ? Math.min(demi, this.v.dimensions.largeur * 0.36) : demi
     const reculs: Record<Paroi, number> = { toit: c.hauteur - 25, gauche: cote, droite: cote, arriere: c.longueur / 2 - 5 }
@@ -372,6 +378,13 @@ export class Carrosserie {
     this.bas[p].value = ouverte ? 0 : 1
     this.montrerTranches()
   }
+}
+
+/** Le modèle d'une voiture contient les deux positions de sa banquette : une seule se montre. */
+export function montrerBanquette(modele: THREE.Object3D, v: Vehicule) {
+  const a = modele.getObjectByName('banquette_relevee'), b = modele.getObjectByName('banquette_rabattue')
+  if (a) a.visible = !!v.banquette?.relevee
+  if (b) b.visible = !v.banquette?.relevee
 }
 
 /** Parois placées entre la caméra et l'aménagement. */

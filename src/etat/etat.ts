@@ -6,6 +6,7 @@ import { deposer, ranger as mettreDansTiroir, rattacher, suivre, tiroirDe, tiroi
 import { dehors, estStore, faceDe, placeDehors, rangerDehors, tailleAdaptee } from '../modele/exterieur'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
+import { banquetteRelevee, glissement, reglerBanquette } from '../modele/banquette'
 import { habiller, vehiculeNu } from '../modele/habillage'
 import { etirer, recadrer } from '../modele/etirer'
 import { decorDe, etatPourLits, placer, reposer, tailleDeDepart, verifier, type Place } from '../modele/personnage'
@@ -705,8 +706,15 @@ function replacerGens(p: Projet, avant?: Projet): Projet {
 /** L'isolation choisie se reporte dans le nouveau véhicule ; ce qui a été mesuré dans l'ancien, non. */
 export const choisirVehicule = (nu: Vehicule) => modifierProjet((p) => {
   const h = p.vehicule.habille?.choix, sansMesure = (c?: Couche) => c && { ...c, surface: undefined, creux: undefined }
-  const v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
-  return replacerGens({ ...p, vehicule: v, instances: rangerDehors(p.instances, v) })
+  const dz = glissement(p.vehicule, nu), v = habiller(nu, h && nu.id !== p.vehicule.id ? { ...h, parois: sansMesure(h.parois), plafond: sansMesure(h.plafond), plancher: sansMesure(h.plancher) } : h)
+  return replacerGens({ ...p, vehicule: v, instances: rangerDehors(dz ? p.instances.map((i) => ({ ...i, pos: [i.pos[0], i.pos[1], i.pos[2] + dz] as V3 })) : p.instances, v) })
+})
+
+/** Relève ou rabat la banquette d'une voiture : les meubles restent où ils sont dans la voiture. */
+export const changerBanquette = (relevee: boolean) => modifierProjet((p) => {
+  const v = habiller(reglerBanquette(vehiculeNu(p.vehicule), relevee), p.vehicule.habille?.choix), dz = glissement(p.vehicule, v)
+  const glisser = <T extends { pos: V3 }>(x: T): T => ({ ...x, pos: [x.pos[0], x.pos[1], x.pos[2] + dz] })
+  return { ...p, vehicule: v, instances: rangerDehors(p.instances.map(glisser), v), ...(p.personnages && { personnages: p.personnages.map(glisser) }) }
 })
 
 /** Change les cotes du véhicule d'un projet, données sans l'isolation du projet, et replace ses meubles en conséquence. */
@@ -734,16 +742,17 @@ export const projetsAvec = (idVehicule: string) => get().projets.filter((p) => p
 export async function corrigerVehicule(v: Vehicule, autres = false): Promise<Recalage | null> {
   let bilan: Recalage | null = null
   if (get().projetId) modifierProjet((p) => { const r = avecCotes(p, v); bilan = r.bilan; return r.projet })
-  if (autres) for (const p of projetsAvec(v.id)) await ranger({ ...p, projet: avecCotes(p.projet, v).projet })
+  if (autres) for (const p of projetsAvec(v.id)) await ranger({ ...p, projet: avecCotes(p.projet, reglerBanquette(vehiculeNu(v), banquetteRelevee(p.projet.vehicule))).projet })
   if (v.perso) {
     const l = get().vehiculesPerso.map((x) => (x.id === v.id ? v : x))
     set({ vehiculesPerso: l })
     await ecrireJson('vehicules.json', l)
     return bilan
   }
-  const corrections = await lireJson<Record<string, Vehicule>>('corrections.json', {})
-  corrections[v.id] = v
-  set({ catalogue: get().catalogue.map((x) => (x.id === v.id ? v : x)) })
+  // Un nouveau projet commence avec toute la longueur.
+  const rabattu = reglerBanquette(v, false), corrections = await lireJson<Record<string, Vehicule>>('corrections.json', {})
+  corrections[v.id] = rabattu
+  set({ catalogue: get().catalogue.map((x) => (x.id === v.id ? rabattu : x)) })
   await ecrireJson('corrections.json', corrections)
   return bilan
 }
@@ -869,7 +878,8 @@ async function reprendreAncien() {
   await pont.supprimer('reprise.json')
 }
 
-export async function demarrer() {
+/** Lit les véhicules livrés avec l'application ; liste vide s'ils sont illisibles. */
+async function lireCatalogue(): Promise<Vehicule[]> {
   let catalogue: Vehicule[] = []
   try {
     const r = await fetch('./vehicules/catalogue.json')
@@ -878,6 +888,12 @@ export async function demarrer() {
   for (const v of catalogue) originaux.set(v.id, v)
   const exemple = vehiculeExemple(catalogue)
   if (exemple) originaux.set(exemple.id, exemple)
+  return catalogue
+}
+export const chargerCatalogue = async () => (await lireCatalogue()).length > 0
+
+export async function demarrer() {
+  let catalogue = await lireCatalogue()
   const [corrections, vehiculesPerso, meublesPerso, materiaux, projets, masses, gabarit] = await Promise.all([
     lireJson<Record<string, Vehicule>>('corrections.json', {}), lireJson<Vehicule[]>('vehicules.json', []),
     lireJson<Meuble[]>('meubles.json', []), lireJson<Materiau[]>('materiaux.json', MATERIAUX_DE_BASE), lireProjets(),

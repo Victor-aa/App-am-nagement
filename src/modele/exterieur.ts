@@ -140,9 +140,9 @@ export function malPose(i: Instance, v: Vehicule): string[] {
   const marge = (H - t.h) / 2, a = u - t.l / 2, b = u + t.l / 2
   if (f === 'arriere') {
     const bord = (portes?.arriere?.largeur ?? c.largeur) / 2
-    if (a < MILIEU && b > -MILIEU) r.push('est à cheval sur les deux portes arrière')
-    else if (Math.max(Math.abs(a), Math.abs(b)) > bord) r.push(`dépasse du bord de la porte arrière de ${Math.round(Math.max(Math.abs(a), Math.abs(b)) - bord)} mm`)
-    if (portes?.arriere && haut - marge > portes.arriere.hauteur) r.push('monte plus haut que la porte arrière')
+    if (!portes?.arriere?.hayon && a < MILIEU && b > -MILIEU) r.push('est à cheval sur les deux portes arrière')
+    else if (Math.max(Math.abs(a), Math.abs(b)) > bord) r.push(`dépasse du bord ${portes?.arriere?.hayon ? 'du hayon' : 'de la porte arrière'} de ${Math.round(Math.max(Math.abs(a), Math.abs(b)) - bord)} mm`)
+    if (portes?.arriere && haut - marge > portes.arriere.hauteur) r.push(`monte plus haut que ${portes.arriere.hayon ? 'le hayon' : 'la porte arrière'}`)
     return r
   }
   const long = Math.max(Math.abs(a), Math.abs(b)) - c.longueur / 2

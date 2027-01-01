@@ -99,7 +99,7 @@ export function retirer(v: Vehicule, { parois, plafond, plancher }: Record<Surfa
   // Les passages de roue ne sont pas habillés : l'espace entre eux ne change pas, mais ils dépassent moins.
   const saillie = r ? (largeur - (c.largeur - 2 * r.largeur)) / 2 : 0
   return {
-    ...v, chargement: { ...c, hauteur, largeur, profil, position: { ...c.position, y: c.position.y + plancher } },
+    ...v, chargement: { ...c, hauteur, largeur, profil, ...(c.recul && { recul: c.recul.map((p) => ({ ...p, hauteur: p.hauteur - plancher })) }), ...(c.penche && { penche: c.penche.map((p) => ({ ...p, hauteur: p.hauteur - plancher })) }), position: { ...c.position, y: c.position.y + plancher } },
     passagesRoue: r && saillie > 0 && r.hauteur > plancher ? { ...r, largeur: saillie, hauteur: arrondi(r.hauteur - plancher) } : null,
   }
 }
@@ -133,6 +133,8 @@ export function habiller(nu: Vehicule, choix: Habillage | undefined): Vehicule {
 /** Ouverture de la porte latérale dans la paroi droite ; z compté depuis le centre du plancher. */
 export function baiePorte(v: Vehicule): { z0: number; z1: number; hauteur: number; cote: 1 | -1 } | null {
   const demi = v.chargement.longueur / 2, p = v.portes?.laterale, m = v.maquette?.porteLaterale
+  // Banquette relevée, les portes latérales d'une voiture ne donnent plus sur le coffre.
+  if (p && v.banquette?.relevee) return null
   if (p) return { z0: Math.max(-demi, p.z - p.largeur / 2), z1: Math.min(demi, p.z + p.largeur / 2), hauteur: Math.min(p.hauteur, v.chargement.hauteur), cote: p.cote === 'gauche' ? 1 : -1 }
   return m ? { z0: demi - m, z1: demi, hauteur: v.chargement.hauteur * 0.94, cote: -1 } : null
 }

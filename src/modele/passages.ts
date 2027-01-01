@@ -21,13 +21,27 @@ export function portesDe(v: Vehicule): Portes | null {
     const nu = vehiculeNu(v), p = portesDe(nu), monte = v.chargement.position.y - nu.chargement.position.y
     return p && { ...(p.laterale && { laterale: { ...p.laterale, hauteur: p.laterale.hauteur - monte } }), ...(p.arriere && { arriere: { ...p.arriere, hauteur: p.arriere.hauteur - monte } }) }
   }
-  if (v.portes) return v.portes
+  // Banquette relevée, les portes latérales ne donnent plus sur la place à aménager.
+  if (v.portes) return v.banquette?.relevee ? { arriere: v.portes.arriere } : v.portes
   const c = v.chargement, m = v.maquette
   if (!m) return null
   // Comme dans la maquette dessinée : la porte latérale est à droite et commence contre la cabine.
   return {
     ...(m.porteLaterale && { laterale: { largeur: m.porteLaterale, hauteur: c.hauteur * 0.94, cote: 'droite' as const, z: c.longueur / 2 - m.porteLaterale / 2 } }),
     arriere: { largeur: Math.min(largeurA(v, 0), largeurA(v, c.hauteur * 0.9)) * 0.95, hauteur: c.hauteur * 0.94 },
+  }
+}
+
+/** Nom des portes de ce véhicule : un van a une porte coulissante et deux battants, une voiture deux portes latérales et un hayon. */
+export function nomsPortes(v: Vehicule): Record<NomPorte, { nom: string; ouverte: string; bouchee: string }> {
+  const p = v.portes
+  return {
+    laterale: p?.laterale?.battante
+      ? { nom: 'les portes latérales', ouverte: 'Portes latérales ouvertes', bouchee: 'Les portes latérales sont bouchées' }
+      : { nom: 'la porte latérale', ouverte: 'Porte latérale ouverte', bouchee: 'La porte latérale est bouchée' },
+    arriere: p?.arriere?.hayon
+      ? { nom: 'le hayon', ouverte: 'Hayon ouvert', bouchee: 'Le hayon est bouché' }
+      : { nom: 'les portes arrière', ouverte: 'Portes arrière ouvertes', bouchee: 'Les portes arrière sont bouchées' },
   }
 }
 

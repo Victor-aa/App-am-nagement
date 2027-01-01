@@ -89,6 +89,26 @@ const emprise = (i: Instance) => {
   return { min: i.pos[2] - demi, max: i.pos[2] + demi }
 }
 
+/** Hauteurs où la forme de la zone de chargement change, du plancher au plafond. */
+export function niveaux(v: Vehicule): number[] {
+  const c = v.chargement, l = [...(c.profil ?? []), ...(c.recul ?? []), ...(c.penche ?? [])].map((p) => p.hauteur).filter((h) => h > 0 && h < c.hauteur)
+  return [...new Set([0, ...l, c.hauteur])].sort((a, b) => a - b)
+}
+
+/** De combien la limite arrière avance à cette hauteur, sous une lunette inclinée. */
+export const reculA = (v: Vehicule, y: number) => interpoler(v.chargement.recul, y)
+/** De combien la limite avant recule à cette hauteur, contre un dossier penché. */
+export const pencheA = (v: Vehicule, y: number) => interpoler(v.chargement.penche, y)
+
+function interpoler(l: { hauteur: number; recul: number }[] = [], y: number): number {
+  const pts = [...l].sort((a, b) => a.hauteur - b.hauteur)
+  if (!pts.length || y <= pts[0].hauteur) return pts[0]?.recul ?? 0
+  const k = pts.findIndex((p) => p.hauteur >= y)
+  if (k < 0) return pts.at(-1)!.recul
+  const a = pts[k - 1], b = pts[k]
+  return a.recul + ((b.recul - a.recul) * (y - a.hauteur)) / (b.hauteur - a.hauteur || 1)
+}
+
 export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   const alertes: Alerte[] = []
   const obbs = new Map(instances.map((i) => [i.id, boites(i)]))
@@ -102,7 +122,7 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
   for (const i of instances) {
     if (i.meuble.flanc) { for (const texte of malPose(i, v)) alertes.push({ instance: i.id, texte }); continue }
     const mi = matriceInstance(i)
-    let haut = 0, long = 0, larg = 0
+    let haut = 0, long = 0, larg = 0, lunette = 0, dossier = 0
     for (const p of i.meuble.pieces) {
       const mp = mi.clone().multiply(matricePiece(p))
       for (const s of sommets(p)) {
@@ -110,17 +130,22 @@ export function controler(instances: Instance[], v: Vehicule): Alerte[] {
         haut = Math.max(haut, q.y - c.hauteur)
         long = Math.max(long, Math.abs(q.z) - c.longueur / 2)
         larg = Math.max(larg, Math.abs(q.x) - largeurA(v, q.y) / 2)
+        dossier = Math.max(dossier, q.z + pencheA(v, q.y) - c.longueur / 2)
+        lunette = Math.max(lunette, reculA(v, q.y) - c.longueur / 2 - q.z)
       }
     }
     if (i.meuble.toit) {
       // Le toit est plus étroit que les parois : sa largeur utile est celle du haut du véhicule, tôle et arrondi en plus.
       // Il se prolonge au-dessus de la cabine.
-      const e = emprise(i), b = Math.max(-c.longueur / 2 - e.min, e.max - c.longueur / 2 - AU_DESSUS_CABINE, larg - ARRONDI_TOIT)
+      const e = emprise(i), b = Math.max(-c.longueur / 2 - e.min, e.max - c.longueur / 2 - AU_DESSUS_CABINE - (v.banquette?.relevee ? v.banquette.place : 0), larg - ARRONDI_TOIT)
       if (b > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du bord du toit de ${Math.round(b)} mm` })
       continue
     }
     if (haut > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse du plafond de ${Math.round(haut)} mm` })
-    if (long > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse de la zone de chargement de ${Math.round(long)} mm en longueur` })
+    if (v.banquette?.relevee && dossier > TOLERANCE) alertes.push({ instance: i.id, texte: `bute contre la banquette relevée, de ${Math.round(dossier)} mm` })
+    else if (long > TOLERANCE) alertes.push({ instance: i.id, texte: `dépasse de la zone de chargement de ${Math.round(long)} mm en longueur` })
+    // Plus bas que la vitre, l'arrière est droit : le dépassement est déjà annoncé au-dessus.
+    else if (lunette > TOLERANCE) alertes.push({ instance: i.id, texte: `touche la vitre arrière, inclinée, de ${Math.round(lunette)} mm` })
     if (larg > TOLERANCE) alertes.push({ instance: i.id, texte: `traverse la paroi de ${Math.round(larg)} mm` })
     if (toucheRoue(i)) alertes.push({ instance: i.id, texte: 'touche un passage de roue' })
   }
