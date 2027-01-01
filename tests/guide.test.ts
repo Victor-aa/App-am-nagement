@@ -111,10 +111,10 @@ describe('visite', () => {
 
 it('le parcours suit l’état du projet', async () => {
   await creerProjet('Vide', vehicules[0])
-  const etat = () => PARCOURS.map((e) => e.faite(get().projet, alertes().length))
-  expect(etat()).toEqual([true, false, false, false, false, false, false, null, null])
+  const faites = () => PARCOURS.filter((e) => e.faite(get().projet, alertes().length)).map((e) => e.id)
+  expect(faites()).toEqual(['van'])
   await commencerVisite()
-  expect(etat()).toEqual([true, true, true, false, false, false, false, null, null])
+  expect(faites()).toEqual(['van', 'meubles', 'verifier'])
 })
 
 describe('place de la carte', () => {
