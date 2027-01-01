@@ -175,6 +175,7 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .cote.bulle.refus { background: var(--danger); color: var(--carte); }
 .gestes { position: absolute; left: 12px; top: 50%; translate: 0 -50%; flex-direction: column; align-items: stretch; z-index: 1; }
 .gestes button { display: flex; align-items: center; justify-content: flex-start; gap: 7px; } .gestes kbd { margin-left: auto; }
+.cotes-van { display: flex; gap: 2px; border-top: 1px solid var(--trait); margin-top: 4px; padding-top: 4px; } .cotes-van button { padding-inline: 9px; }
 .bulle-zone { position: absolute; left: 0; top: 0; z-index: 3; width: 344px; background: var(--carte); border-radius: 16px; box-shadow: var(--ombre-forte); padding: 10px 12px 12px; display: grid; gap: 10px; }
 .bulle-zone header { display: flex; align-items: center; gap: 8px; } .bulle-zone header span { color: var(--encre2); font-size: 13px; } .bulle-zone header .icone { margin-left: auto; width: 28px; height: 28px; }
 .bulle-zone h4 { font-size: 13px; font-weight: 600; }

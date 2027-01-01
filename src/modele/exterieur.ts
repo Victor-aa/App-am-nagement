@@ -19,6 +19,9 @@ export function faceDe(i: Pick<Instance, 'meuble' | 'rotY'>): Face {
   return r > 135 && r < 225 ? 'arriere' : r >= 225 && r < 315 ? 'droite' : 'gauche'
 }
 const ANGLES: Record<Exclude<Face, 'toit'>, number> = { gauche: 90, arriere: 180, droite: 270 }
+/** Parois où se pose un équipement de flanc. Un store ne va pas à l'arrière : les portes s'y ouvrent. */
+export type CoteVan = Exclude<Face, 'toit'>
+export const cotesDe = (m: Meuble): CoteVan[] => (estStore(m) ? ['gauche', 'droite'] : ['gauche', 'arriere', 'droite'])
 export const angleDe = (f: Exclude<Face, 'toit'>) => ANGLES[f]
 
 /** Forme du dessin de l'équipement, qui dit ce qu'il est. */
@@ -84,7 +87,7 @@ export function rangerDehors(instances: Instance[], v: Vehicule): Instance[] {
 }
 
 /** Première place où l'équipement ne gêne rien, sur le flanc demandé ou le plus logique. */
-export function placeDehors(m: Meuble, projet: Projet, libre: (pos: V3, rotY: number) => boolean, ou?: [number, number], hauteur?: number): { pos: V3; rotY: number } {
+export function placeDehors(m: Meuble, projet: Projet, libre: (pos: V3, rotY: number) => boolean, ou?: [number, number], hauteur?: number, face?: Exclude<Face, 'toit'>): { pos: V3; rotY: number } {
   const v = projet.vehicule, c = v.chargement, [L, H] = m.taille, lat = portesDe(v)?.laterale
   const cotePorte: Face = lat && signePorte(lat) > 0 ? 'gauche' : 'droite', autre: Face = cotePorte === 'gauche' ? 'droite' : 'gauche'
   const poser = (f: Exclude<Face, 'toit'>, y: number, u: number) => {
@@ -98,7 +101,10 @@ export function placeDehors(m: Meuble, projet: Projet, libre: (pos: V3, rotY: nu
     // Près du toit, et toujours au-dessus de la porte.
     return poser(f, Math.max(hauteurToit(v) - H - 15, lat ? lat.hauteur + 5 : 0), z)
   }
-  if (ou) return poser(Math.abs(ou[0]) < c.largeur / 4 && ou[1] < -c.longueur / 2 ? 'arriere' : ou[0] > 0 ? 'gauche' : 'droite', hauteur ?? c.hauteur * 0.72 - H / 2, ou[1])
+  if (ou) {
+    const f = face ?? (Math.abs(ou[0]) < c.largeur / 2 && ou[1] < -c.longueur / 2 ? 'arriere' : ou[0] > 0 ? 'gauche' : 'droite')
+    return placeProche({ id: '?', meuble: m, ...poser(f, hauteur ?? c.hauteur * 0.72 - H / 2, f === 'arriere' ? ou[0] : ou[1]) }, f, projet)
+  }
   // Assez haut pour voir dehors et passer au-dessus des roues, assez bas pour rester sur la partie droite de la paroi.
   const y0 = Math.max((v.passagesRoue?.hauteur ?? 0) + 30, Math.min(c.hauteur - H - 60, c.hauteur * 0.66 - H / 2))
   // Entre le milieu et les roues arrière, un fourgon a presque toujours un grand panneau de tôle lisse.
@@ -108,6 +114,26 @@ export function placeDehors(m: Meuble, projet: Projet, libre: (pos: V3, rotY: nu
     if (libre(p.pos, p.rotY)) return p
   }
   return poser(autre as 'gauche', Math.round(y0), z0)
+}
+
+/** Pose l'équipement sur cette face, à la place permise la plus proche de la sienne ; telle quelle s'il n'y en a pas. */
+export function placeProche(i: Instance, f: Exclude<Face, 'toit'>, projet: Projet): { pos: V3; rotY: number } {
+  const v = projet.vehicule, c = v.chargement, [L, H] = i.meuble.taille, avant = faceDe(i), k = f === 'arriere' ? 0 : 2
+  const arriere = portesDe(v)?.arriere, milieu = arriere && !arriere.hayon ? arriere.largeur / 4 : 0
+  // D'un flanc à l'autre, il garde sa place ; vers l'arrière, il vise le milieu d'une porte, du côté d'où il vient.
+  const u0 = (avant === 'arriere') === (f === 'arriere') ? i.pos[k] : f === 'arriere' ? (avant === 'droite' ? -milieu : milieu) : -c.longueur / 4
+  const essai = (u: number, y: number): Instance => rangerDehors([{ ...i, rotY: ANGLES[f], pos: f === 'arriere' ? [u, y, 0] : [0, y, u] }], v)[0]
+  const voisins = projet.instances.filter((x) => x.id !== i.id && x.meuble.flanc && faceDe(x) === f)
+  const gene = (x: Instance) => malPose(x, v).length > 0 || voisins.some((w) => Math.abs(w.pos[k] - x.pos[k]) < (w.meuble.taille[0] + L) / 2 && w.pos[1] < x.pos[1] + H && x.pos[1] < w.pos[1] + w.meuble.taille[1])
+  const depart = essai(u0, i.pos[1])
+  let mieux = depart, loin = gene(depart) ? Infinity : 0
+  if (loin) for (let du = -c.longueur; du <= c.longueur; du += 20) for (let dy = -600; dy <= 600; dy += 20) {
+    const d = Math.hypot(du, dy)
+    if (d >= loin) continue
+    const x = essai(u0 + du, i.pos[1] + dy)
+    if (!gene(x)) { mieux = x; loin = d }
+  }
+  return { pos: mieux.pos, rotY: mieux.rotY }
 }
 
 /** Taille de départ qui convient à ce véhicule : un store ou une galerie de fourgon ne va pas sur une fourgonnette. */
