@@ -36,9 +36,9 @@ async function ouvrir() {
 }
 
 /** Parle au serveur MCP comme le fait Claude, à partir de ce que l'application a inscrit dans ses réglages. */
-async function claude(demandes, base = env) {
+async function claude(demandes, base = env, options = []) {
   const { command, args, env: propre } = JSON.parse(readFileSync(reglage, 'utf8')).mcpServers['atelier-van']
-  const p = spawn(command, args, { env: { ...base, ...propre }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const p = spawn(command, [...args, ...options], { env: { ...base, ...propre }, stdio: ['pipe', 'pipe', 'inherit'] })
   const lignes = createInterface({ input: p.stdout })[Symbol.asyncIterator]()
   const appel = async (id, method, params) => {
     p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
@@ -48,7 +48,8 @@ async function claude(demandes, base = env) {
   }
   const init = await appel(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'essai', version: '1' } })
   assert.equal(init.protocolVersion, '2025-06-18')
-  assert.ok((await appel(2, 'tools/list')).tools.length >= 10)
+  const { tools } = await appel(2, 'tools/list')
+  assert.ok(options.length ? tools.every((o) => o.name.startsWith('van_')) : tools.length >= 10)
   const res = []
   for (const [k, [name, args]] of demandes.entries()) {
     const r = await appel(k + 3, 'tools/call', { name, arguments: args })
@@ -117,6 +118,11 @@ await page.waitForTimeout(2000)
 await page.screenshot({ path: 'essai-claude-vehicule.png' })
 await page.keyboard.press('Control+z')
 assert.equal(await page.locator('.liste button', { hasText: 'Niche de Claude' }).count(), 0, 'Ctrl+Z retire le meuble posé par Claude')
+
+// L'assistant vocal passe par le même relais, avec ses outils réduits. La liste de courses se calcule dans un fil séparé.
+const [resume, courses] = await claude([['van_resume', {}], ['van_question', { sujet: 'courses' }]], env, ['--assistant'])
+assert.match(resume[0].text, /Projet ouvert : /)
+assert.match(courses[0].text, /Total estimé|vide/)
 
 await page.locator('.carte', { hasText: 'Bloc cuisine' }).click()
 await page.waitForTimeout(3000)

@@ -16,6 +16,7 @@ import type { ChoixMateriaux, Instance, Materiau, Meuble, Quincaillerie, V3 } fr
 import { nouvelId } from '../modele/types'
 import { ecrireJson, type ReponseClaude } from '../plateforme'
 import { photo, type VueImage } from '../scene/pieces3d'
+import { ASSISTANT } from './assistant'
 import { anomalies, decrireOuvertures, estV3, lireOuvertures, lirePieces, suivreOuvertures } from './pieces'
 
 type Args = Record<string, unknown>
@@ -184,6 +185,8 @@ async function ranger(m: Meuble, a: Args, controles: string[]): Promise<ReponseC
 }
 
 const EXECUTER: Record<string, (a: Args) => ReponseClaude | Promise<ReponseClaude>> = {
+  ...ASSISTANT,
+
   voir_amenagement() {
     const { projet, projetId, projets, meublesPerso } = get()
     const v = projet.vehicule, c = v.chargement

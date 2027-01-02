@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { dire } from '../etat/etat'
-import { instancesReelles } from '../modele/adaptation'
+import { achatsDe } from '../modele/achats'
 import { listeCourses } from '../modele/courses'
-import { achatsHabillage } from '../modele/habillage'
-import { listeDebit } from '../modele/debit'
 import type { Projet } from '../modele/types'
 import type { Demande, PlanMateriau } from '../optim/plan'
 
 /** Pièces, plans de découpe et liste de courses d'un projet. Les plans se calculent dans un fil séparé ; null en attendant. */
 export function usePlans(projet: Projet) {
-  const { lignes, achats } = useMemo(() => { const d = listeDebit(instancesReelles(projet)); return { ...d, achats: [...d.achats, ...achatsHabillage(projet.vehicule)] } }, [projet.instances, projet.vehicule])
+  const { lignes, achats } = useMemo(() => achatsDe(projet), [projet.instances, projet.vehicule])
   const [plans, setPlans] = useState<PlanMateriau[] | null>(null)
   const [echec, setEchec] = useState(false)
   // Changer un prix ne change pas les plans : inutile de relancer le calcul.

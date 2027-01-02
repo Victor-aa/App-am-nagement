@@ -30,10 +30,25 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 - **Schéma électrique** : dans l'onglet Montage, qui se branche où, avec chaque câble numéroté (section, longueur, fusible, perte), ce qui manque, ce qu'il reste à acheter et l'ordre de branchement ; à imprimer ou en PDF. Il part des mêmes courants que la liste de courses (`courantDe` dans `src/modele/equipements.ts`) : un nouvel appareil électrique s'y déclare, et `src/modele/cablage.ts` dit où il se branche. Schéma estimé, à faire vérifier.
 - **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
+- **Assistant vocal** : un assistant qui tourne sur l'ordinateur avec un petit modèle local (Hermes Agent, par exemple) peut interroger et modifier le projet ouvert, avec des outils plus simples que ceux de Claude. Voir « Relier un assistant vocal ».
 
 - **Téléphone et tablette** : le site s'aménage aussi au doigt. Sous 960 px, les colonnes deviennent un volet sous la vue 3D (`src/mobile.css`, `src/ui/volet.ts`) ; un doigt tourne la vue, deux doigts zooment, et seul le meuble déjà choisi se déplace (`src/scene/doigt.ts`). Il s'installe sur l'écran d'accueil ; il faut être en ligne pour l'ouvrir.
 - **Partager** : un lien ouvre une visite 3D du van, sur ordinateur ou téléphone. Le van est écrit dans l'adresse elle-même (`src/modele/partage.ts`) : pas de serveur. Prix, poids, relevé de mesures et dossier d’homologation n’y sont pas. Le même bouton enregistre le projet dans un fichier `.van`, qui passe de l'application au site et inversement.
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
+
+## Relier un assistant vocal
+
+L'assistant doit savoir lancer un serveur MCP. Il lui faut le programme de l'application, le relais, et l'option `--assistant` qui choisit les outils réduits. Pour Hermes Agent, dans `config.yaml` (le dossier dépend de l'installation) :
+
+```yaml
+mcp_servers:
+  atelier_van:
+    command: 'C:\Users\<nom>\AppData\Local\Programs\Atelier Van\Atelier Van.exe'
+    args: ['C:\Users\<nom>\AppData\Local\Programs\Atelier Van\resources\app.asar\electron\relais.cjs', '--assistant']
+    env: { ELECTRON_RUN_AS_NODE: '1' }
+```
+
+Les outils désignent les meubles par leur nom, parlent en centimètres et répondent en phrases courtes. Quand plusieurs meubles correspondent, ils renvoient la question au lieu de choisir. Chaque changement s'annule avec Ctrl+Z ou en le demandant. Leur description est dans `electron/outils-assistant.cjs`, leur exécution dans `src/claude/assistant.ts`.
 
 ## Droits
 
@@ -77,7 +92,7 @@ Fabriquer l'installateur depuis Linux demande Wine (32 et 64 bits).
 | `src/ui` | Écrans (React) |
 | `src/etat` | État de l'application, annulation, fichiers |
 | `src/web` | Ce qui ne sert que dans un navigateur |
-| `src/claude` | Exécution des demandes de Claude |
+| `src/claude` | Exécution des demandes de Claude et de l'assistant vocal |
 | `electron` | Fenêtre Windows, accès au disque, serveur MCP pour Claude (`relais.cjs`, `outils.cjs`) |
 | `public/vehicules` | Catalogue et modèles 3D des véhicules |
 
