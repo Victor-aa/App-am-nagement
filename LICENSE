@@ -1,0 +1,20 @@
+Atelier Van
+Copyright © 2026-2027 Victor-aa (https://github.com/Victor-aa). Tous droits réservés.
+
+Ce dépôt n'est pas un logiciel libre. Son contenu (code, textes, interface,
+modèles 3D, dessins et images) ne peut pas être copié, modifié, redistribué,
+vendu ni réutilisé dans un autre produit, en tout ou en partie, sans l'accord
+écrit du titulaire des droits. Restent possibles ce que la loi autorise, et la
+consultation et la copie (« fork ») sur GitHub que prévoient ses conditions
+d'utilisation pour tout dépôt public.
+
+L'application Windows et le site s'utilisent gratuitement, selon les conditions
+d'utilisation affichées dans chacun d'eux (src/ui/Mentions.tsx).
+
+Les bibliothèques, polices, personnages et photos de matières qui viennent
+d'autres auteurs gardent leur propre licence : voir le fichier
+licences-tierces.txt fabriqué avec l'application, public/personnages/LICENCES.md
+et src/assets/matieres/LICENCES.md.
+
+All rights reserved. This is not open source software: no permission is granted
+to copy, modify, distribute, sell or reuse it without prior written consent.

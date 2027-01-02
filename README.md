@@ -50,6 +50,12 @@ mcp_servers:
 
 Les outils désignent les meubles par leur nom, parlent en centimètres et répondent en phrases courtes. Quand plusieurs meubles correspondent, ils renvoient la question au lieu de choisir. Chaque changement s'annule avec Ctrl+Z ou en le demandant. Leur description est dans `electron/outils-assistant.cjs`, leur exécution dans `src/claude/assistant.ts`.
 
+## Droits
+
+Tous droits réservés, voir [LICENSE](LICENSE). Ce dépôt est lisible mais n'est pas un logiciel libre.
+
+Les mentions légales, les conditions d'utilisation et la confidentialité sont dans `src/ui/Mentions.tsx` ; `EDITEUR` et `CONTACT` y sont à remplir avant toute vente, publicité ou affiliation. `outils/licences.ts` réunit les licences des bibliothèques dans `licences-tierces.txt` à chaque construction, et l'arrête si une nouvelle bibliothèque n'y est pas.
+
 ## Publier une version
 
 Augmenter `version` dans `package.json` et l'envoyer sur `main` (`npm version 0.5.0 --no-git-tag-version`). GitHub fabrique l'installateur, l'essaie, essaie la mise à jour depuis une version plus ancienne, puis publie la version. Sans changement de numéro, rien n'est publié.

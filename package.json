@@ -4,6 +4,7 @@
   "version": "0.52.0",
   "description": "Concevoir l'aménagement de son van en 3D",
   "author": "Victor",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -41,6 +42,7 @@
   "build": {
     "appId": "fr.ateliervan.app",
     "productName": "Atelier Van",
+    "copyright": "© 2026-2027 Atelier Van, tous droits réservés",
     "directories": {
       "output": "livraison"
     },

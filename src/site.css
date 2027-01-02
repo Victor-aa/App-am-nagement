@@ -19,7 +19,9 @@
 .seul button, .bouton { margin-top: 8px; padding: 11px 20px; font-weight: 600; }
 .bouton { border-radius: 9px; background: var(--sapin); color: var(--sur-sapin); text-decoration: none; }
 
-.visite { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 0 10px 10px; }
+.visite { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding: 0 10px 4px; }
+.visite > footer { text-align: center; padding-bottom: env(safe-area-inset-bottom); }
+.visite > footer .lien { font-size: 12px; padding: 5px 10px; color: var(--encre2); }
 .visite > header { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
 .visite > header .logo { display: block; width: 34px; height: 34px; }
 .visite > header div { flex: 1; min-width: 0; }
@@ -48,5 +50,12 @@
   .visite .vue { border-radius: 0; }
   .visite .groupe button { padding: 9px 10px; }
   .visite-haut .groupe + .groupe { margin-left: auto; }
-  .visite-bas { padding-bottom: env(safe-area-inset-bottom); }
 }
+
+.mentions-pages { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 16px; }
+.mentions-pages [aria-current] { color: var(--sapin); background: var(--sapin-clair); font-weight: 600; }
+.mentions { overflow-y: auto; }
+.mentions p, .mentions li { max-width: 68ch; line-height: 1.55; }
+.mentions ul { list-style: disc; padding-left: 20px; display: grid; gap: 4px; }
+.mentions a { color: var(--sapin); }
+.mentions-licences { width: 100%; max-height: 50vh; overflow: auto; padding: 14px; border: 1px solid var(--trait); border-radius: 10px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

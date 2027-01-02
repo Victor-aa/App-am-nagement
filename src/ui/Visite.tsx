@@ -14,6 +14,7 @@ import type { NomVue } from '../scene/Vue3D'
 import { nombre } from './commun'
 import { Logo } from './Logo'
 import { Marche } from './Marche'
+import { LienMentions } from './Mentions'
 import { nomVehicule } from './Vehicules'
 
 const VUES: { v: NomVue; t: string }[] = [{ v: 'perspective', t: '3D' }, { v: 'interieur', t: 'Intérieur' }, { v: 'exterieur', t: 'Extérieur' }, { v: 'dessus', t: 'Dessus' }]
@@ -128,6 +129,7 @@ function Van({ projet }: { projet: Projet }) {
           <ul>{meubles.map((m, k) => <li key={k}><b>{m.nom}</b><small>{m.taille.map((t) => nombre(t)).join(' × ')} mm</small></li>)}</ul>
         </aside>}
       </main>
+      <footer><LienMentions /></footer>
     </div>
   )
 }
