@@ -1,4 +1,4 @@
-import { Box, Copy, FlipHorizontal2, Hand, Library, Move, MoveDiagonal2, PanelLeft, RectangleHorizontal, RectangleVertical, RotateCw, Ruler, Square, Trash2, Truck } from 'lucide-react'
+import { Box, Copy, CopyPlus, FlipHorizontal2, Hand, Library, Move, MoveDiagonal2, PanelLeft, RectangleHorizontal, RectangleVertical, RotateCw, Ruler, Square, Trash2, Truck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   avecMateriau, detacher, enregistrerDansBibliotheque, meubleVierge, modifierAtelier, modifierPieces, ouvrirAtelier, remplacerPieces, selectionnerPieces,
@@ -14,7 +14,10 @@ import { axesPlan, nouvelId } from '../modele/types'
 import { redimensionnerPiece, SceneEditeur, tournerPiece, type Outil } from '../scene/SceneEditeur'
 import type { NomVue } from '../scene/Vue3D'
 import { taillerJusquA } from './tailler'
+import { tactile } from '../scene/doigt'
+import { BarreVolets } from './BarreVolets'
 import { SoliditeMeuble } from './Solidite'
+import { ouvrirVolet, useEtroit, useVolet } from './volet'
 import { Matrix4 } from 'three'
 import { calculer, Choix, Cote, cotesPermises, dansUnChamp, mm, nombre, REFUS_ETIRER, Section, Texte } from './commun'
 
@@ -64,6 +67,10 @@ export function Atelier() {
   const [ouverture, setOuverture] = useState(0)
   const [saisie, setSaisie] = useState<Saisie | null>(null)
   const saisieRef = useRef(saisie)
+  const volet = useVolet((v) => v.volet), etroit = useEtroit()
+  /** Sans Ctrl, sur un écran tactile : chaque appui ajoute une pièce au choix. */
+  const [plusieurs, setPlusieurs] = useState(false)
+  useEffect(() => { if (scene.current) scene.current.plusieurs = plusieurs }, [plusieurs])
   saisieRef.current = saisie
 
   useEffect(() => {
@@ -82,6 +89,7 @@ export function Atelier() {
       },
       appliquerTaille: (n) => { modifierAtelier(() => n, []); if (butee) dire(butee) },
     }))
+    s.vue.suivreForme = true
     return () => { scene.current = null; s.detruire() }
   }, [])
   useEffect(() => { if (scene.current) { scene.current.avecCotes = cotes; scene.current.synchroniser(meuble, projet.materiaux, selection) } }, [meuble, projet.materiaux, selection, cotes])
@@ -91,7 +99,7 @@ export function Atelier() {
   const ouvrable = !!meuble.ouvertures?.length
   useEffect(() => { scene.current?.definirOuverture(ouvrable ? ouverture : 0) }, [ouverture, ouvrable])
 
-  const ajouter = (g: Ajout) => { const p = nouvellePiece(g, meuble, projet.materiaux); modifierPieces((l) => [...l, p], [p.id]) }
+  const ajouter = (g: Ajout) => { const p = nouvellePiece(g, meuble, projet.materiaux); modifierPieces((l) => [...l, p], [p.id]); ouvrirVolet(null) }
 
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
@@ -128,7 +136,7 @@ export function Atelier() {
   const choisies = meuble.pieces.filter((p) => selection.includes(p.id))
 
   return (
-    <main className="trois">
+    <main className="trois" data-volet={volet ?? undefined}>
       <aside className="panneau">
         <div className="panneau-tete">
           <h3>Ajouter une pièce</h3>
@@ -138,7 +146,7 @@ export function Atelier() {
           <Section titre={`Pièces (${meuble.pieces.length})`} action={meuble.pieces.length > 0 && <button className="lien" onClick={() => selectionnerPieces(meuble.pieces.map((p) => p.id))}>Tout choisir</button>}>
             {meuble.pieces.length ? <ul className="liste">{meuble.pieces.map((p) => (
               <li key={p.id} aria-current={selection.includes(p.id) || undefined}>
-                <button onClick={(e) => selectionnerPieces(e.ctrlKey || e.shiftKey ? (selection.includes(p.id) ? selection.filter((x) => x !== p.id) : [...selection, p.id]) : [p.id])}>
+                <button onClick={(e) => selectionnerPieces(e.ctrlKey || e.shiftKey || plusieurs ? (selection.includes(p.id) ? selection.filter((x) => x !== p.id) : [...selection, p.id]) : [p.id])}>
                   <span>{p.nom}</span><small>{[...p.taille].sort((a, b) => b - a).map(mm).join(' × ')}</small>
                 </button>
               </li>))}</ul>
@@ -162,7 +170,14 @@ export function Atelier() {
           <span>{saisie.axe === null ? 'choisis un axe : X, Y ou Z' : <>sur <i style={{ color: COULEURS[saisie.axe] }}>{AXES[saisie.axe]}</i> {saisie.outil === 'taille' ? 'à' : 'de'} <strong>{saisie.texte || '…'}</strong> {saisie.outil === 'tourner' ? '°' : 'mm'}</>}</span>
           <small>Entrée pour valider, Échap pour annuler</small>
         </div>}
+        {(tactile || etroit) && <div className="battants"><button aria-pressed={plusieurs} onClick={() => setPlusieurs(!plusieurs)}><CopyPlus />Choisir plusieurs pièces</button></div>}
       </div>
+      <BarreVolets gauche="Pièces" droite={choisies.length ? 'Réglages' : 'Meuble'}>
+        {choisies.length > 0 && <>
+          <button aria-label="Dupliquer" onClick={dupliquer}><Copy /></button>
+          <button className="danger" aria-label="Supprimer" onClick={supprimer}><Trash2 /></button>
+        </>}
+      </BarreVolets>
       <aside className="panneau droite">
         <div className="defile">
           {choisies.length === 1 ? <InspecteurPiece key={choisies[0].id} p={choisies[0]} materiaux={projet.materiaux} />
@@ -264,7 +279,7 @@ function OuvertureChoisie() {
         if (typeof u === 'string') return dire(u, true)
         modifierAtelier((x) => ({ ...libre(x), ouvertures: [...(x.ouvertures ?? []), u] }))
       }} />
-      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces avec Ctrl. Pour un lit peigne, choisis toutes les lattes, plus la traverse et les pieds qui doivent sortir avec elles. Le curseur « Ouvrir » en haut montre le résultat.</p>
+      <p className="aide">Pour un tiroir, choisis d’abord toutes ses pièces {tactile ? 'avec « Choisir plusieurs pièces »' : 'avec Ctrl'}. Pour un lit peigne, choisis toutes les lattes, plus la traverse et les pieds qui doivent sortir avec elles. Le curseur « Ouvrir » en haut montre le résultat.</p>
     </>}
   </Section>
 }

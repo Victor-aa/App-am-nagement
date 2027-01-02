@@ -1,4 +1,5 @@
 // Ce qu'on ne voit que sur le site, pas dans l'application Windows.
+import { Share } from 'lucide-react'
 import { useState } from 'react'
 import { APPLICATION_WINDOWS } from '../plateforme'
 import { useCompte } from '../compte/compte'
@@ -44,16 +45,13 @@ export function AutreOnglet() {
   )
 }
 
-export function PetitEcran({ continuer }: { continuer: () => void }) {
+/** iPhone et iPad : Safari peut effacer ce que gardent les sites qu'on ne visite plus, sauf ceux de l'écran d'accueil. */
+const surIPhone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const installe = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+
+export function ConseilIPhone() {
+  if (!surIPhone || installe) return null
   return (
-    <main className="seul"><Logo />
-      <h1>Atelier Van a besoin d’un grand écran</h1>
-      <p>Pour aménager ton van, ouvre cette page sur un ordinateur. Les visites partagées par lien, elles, marchent sur téléphone.</p>
-      <button onClick={() => {
-        document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=1180')
-        document.documentElement.classList.add('a-l-etroit')
-        continuer()
-      }}>Continuer quand même</button>
-    </main>
+    <p className="conseil-iphone"><Share /><span><b>Ajoute Atelier Van à ton écran d’accueil avant de commencer.</b> Dans Safari, touche le bouton Partager, puis « Sur l’écran d’accueil », et ouvre-le depuis là. Sinon, Safari peut effacer tes projets si tu restes longtemps sans venir. Les projets déjà créés dans Safari n’y passent pas tout seuls : envoie-les avec « Partager ».</span></p>
   )
 }

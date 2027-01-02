@@ -31,6 +31,7 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 - **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
+- **Téléphone et tablette** : le site s'aménage aussi au doigt. Sous 960 px, les colonnes deviennent un volet sous la vue 3D (`src/mobile.css`, `src/ui/volet.ts`) ; un doigt tourne la vue, deux doigts zooment, et seul le meuble déjà choisi se déplace (`src/scene/doigt.ts`). Il s'installe sur l'écran d'accueil ; il faut être en ligne pour l'ouvrir.
 - **Partager** : un lien ouvre une visite 3D du van, sur ordinateur ou téléphone. Le van est écrit dans l'adresse elle-même (`src/modele/partage.ts`) : pas de serveur. Prix, poids, relevé de mesures et dossier d’homologation n’y sont pas. Le même bouton enregistre le projet dans un fichier `.van`, qui passe de l'application au site et inversement.
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
 

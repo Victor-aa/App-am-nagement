@@ -1,4 +1,5 @@
 import '../mesure.css'
+import { tactile } from '../scene/doigt'
 import { Check, FileDown, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -75,7 +76,8 @@ function Presentation({ v, liste, r }: { v: Vehicule; liste: Mesure[]; r: Releve
         <h3>{liste.length} mesures pour que tes meubles tombent juste</h3>
         <p>La maquette du {nomDe(v)} part de cotes publiées, et certaines sont estimées : la forme des parois et les passages de roue surtout. Avec tes mesures, la maquette, les meubles et les plans de découpe se corrigent.</p>
         <p><b>Prends avec toi :</b> {OUTILS}.</p>
-        <p><b>Ton van est loin de l’ordinateur ?</b> Emporte la fiche : elle montre chaque mesure, avec des cases à remplir. Imprime-la, ou envoie le PDF sur ton téléphone.</p>
+        {tactile ? <p><b>Mesure directement dans ton van,</b> le téléphone en main. Tu préfères le papier ? La fiche montre chaque mesure, avec des cases à remplir.</p>
+          : <p><b>Ton van est loin de l’ordinateur ?</b> Emporte la fiche : elle montre chaque mesure, avec des cases à remplir. Imprime-la, ou envoie le PDF sur ton téléphone.</p>}
         <p className="aide">Tu peux t’arrêter et reprendre quand tu veux. Une mesure passée garde sa valeur estimée.</p>
         {v.notes && <p className="aide">{[v.notes].flat().join(' ')}</p>}
       </div>
