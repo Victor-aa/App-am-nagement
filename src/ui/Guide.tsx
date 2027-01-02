@@ -8,6 +8,8 @@ import { aRegler } from '../modele/verification'
 import { Fenetre, insecables } from './commun'
 import { A_AJOUTER, PARCOURS, VISITE } from './etapesGuide'
 import { placer, type Rect } from './placement'
+import { tactile } from '../scene/doigt'
+import { montrerVolet } from './volet'
 
 const essayer = (f: () => Promise<unknown>) => void f().catch((e) => { console.error(e); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) })
 const AVERTISSEMENT = 'Les cotes, les prix, les poids et la solidité sont des estimations ; la fixation des meubles au van n’est pas vérifiée. Mesure avant de couper, et fais vérifier l’électricité et le gaz par un professionnel.'
@@ -45,7 +47,7 @@ function Montre({ n }: { n: number }) {
   const { onglet, selection } = useEtat()
   const fermer = () => useGuide.setState({ montre: null })
   return (
-    <Bulle cibles={[e.cible]} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${PARCOURS.length}`} fermer={fermer} preparer={() => montrer(n)} ailleurs={onglet !== e.onglet || (!!e.resume && !!selection)}>
+    <Bulle cibles={[e.cible]} titre={e.titre} texte={(tactile && e.doigt) || e.texte} rang={`${n + 1} sur ${PARCOURS.length}`} fermer={fermer} preparer={() => montrer(n)} ailleurs={onglet !== e.onglet || (!!e.resume && !!selection)}>
       {n > 0 && <button className="discret" onClick={() => montrer(n - 1)}>Précédent</button>}
       <button className="principal" onClick={fin ? fermer : () => montrer(n + 1)}>{fin ? 'Terminer' : 'Suivant'}</button>
     </Bulle>
@@ -72,7 +74,7 @@ function Visite({ n }: { n: number }) {
     else setFait(true)
   }, [projet, onglet, selection])
   return (
-    <Bulle cibles={e.cibles} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection) || (!!e.resume && !!selection)}>
+    <Bulle cibles={e.cibles} titre={e.titre} texte={(tactile && e.doigt) || e.texte} rang={`${n + 1} sur ${VISITE.length}`} fait={fait} fermer={quitterVisite} preparer={preparer} ailleurs={onglet !== e.onglet || (!!e.choisir && !selection) || (!!e.resume && !!selection)}>
       {fin ? <>
         <button onClick={quitterVisite}>Rester sur l’exemple</button>
         <button className="principal" onClick={() => { quitterVisite(); useGuide.setState({ creer: true }); essayer(allerAccueil) }}>Créer mon projet</button>
@@ -92,14 +94,14 @@ function Bulle({ cibles, titre, texte, rang, fait, fermer, preparer, ailleurs, c
 }) {
   const carte = useRef<HTMLElement>(null), cadre = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    let tour = 0, vue: Element | null = null
+    let tour = 0, vue: Element | null = null, cherchee: Element | null = null
     const suivre = () => {
       tour = requestAnimationFrame(suivre)
       const c = cibles?.map((s) => document.querySelector(s)).find((x) => x) ?? null
       // Une seule fois par cible : ensuite, la personne fait défiler comme elle veut.
+      if (c !== cherchee) { cherchee = c; if (c) montrerVolet(c) }
       const defile = c?.parentElement?.closest('.defile')
-      if (c && c !== vue) c.scrollIntoView({ block: defile && c.clientHeight > defile.clientHeight ? 'start' : 'nearest' })
-      vue = c
+      if (c && c !== vue && c.getClientRects().length) { c.scrollIntoView({ block: defile && c.clientHeight > defile.clientHeight ? 'start' : 'nearest' }); vue = c }
       const b = c?.getBoundingClientRect(), d = defile?.getBoundingClientRect()
       // Le cadre s'arrête où s'arrête la colonne qui défile.
       const haut = Math.max(b?.top ?? 0, d?.top ?? -Infinity), bas = Math.min(b?.bottom ?? 0, d?.bottom ?? Infinity)
@@ -142,7 +144,7 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
             return (
               <li key={e.id} className={faite ? 'faite' : undefined}>
                 <i>{faite ? <Check /> : k + 1}</i>
-                <div><b>{e.titre}{faite && <span className="invisible">, fait</span>}</b><p>{e.texte}</p></div>
+                <div><b>{e.titre}{faite && <span className="invisible">, fait</span>}</b><p>{(tactile && e.doigt) || e.texte}</p></div>
                 {projetId && <button onClick={() => montrer(k)}>Me montrer</button>}
               </li>
             )

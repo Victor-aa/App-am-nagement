@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { detail, longueurDe } from '../modele/metre'
 import type { Lecture, ModeMetre } from '../scene/Metre'
 import type { SceneAmenagement } from '../scene/SceneAmenagement'
+import { tactile } from '../scene/doigt'
 import { dansUnChamp, nombre } from './commun'
 
 const MODES: { v: ModeMetre; t: string }[] = [{ v: 'libre', t: 'Espace libre' }, { v: 'points', t: 'Entre deux points' }]
@@ -46,8 +47,8 @@ function Cadran({ scene, fermer, estime }: { scene: () => SceneAmenagement | nul
         {detail(t).length > 0 && <small>{detail(t).map((d) => `${d.nom} ${mm(d.valeur)}`).join(' · ')}</small>}
       </div>)}</dl>
         : <p>{lecture?.cache ? 'La carrosserie cache l’intérieur ici. Passe en vue « Intérieur » ou masque cette paroi dans « Affichage ».'
-          : mode === 'points' ? (lecture?.attente ? 'Clique sur le second point. Garde Maj appuyé pour mesurer tout droit.' : 'Clique sur un premier point. Il se cale sur les coins et les bords.')
-            : 'Passe la souris sur le plancher pour la hauteur sous plafond, sur une paroi ou un meuble pour l’espace en face. Clique pour garder la mesure.'}</p>}
+          : mode === 'points' ? (lecture?.attente ? (tactile ? 'Touche le second point.' : 'Clique sur le second point. Garde Maj appuyé pour mesurer tout droit.') : tactile ? 'Touche un premier point. Il se cale sur les coins et les bords.' : 'Clique sur un premier point. Il se cale sur les coins et les bords.')
+            : tactile ? 'Touche le plancher pour la hauteur sous plafond, une paroi ou un meuble pour l’espace en face.' : 'Passe la souris sur le plancher pour la hauteur sous plafond, sur une paroi ou un meuble pour l’espace en face. Clique pour garder la mesure.'}</p>}
       {estime && <p className="cadran-note">Cotes du van en partie estimées.</p>}
       {gardees > 0 && <button onClick={() => scene()?.metre.effacer()}><Trash2 />Effacer {gardees > 1 ? `les ${gardees} mesures` : 'la mesure'}</button>}
       <div className="segments" role="group" aria-label="Façon de mesurer">{MODES.map((x) => <button key={x.v} aria-pressed={mode === x.v} onClick={() => setMode(x.v)}>{x.t}</button>)}</div>

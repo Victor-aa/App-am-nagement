@@ -11,6 +11,8 @@ import { App } from './ui/App'
 import { AutreOnglet } from './ui/Site'
 import { Visite } from './ui/Visite'
 import { prendreLaMain } from './web/navigateur'
+// En dernier : il adapte tout ce qui précède aux petits écrans.
+import './mobile.css'
 
 const racine = createRoot(document.getElementById('racine')!)
 const visite = enLigne ? /^#visite=(.*)$/.exec(location.hash) : null

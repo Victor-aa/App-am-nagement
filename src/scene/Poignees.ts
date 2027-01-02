@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { Axe } from '../modele/types'
+import { tactile, tremblement } from './doigt'
 import type { Vue3D } from './Vue3D'
 
 const COULEURS = ['#cf5a48', '#4c8f5c', '#4a76b8']
 const SAPIN = '#2c5f4c'
 /** Tailles à l'écran, en pixels. */
-const ECART = 17, RAYON = 10, PRISE = 15, FLECHE = 50, ECART_ARC = 34, OUVERTURE_ARC = 0.42
+const DOIGT = tactile ? 1.3 : 1
+const ECART = 17 * DOIGT, RAYON = 10 * DOIGT, PRISE = 15, PRISE_DOIGT = 24, FLECHE = 50, ECART_ARC = 34 * DOIGT, OUVERTURE_ARC = 0.42
 
 export type Prise =
   /** Tire une face : une seule dimension change. */
@@ -233,7 +235,7 @@ export class Poignees {
   private sous(e: PointerEvent): Poignee | null {
     if (!this.groupe.visible) return null
     const r = this.vue.rendu.domElement.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
-    let mieux = PRISE, trouvee: Poignee | null = null
+    let mieux = e.pointerType === 'touch' ? PRISE_DOIGT : PRISE, trouvee: Poignee | null = null
     for (const p of this.poignees) if (p.visible) for (const pt of p.points) {
       const q = this.ecran(pt), d = Math.hypot(q.x - x, q.y - y)
       if (q.devant && d < mieux) { mieux = d; trouvee = p }
@@ -273,7 +275,7 @@ export class Poignees {
     const r = this.vue.rayon(e).ray, dir = p.dir.clone()
     const origine = p.prise.genre === 'angle' ? new THREE.Vector3(this.taille.x / 2, this.taille.y, this.taille.z / 2).applyMatrix4(this.matrice) : p.centre.clone()
     this.tenue = { p, origine, dir, depart: (p.prise.genre === 'angle' ? this.surArc(r, origine) : this.surAxe(r, origine, dir)) ?? 0, longueur: this.taille.length(), x: e.clientX, y: e.clientY, bouge: false }
-    this.vue.orbite.enabled = false
+    this.vue.tenir(e)
     this.vue.demander()
     return true
   }
@@ -290,7 +292,7 @@ export class Poignees {
     const t = this.tenue
     if (!t) return false
     // Un simple clic sur une poignée ne change rien.
-    t.bouge ||= Math.hypot(e.clientX - t.x, e.clientY - t.y) > 3
+    t.bouge ||= Math.hypot(e.clientX - t.x, e.clientY - t.y) > tremblement(e) - 1
     if (t.bouge) this.surPrise(t.p.prise, this.valeur(e), false, e)
     return true
   }
@@ -307,7 +309,7 @@ export class Poignees {
   abandonner() {
     this.tenue = null
     this.dire(null)
-    this.vue.orbite.enabled = true
+    this.vue.lacher()
     this.vue.demander()
   }
 }
