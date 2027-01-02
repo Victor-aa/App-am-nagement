@@ -1,4 +1,5 @@
 import '../photos.css'
+import { tactile } from '../scene/doigt'
 import { Copy, Download, Images } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { octetsVehicule, useEtat } from '../etat/etat'
@@ -162,7 +163,7 @@ export function Photos({ fermer }: { fermer: () => void }) {
               {travail && <div className="photos-attente travail"><p>{travail.texte}</p><progress value={travail.part} /><button onClick={() => arret.current?.abort()}>Arrêter</button></div>}
             </div>
           </div>
-          <p className="aide">Glisse dans l’image pour tourner, molette pour avancer ou reculer.</p>
+          <p className="aide">Glisse dans l’image pour tourner, {tactile ? 'écarte deux doigts pour t’approcher' : 'molette pour avancer ou reculer'}.</p>
           <div className="photos-prises" role="group" aria-label="Point de vue">
             {prises.map((p) => <button key={p.id} aria-pressed={!bouge && prise.id === p.id} disabled={!pret || !!travail} onClick={() => choisir(p)}>
               {vignettes[p.id] ? <img src={vignettes[p.id]} alt="" draggable={false} /> : <i />}<span>{p.nom}</span>

@@ -6,6 +6,7 @@ import { echecsBloc, reconstruireBloc } from '../modele/meublesPrets'
 import type { CoteBloc, DessusBloc, FaceBloc, GenreZone, Instance, Materiau, ReglagesBloc, ZoneBloc } from '../modele/types'
 import type { SceneAmenagement } from '../scene/SceneAmenagement'
 import { Choix, Cote, nombre, Section } from './commun'
+import { useEtroit } from './volet'
 
 /** Petit dessin de façade : ce qu'on verra sur le meuble. */
 const TRAITS: Record<string, string> = {
@@ -45,12 +46,21 @@ export function useZone(i: Instance | undefined): ZoneVue | null {
 export function BulleZone({ i, z, scene }: { i: Instance; z: ZoneVue; scene: SceneAmenagement }) {
   const { projet: { materiaux, instances } } = useEtat()
   const ref = useRef<HTMLDivElement>(null)
+  const etroit = useEtroit(), montree = useRef('')
   useEffect(() => {
     const placer = () => {
       const el = ref.current, r = scene.zoneEcran()
       if (!el) return
       el.style.visibility = r ? 'visible' : 'hidden'
       if (!r) return
+      if (etroit) {
+        // La bulle est posée en bas : la vue remonte une fois si elle y cache le bloc.
+        const cle = `${z.face}|${z.id}`, cache = r.bloc.y1 - (el.offsetParent!.clientHeight - el.offsetHeight - 20)
+        if (montree.current === cle) return
+        montree.current = cle
+        if (cache > 0) scene.vue.glisser(0, -Math.min(cache, Math.max(0, r.bloc.y0 - 110)))
+        return
+      }
       const L = el.offsetParent!.clientWidth, H = el.offsetParent!.clientHeight, l = el.offsetWidth, h = el.offsetHeight, HAUT = 58, BAS = 100, E = 20
       const dans = (v: number, a: number, b: number) => Math.max(a, Math.min(Math.max(a, b), v)), { zone, bloc: c } = r
       const cache = (x: number, y: number, q: typeof zone) => Math.max(0, Math.min(x + l, q.x1) - Math.max(x, q.x0)) * Math.max(0, Math.min(y + h, q.y1) - Math.max(y, q.y0))
@@ -64,7 +74,7 @@ export function BulleZone({ i, z, scene }: { i: Instance; z: ZoneVue; scene: Sce
     scene.vue.avantRendu.push(placer)
     scene.vue.demander()
     return () => { scene.vue.avantRendu = scene.vue.avantRendu.filter((f) => f !== placer) }
-  }, [scene, z, i])
+  }, [scene, z, i, etroit])
   const b = i.meuble.bloc ?? {}, face = z.face, pg = b.peigne
   const mettre = (genre: GenreZone) => changerZone(b, face as CoteBloc, z.id, { genre, ...(genre === 'porte' && z.genre !== 'porte' && { tablettes: z.h > 350 ? 1 : 0, battants: z.l > 600 ? 2 as const : 1 as const }) })
   const refus = useMemo(() => new Map(face === 'dessus' ? [] : GENRES.map((g) => [g.v, essayer(i, mettre(g.v), materiaux, z.id).refus])), [i, z, materiaux])

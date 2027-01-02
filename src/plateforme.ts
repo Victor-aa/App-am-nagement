@@ -1,4 +1,5 @@
 // Accès aux fichiers : pont Electron dans l'application, IndexedDB et téléchargements dans un navigateur.
+import { tactile } from './scene/doigt'
 
 export interface Pont {
   lire(nom: string): Promise<ArrayBuffer | null>
@@ -123,7 +124,8 @@ export function choisirFichier(extensions: string): Promise<File | null> {
   return new Promise((ok) => {
     const i = document.createElement('input')
     i.type = 'file'
-    i.accept = extensions
+    // Un téléphone ne connaît pas l'extension .van : il griserait tous les fichiers.
+    if (!tactile) i.accept = extensions
     i.onchange = () => ok(i.files?.[0] ?? null)
     i.oncancel = () => ok(null)
     i.click()

@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { chromium, devices } from 'playwright-core'
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
 const dist = path.resolve('dist')
 let octets = 0
 const serveur = createServer((req, res) => {
@@ -109,10 +109,45 @@ try {
   assert.equal(await visite.locator('.visite-liste li').count(), 2)
   await visite.screenshot({ path: 'essai-site-visite-liste.png' })
   await bouton('Faire ma version', visite).tap()
-  await visite.getByText('besoin d’un grand écran').waitFor()
-  await visite.screenshot({ path: 'essai-site-etroit.png' })
-  await bouton('Continuer quand même', visite).tap()
-  await visite.locator('.panneau.droite .liste li').nth(1).waitFor()
+
+  // La copie s'aménage au doigt : volets, meuble posé puis déplacé, zoom à deux doigts qui ne le bouscule pas.
+  const volet = (t) => visite.locator('.barre-volets').getByRole('button', { name: t, exact: true })
+  await volet('Mon van').tap()
+  assert.equal(await visite.locator('.panneau.droite .liste li').filter({ hasText: 'kg' }).count(), 2)
+  await volet('Meubles').tap()
+  await visite.locator('.carte[data-guide="placardhaut"]').tap()
+  await volet('Réglages').waitFor()
+  assert.equal(await visite.locator('.panneau:visible').count(), 0, 'Le volet se ferme quand un meuble est posé')
+  const place = () => visite.locator('.panneau.droite .section', { hasText: 'Hauteur de pose' }).locator('input').evaluateAll((l) => l.map((i) => i.value).join(' | '))
+  const cdp = await tel.newCDPSession(visite)
+  const doigts = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) })
+  await visite.getByRole('button', { name: 'Dessus' }).tap()
+  await visite.waitForTimeout(800)
+  await visite.screenshot({ path: 'essai-site-mobile.png' })
+  const toile = await visite.locator('.toile').boundingBox()
+  const depart = await place()
+  // Le meuble choisi est cerné de ses cotes : on cherche où il se laisse prendre.
+  let prise = null
+  for (let y = toile.y + 130; !prise && y < toile.y + toile.height - 150; y += 24) for (let x = 70; !prise && x < 330; x += 24) {
+    await doigts('touchStart', [x, y])
+    for (let k = 1; k <= 4; k++) await doigts('touchMove', [x + 8 * k, y])
+    await doigts('touchEnd')
+    await visite.waitForTimeout(60)
+    if (await place() !== depart) prise = [x + 32, y]
+  }
+  assert.ok(prise, 'Le meuble choisi se déplace au doigt')
+  const avantZoom = await place()
+  await doigts('touchStart', prise)
+  await doigts('touchStart', prise, [prise[0], prise[1] + 60])
+  for (let k = 1; k <= 5; k++) await doigts('touchMove', [prise[0], prise[1] - 8 * k], [prise[0], prise[1] + 60 + 8 * k])
+  await doigts('touchEnd')
+  await visite.waitForTimeout(300)
+  assert.equal(await place(), avantZoom, 'Zoomer ne déplace pas le meuble')
+  for (const o of ['Bois et découpe', 'Montage', 'Véhicule']) {
+    await bouton(o, visite).tap()
+    await visite.waitForTimeout(300)
+    assert.ok(await visite.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `« ${o} » tient dans la largeur`)
+  }
   await tel.close()
 
   const coupe = surveiller(await ctx.newPage())

@@ -8,6 +8,8 @@ export interface Vu { projet: Projet; onglet: Onglet; selection: string | null }
 export interface EtapeVisite {
   titre: string
   texte: string
+  /** Ce qu'on lit à la place sur un écran tactile. */
+  doigt?: string
   /** Ce que la carte désigne, du plus précis au plus large. */
   cibles?: string[]
   onglet: Onglet
@@ -29,7 +31,8 @@ export const A_AJOUTER = 'placardhaut'
 
 export const VISITE: EtapeVisite[] = [
   { titre: 'Fais le tour du van', onglet: 'amenagement', cibles: ['.vue .toile'],
-    texte: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse avec la souris pour tourner autour, et approche-toi avec la molette. Pour te décaler, garde Espace appuyé et bouge la souris.' },
+    texte: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse avec la souris pour tourner autour, et approche-toi avec la molette. Pour te décaler, garde Espace appuyé et bouge la souris.',
+    doigt: 'Voici un Kangoo avec un lit et une cuisine cachée dessous. Glisse un doigt pour tourner autour, écarte deux doigts pour t’approcher, et glisse-les ensemble pour te décaler.' },
   { titre: 'Ouvre les meubles', onglet: 'amenagement', cibles: ['[data-guide=ouvrir]'],
     texte: 'Clique sur « Ouvrir tous les meubles » : le lit se déplie et la cuisine sort par l’arrière.',
     fait: (_, { projet: p }) => p.instances.some((i) => Object.values(i.ouvert ?? {}).some((v) => v > 0.5)) },
@@ -38,9 +41,11 @@ export const VISITE: EtapeVisite[] = [
     fait: (a, { projet: p }) => p.instances.some((i) => !a.instances.some((x) => x.id === i.id)) },
   { titre: 'Change sa taille', onglet: 'amenagement', choisir: true, cibles: ['[data-guide=dimensions]'],
     texte: 'Écris 800 dans « Largeur », puis appuie sur Entrée. Toutes les pièces de bois sont recalculées. À la souris : bouton « Taille », puis tire une poignée.',
+    doigt: 'Écris 800 dans « Largeur », puis ferme le clavier. Toutes les pièces de bois sont recalculées. Tu peux aussi tirer les poignées du meuble, avec le bouton « Taille » dans la vue.',
     fait: (a, { projet: p }) => autre(a, p, (x, y) => x.meuble.taille.some((t, k) => t !== y.meuble.taille[k])) },
   { titre: 'Déplace-le', onglet: 'amenagement', choisir: true, cibles: ['.vue .toile'],
     texte: 'Fais-le glisser dans le van, ou pousse-le avec une flèche : il se colle aux parois et aux autres meubles. S’il gêne ou ne rentre pas, l’application le dit dans la colonne de droite.',
+    doigt: 'Fais-le glisser dans le van : il se colle aux parois et aux autres meubles. Seul le meuble choisi bouge ; touche-le d’abord s’il ne l’est pas. S’il gêne ou ne rentre pas, « Réglages » le dit.',
     fait: (a, { projet: p }) => autre(a, p, (x, y) => x.pos.some((t, k) => t !== y.pos[k])) },
   { titre: 'Surveille le poids', onglet: 'amenagement', resume: true, cibles: ['[data-guide=poids]'],
     texte: 'Ce que ton van peut encore porter, et si la charge est bien répartie. Pour ton van, donne les chiffres de ta carte grise : ceux de départ sont estimés.' },
@@ -64,6 +69,8 @@ export interface EtapeProjet {
   id: string
   titre: string
   texte: string
+  /** Même consigne, quand on commande au doigt. */
+  doigt?: string
   cible: string
   onglet: Onglet
   /** La section n'existe que dans le résumé, quand aucun meuble n'est choisi. */
@@ -77,7 +84,8 @@ export const PARCOURS: EtapeProjet[] = [
   { id: 'van', titre: 'Choisir ton van', onglet: 'amenagement', cible: '.plaque', faite: () => true,
     texte: 'Un modèle de la liste, tes propres cotes ou un fichier 3D. Tu peux en changer ici.' },
   { id: 'meubles', titre: 'Placer les meubles', onglet: 'amenagement', cible: '[data-guide=bibliotheque]', faite: (p) => p.instances.length > 0,
-    texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».' },
+    texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».',
+    doigt: 'Touche un meuble prêt pour le poser, puis change sa taille dans « Réglages ». Ou crée le tien avec « Créer un meuble ».' },
   { id: 'verifier', titre: 'Vérifier le projet', onglet: 'amenagement', resume: true, cible: '[data-guide=verification]', faite: (p, alertes) => p.instances.length > 0 && !alertes,
     texte: 'Une liste signale ce qui coince : meubles qui se touchent, portes bouchées, passages trop étroits, aération oubliée.' },
   { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),

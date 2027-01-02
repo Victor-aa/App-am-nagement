@@ -12,6 +12,8 @@ import type { Projet, Vehicule } from '../modele/types'
 import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { NomVue } from '../scene/Vue3D'
 import { dansUnChamp, nombre } from './commun'
+import { Marche } from './Marche'
+import { tactile } from '../scene/doigt'
 import { jours } from './Electricite'
 import { usePlans } from './plans'
 import { nomVehicule } from './Vehicules'
@@ -135,7 +137,7 @@ function Vues({ projets: [a, b], moment, vue }: { projets: Paire<Projet>; moment
         <div className="toile" ref={hotes[k]} role="img" aria-label={`Vue 3D de ${p.nom}`} />
         {!pret && <p className="comparaison-attente">Chargement du van…</p>}
       </div>)}
-      {vue === 'interieur' && pret && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
+      {vue === 'interieur' && pret && (tactile ? <Marche marcher={(pas) => scenes.current?.[0].marcher(pas, 0)} /> : <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>)}
     </div>
   )
 }
