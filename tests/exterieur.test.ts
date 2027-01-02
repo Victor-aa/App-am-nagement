@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/plateforme', () => ({ ecrireJson: async () => {}, lireJson: async (_n: string, d: unknown) => d, pont: {} }))
 
-import { changerInstance, poserMeuble, projetVide, tournerInstance, useEtat } from '../src/etat/etat'
+import { changerCote, changerInstance, poserMeuble, projetVide, tournerInstance, useEtat } from '../src/etat/etat'
 import { controler } from '../src/modele/controles'
-import { cachee, decoupeDe, dehors, faceDe, malPose, porteurDe, rangerDehors, verifierDehors } from '../src/modele/exterieur'
+import { cachee, decoupeDe, dehors, faceDe, malPose, placeDehors, porteurDe, rangerDehors, verifierDehors } from '../src/modele/exterieur'
 import { habiller } from '../src/modele/habillage'
 import { MATERIAUX_DE_BASE } from '../src/modele/materiaux'
 import { construireMeuble, modele } from '../src/modele/meublesPrets'
@@ -51,6 +51,31 @@ describe('place des équipements extérieurs', () => {
     const s = poser('eqstore'), faces = new Set<string>()
     for (let k = 0; k < 4; k++) { tournerInstance(s.id); faces.add(faceDe(inst(s.id))) }
     expect([...faces].sort()).toEqual(['droite', 'gauche'])
+  })
+  it('passe une fenêtre sur chaque paroi, sans rien à corriger', () => {
+    for (const v of [kangoo, ducato, van('ford-transit-custom-2-l1h1')]) {
+      ouvrir(v)
+      const f = poser('eqfenetre')
+      for (const c of ['arriere', 'droite', 'gauche', 'arriere', 'gauche', 'droite'] as const) {
+        changerCote(f.id, c)
+        expect(faceDe(inst(f.id)), v.id).toBe(c)
+        expect(malPose(inst(f.id), v), `${v.id} ${c}`).toEqual([])
+      }
+    }
+  })
+  it('met deux fenêtres côte à côte à l’arrière, une par porte', () => {
+    ouvrir(ducato)
+    const l = [poser('eqfenetre'), poser('eqfenetre')]
+    for (const f of l) changerCote(f.id, 'arriere')
+    const [a, b] = l.map((f) => inst(f.id).pos)
+    expect(a[0] * b[0]).toBeLessThan(0)
+    expect(b[1]).toBe(a[1])
+  })
+  it('se pose sur la paroi où on la dépose, à la hauteur visée', () => {
+    const m = faire('eqfenetre'), p = placeDehors(m, get(), () => true, [-900, -300], 600, 'droite')
+    expect(faceDe({ meuble: m, rotY: p.rotY })).toBe('droite')
+    expect(p.pos.slice(1)).toEqual([600, -300])
+    expect(faceDe({ meuble: m, rotY: placeDehors(m, get(), () => true, [300, -1200], 480).rotY })).toBe('arriere')
   })
   it('choisit un store plus court sur une fourgonnette', () => {
     const court = poser('eqstore').meuble.taille[0]

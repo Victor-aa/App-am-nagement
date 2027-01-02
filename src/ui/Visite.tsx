@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Bed, DoorClosed, DoorOpen, List, Pencil, Sun, X } from 'lucide-react'
+import { Bed, DoorClosed, DoorOpen, List, Pencil, Sun, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { chargerCatalogue, octetsVehicule } from '../etat/etat'
 import { instancesReelles } from '../modele/adaptation'
@@ -13,6 +13,7 @@ import { SceneAmenagement } from '../scene/SceneAmenagement'
 import type { NomVue } from '../scene/Vue3D'
 import { nombre } from './commun'
 import { Logo } from './Logo'
+import { Marche } from './Marche'
 import { LienMentions } from './Mentions'
 import { nomVehicule } from './Vehicules'
 
@@ -117,8 +118,7 @@ function Van({ projet }: { projet: Projet }) {
           {ouvrables && <div className="groupe" role="group" aria-label="Moment">{MOMENTS.map((x) => <button key={x.v} aria-pressed={moment === x.v} onClick={() => setMoment(x.v)}>{x.icone}{x.t}</button>)}</div>}
         </div>
         {note && <p role="alert" className="astuce haute visite-note">{note}</p>}
-        {vue === 'interieur' && <div className="groupe visite-pas" role="group" aria-label="Marcher">
-          <button aria-label="Avancer" onClick={() => scene.current?.marcher(250, 0)}><ArrowUp /></button><button aria-label="Reculer" onClick={() => scene.current?.marcher(-250, 0)}><ArrowDown /></button></div>}
+        {vue === 'interieur' && <Marche marcher={(pas) => scene.current?.marcher(pas, 0)} />}
         <div className="visite-bas">
           {meubles.length > 0 && <button aria-expanded={liste} onClick={() => setListe(!liste)}><List />{meubles.length} élément{meubles.length > 1 ? 's' : ''}</button>}
           {presentes.map((p) => <button key={p} aria-pressed={ouvertes[p]} onClick={() => setOuvertes({ ...ouvertes, [p]: !ouvertes[p] })}>{ouvertes[p] ? <DoorOpen /> : <DoorClosed />}{ouvertes[p] ? 'Fermer' : 'Ouvrir'} {nomsPortes(v)[p].nom}</button>)}

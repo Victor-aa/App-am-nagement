@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Moon, Redo2, Share, Sun, Undo2, WandSparkles } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, ChevronRight, Hammer, Moon, Redo2, Scissors, Share, Sun, Truck, Undo2, WandSparkles, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { allerAccueil, annuler, atelierEnCours, atelierOrphelin, dire, meubleVierge, modifierProjet, ouvrirAtelier, retablir, retirerMeubleVide, sauverProjet, useEtat, type Onglet } from '../etat/etat'
 import { ouvrirFichierProjet } from '../etat/fichiers'
@@ -12,14 +12,14 @@ import { BoutonGuide, Guide } from './Guide'
 import { Logo } from './Logo'
 import { MiseAJour } from './MiseAJour'
 import { Partager } from './Partager'
-import { PetitEcran } from './Site'
 import { Notice } from './Notice'
 import { choisirTheme, useTheme } from './theme'
+import { ouvrirVolet } from './volet'
 import { enLigne, pont } from '../plateforme'
 import { vivreDansUnNavigateur } from '../web/navigateur'
 
-const ONGLETS: { id: Onglet; nom: string }[] = [
-  { id: 'amenagement', nom: 'Véhicule' }, { id: 'atelier', nom: 'Atelier meuble' }, { id: 'decoupe', nom: 'Bois et découpe' }, { id: 'notice', nom: 'Montage' },
+const ONGLETS: { id: Onglet; nom: string; icone: LucideIcon }[] = [
+  { id: 'amenagement', nom: 'Véhicule', icone: Truck }, { id: 'atelier', nom: 'Atelier meuble', icone: Hammer }, { id: 'decoupe', nom: 'Bois et découpe', icone: Scissors }, { id: 'notice', nom: 'Montage', icone: BookOpen },
 ]
 
 const ECHEC = 'Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.'
@@ -34,7 +34,6 @@ export function App() {
   const { pret, onglet, projetId, projet, passe, futur, atelier, modifie, message } = useEtat()
   const [claude, setClaude] = useState(false)
   const [partage, setPartage] = useState(false)
-  const [etroit, setEtroit] = useState(enLigne && innerWidth < 900)
   const sombre = useTheme() === 'sombre'
   const peutAnnuler = onglet === 'atelier' ? !!atelier?.passe.length : onglet === 'amenagement' && passe.length > 0
   const peutRetablir = onglet === 'atelier' ? !!atelier?.futur.length : onglet === 'amenagement' && futur.length > 0
@@ -55,6 +54,9 @@ export function App() {
 
   useEffect(() => (enLigne && pret ? vivreDansUnNavigateur(quitterAtelier) : undefined), [pret])
 
+  // Chaque écran s'ouvre sur sa vue, volet fermé.
+  useEffect(() => ouvrirVolet(null), [onglet, projetId])
+
   const aller = (o: Onglet) => {
     if (o !== 'atelier') retirerMeubleVide()
     if (o === 'atelier' && (!atelier || atelierOrphelin(useEtat.getState()))) ouvrirAtelier(meubleVierge())
@@ -62,13 +64,12 @@ export function App() {
   }
   const accueil = () => { if (quitterAtelier()) allerAccueil().catch((e) => { console.error(e); dire(ECHEC, true) }) }
 
-  if (etroit) return <PetitEcran continuer={() => setEtroit(false)} />
   if (!pret) return <div className="chargement">Ouverture de l’atelier…</div>
   return (
-    <div className="app">
+    <div className={projetId ? 'app' : 'app sans-projet'}>
       <header className="barre">
         <div className="barre-gauche">
-          {projetId ? <button className="marque" onClick={accueil} title="Revenir à tes projets"><Logo />Projets</button> : <strong className="marque"><Logo />Atelier Van</strong>}
+          {projetId ? <button className="marque" onClick={accueil} title="Revenir à tes projets"><ChevronLeft className="retour" /><Logo /><span>Projets</span></button> : <strong className="marque"><Logo />Atelier Van</strong>}
           {!projetId && <MiseAJour />}
           {projetId && <>
             <ChevronRight className="chevron" />
@@ -77,7 +78,7 @@ export function App() {
           </>}
         </div>
         {projetId && <nav>
-          {ONGLETS.map((o) => <button key={o.id} data-guide={`onglet-${o.id}`} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}>{o.nom}</button>)}
+          {ONGLETS.map((o) => <button key={o.id} data-guide={`onglet-${o.id}`} aria-current={o.id === onglet ? 'page' : undefined} onClick={() => aller(o.id)}><o.icone />{o.nom}</button>)}
         </nav>}
         <div className="barre-droite">
           {projetId && <>
@@ -86,7 +87,7 @@ export function App() {
             <button className="icone" disabled={!peutRetablir} onClick={retablir} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 /></button>
           </>}
           <BoutonGuide />
-          <button className="icone" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
+          <button className="icone theme" onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')} aria-label={sombre ? 'Passer en clair' : 'Passer en sombre'} title={sombre ? 'Passer en clair' : 'Passer en sombre'}>{sombre ? <Sun /> : <Moon />}</button>
           {pont.claude && <button className="discret reduit" title="Claude" onClick={() => setClaude(true)}><WandSparkles />Claude</button>}
           {projetId && <button className="reduit" onClick={() => setPartage(true)} title="Partager : une visite 3D par lien, ou une copie du projet dans un fichier .van"><Share />Partager</button>}
         </div>

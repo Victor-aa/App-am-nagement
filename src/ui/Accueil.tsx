@@ -9,7 +9,8 @@ import type { Vehicule } from '../modele/types'
 import { Apercu } from './Apercu'
 import { Comparaison, paireProposee } from './Comparaison'
 import { nombre } from './commun'
-import { PiedDePage } from './Site'
+import { ConseilIPhone, PiedDePage } from './Site'
+import { enLigne } from '../plateforme'
 import { lancerVisite } from './Guide'
 import { GrilleVehicules, nomVehicule } from './Vehicules'
 
@@ -44,6 +45,7 @@ export function Accueil() {
           <button onClick={() => void ouvrirFichierProjet()} title="Un fichier .van est une copie d’un projet, à garder ailleurs ou à partager (Ctrl+O)"><FolderOpen />Ouvrir un fichier .van</button>
           {projets.length > 0 && <button className="principal" onClick={() => setNouveau(true)}><Plus />Nouveau projet</button>}
         </header>
+        {enLigne && <ConseilIPhone />}
         {projets.length ? <ul className="projets">{projets.map((p) => <Carte key={p.id} p={p} renomme={renomme === p.id} surRenommer={setRenomme} />)}</ul> : (
           <Bienvenue commencer={() => setNouveau(true)} />
         )}

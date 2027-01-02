@@ -5,7 +5,7 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 ## Utiliser
 
 - **Projets** : l'accueil liste les projets, enregistrés automatiquement. Un nouveau projet part d'un véhicule de la bibliothèque, d'un GLB importé ou de cotes saisies, à partir desquelles l'application dessine le van.
-- **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape.
+- **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape, l'une après l'autre.
 - **Comparer** : depuis l'accueil, deux projets côte à côte, avec des vues 3D liées, de jour ou lits dépliés, et leur prix, leur poids et la place qu'ils laissent. Rien n'est modifié.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 51 véhicules intégrés (50 fourgons et ludospaces, et la Volkswagen Golf Plus de 2005), ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.
@@ -23,7 +23,7 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 - **Solidité** : prévient si une étagère, un plateau, une assise, un sommier ou une latte plie trop ou risque de casser, et propose un appui, une épaisseur ou un autre panneau. Estimation : les vis, les colles, les pieds, les ferrures, les pièces inclinées et la fixation au van ne sont pas vérifiés.
 - **Autonomie électrique** : consommation par jour des appareils placés, appareils courants à ajouter depuis une liste, jours tenus par la batterie, panneau solaire et batterie à prévoir selon le mois et la région. Consommations et soleil sont des estimations modifiables.
 - **Planche et table** : une planche se pose entre deux caissons de même hauteur et en prend la taille toute seule. Elle porte le couchage la nuit ; le jour, elle se monte en table sur un pied amovible, qui se range dessous, ou se range debout le long du caisson.
-- **Extérieur** : fenêtres projetables, coulissantes ou collées, lanterneau, store, galerie, barres de toit et panneaux solaires. Ils suivent la forme de la carrosserie, la tôle se découpe vraiment dans la vue 3D, et une fenêtre posée sur une porte bouge avec elle. La fiche donne la découpe à faire ; la place exacte des renforts du van n'est pas connue.
+- **Extérieur** : fenêtres projetables, coulissantes ou collées, lanterneau, store, galerie, barres de toit et panneaux solaires. Ils suivent la forme de la carrosserie, la tôle se découpe vraiment dans la vue 3D, et une fenêtre posée sur une porte bouge avec elle. Une fenêtre se tire à la souris d'un côté du van à l'autre ou jusqu'aux portes arrière, ou s'y pose d'un clic. La fiche donne la découpe à faire ; la place exacte des renforts du van n'est pas connue.
 - **Eau et gaz** : jours tenus par l'eau propre, les eaux usées et le gaz selon le nombre de personnes, les douches et la cuisson, et taille des réserves à prévoir. Les quantités de départ sont des estimations modifiables.
 - **Vérification** : une liste de ce qui coince, du plus grave au simple conseil. Place des meubles, portes du van bouchées, passages étroits, solidité, aération et gaz, eau, électricité, poids. Chaque point se met de côté, et ce qui est estimé est indiqué. Pour ajouter un contrôle : une fonction dans `SOURCES` (`src/modele/verification.ts`).
 - **Bois et découpe** : liste de courses avec prix indicatifs modifiables, plans de découpe avec l'ordre des coupes, export PDF et CSV.
@@ -31,6 +31,7 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 - **Montage** : une notice par meuble, étape par étape, avec dessins, repères des plans de découpe, perçages et quincaillerie ; à imprimer ou en PDF. L'ordre vient de la géométrie (`src/modele/notice.ts`), donc il vaut aussi pour les meubles créés, recoupés ou ouvrables.
 - **Claude** : bouton « Claude », puis « Relier Claude ». Un meuble décrit à Claude Code ou à l'application Claude de l'ordinateur est créé dans la fenêtre.
 
+- **Téléphone et tablette** : le site s'aménage aussi au doigt. Sous 960 px, les colonnes deviennent un volet sous la vue 3D (`src/mobile.css`, `src/ui/volet.ts`) ; un doigt tourne la vue, deux doigts zooment, et seul le meuble déjà choisi se déplace (`src/scene/doigt.ts`). Il s'installe sur l'écran d'accueil ; il faut être en ligne pour l'ouvrir.
 - **Partager** : un lien ouvre une visite 3D du van, sur ordinateur ou téléphone. Le van est écrit dans l'adresse elle-même (`src/modele/partage.ts`) : pas de serveur. Prix, poids, relevé de mesures et dossier d’homologation n’y sont pas. Le même bouton enregistre le projet dans un fichier `.van`, qui passe de l'application au site et inversement.
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
 
