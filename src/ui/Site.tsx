@@ -1,35 +1,18 @@
-// Ce qu'on ne voit que sur le site, pas dans l'application Windows.
+// Bas de l'accueil, et ce qu'on ne voit que sur le site.
 import { Share } from 'lucide-react'
-import { useState } from 'react'
-import { APPLICATION_WINDOWS } from '../plateforme'
-import { Fenetre } from './commun'
+import { APPLICATION_WINDOWS, enLigne } from '../plateforme'
 import { Logo } from './Logo'
+import { LienMentions } from './Mentions'
 
-export function PiedDuSite() {
-  const [ouvert, setOuvert] = useState(false)
+export function PiedDePage() {
   return (
     <footer className="pied-site">
-      <p>Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».</p>
-      <a className="lien" href={APPLICATION_WINDOWS} target="_blank" rel="noreferrer">Application Windows</a>
-      <button className="lien" onClick={() => setOuvert(true)}>À propos et données</button>
-      {ouvert && <APropos fermer={() => setOuvert(false)} />}
+      {enLigne && <>
+        <p>Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».</p>
+        <a className="lien" href={APPLICATION_WINDOWS} target="_blank" rel="noreferrer">Application Windows</a>
+      </>}
+      <LienMentions />
     </footer>
-  )
-}
-
-function APropos({ fermer }: { fermer: () => void }) {
-  return (
-    <Fenetre titre="À propos d’Atelier Van" fermer={fermer}>
-      <div className="partage">
-        <section><h3>Tes données</h3>
-          <p>Tes projets restent dans ton navigateur : ils ne sont envoyés nulle part. Le site n’a ni compte, ni publicité, ni mesure d’audience. Effacer les données du navigateur efface aussi tes projets.</p>
-          <p>Un lien de visite contient lui-même le van partagé. Toute personne qui a le lien peut le voir.</p></section>
-        <section><h3>Avant de construire</h3>
-          <p>Certaines cotes de véhicules, les prix, les poids, la solidité et les schémas sont des estimations. Mesure ton van avant de couper, et fais vérifier l’électricité et le gaz. Les véhicules sont dessinés d’après photos, sans lien avec les constructeurs.</p></section>
-        <section><h3>Mentions</h3>
-          <p>Site non professionnel, hébergé par GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis. GitHub peut garder l’adresse IP des visiteurs pour la sécurité du service.</p></section>
-      </div>
-    </Fenetre>
   )
 }
 

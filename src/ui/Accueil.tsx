@@ -9,7 +9,7 @@ import type { Vehicule } from '../modele/types'
 import { Apercu } from './Apercu'
 import { Comparaison, paireProposee } from './Comparaison'
 import { nombre } from './commun'
-import { ConseilIPhone, PiedDuSite } from './Site'
+import { ConseilIPhone, PiedDePage } from './Site'
 import { enLigne } from '../plateforme'
 import { lancerVisite } from './Guide'
 import { GrilleVehicules, nomVehicule } from './Vehicules'
@@ -50,7 +50,7 @@ export function Accueil() {
           <Bienvenue commencer={() => setNouveau(true)} />
         )}
       </section>
-      {enLigne && <PiedDuSite />}
+      <PiedDePage />
     </main>
   )
 }

@@ -3,7 +3,7 @@
     "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
     "strict": true, "noUnusedLocals": true, "noFallthroughCasesInSwitch": true,
-    "skipLibCheck": true, "noEmit": true, "types": ["vite/client", "node"]
+    "skipLibCheck": true, "noEmit": true, "allowImportingTsExtensions": true, "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "outils", "vite.config.ts"]
 }
