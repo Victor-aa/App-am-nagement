@@ -6,11 +6,11 @@ import { aerationDe, espacesAir } from '../modele/aeration'
 import {
   laisserAir,
   adapterInstance, ajusterMatelas, changerBanquette, changerInstance, changerPersonnage, supprimerPersonnage, desadapterInstance, dire, dupliquerInstance, meubleVierge, octetsVehicule, orienterInstance, ouvrir, ouvrirAtelier, poserMeuble, reconstruire,
-  supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
+  changerCote, supprimerDeBibliotheque, supprimerInstance, tailler, tournerInstance, toutOuvrir, useEtat,
   choisirModele, deplacerInstance, rangerDans, remplacerEquipement,
 } from '../etat/etat'
 import { tiroirsDe } from '../modele/tiroirs'
-import { angleDe, decoupeDe, dehors, estStore, faceDe, type Face } from '../modele/exterieur'
+import { cotesDe, decoupeDe, dehors, estStore, faceDe, type CoteVan } from '../modele/exterieur'
 import { contenanceMaxi, contenanceMeuble } from '../modele/contenance'
 import { poidsMeuble } from '../modele/debit'
 import { nomsPortes } from '../modele/passages'
@@ -49,6 +49,7 @@ const MODES: { v: ModeCarrosserie; t: string }[] = [
 const NOMS_PAROIS: Record<Paroi, string> = { toit: 'Toit', gauche: 'Gauche', droite: 'Droite', arriere: 'Arrière' }
 const PORTES: Porte[] = ['laterale', 'arriere']
 
+const nomCote = (f: CoteVan, hayon: boolean) => ({ gauche: 'du côté conducteur', arriere: hayon ? 'sur le hayon' : 'sur une porte arrière', droite: 'du côté passager' })[f]
 const GESTES: { v: Geste; t: string; k: string; aide: string; icone: typeof Move }[] = [
   { v: 'deplacer', t: 'Déplacer', k: 'G', icone: Move, aide: 'Fais glisser le meuble, pousse-le avec une flèche ou tourne-le avec la poignée ronde.' },
   { v: 'taille', t: 'Taille', k: 'S', icone: MoveDiagonal2, aide: 'Tire une face pour changer une cote, ou un coin pour tout agrandir ou rétrécir ensemble.' },
@@ -158,7 +159,7 @@ export function Amenagement() {
       else if (e.key === 'Delete' || e.key === 'Backspace') supprimerInstance(i.id)
       else if (e.key === 'Escape') useEtat.setState({ selection: null })
       else if (e.key.toLowerCase() === 'd' && e.ctrlKey) { e.preventDefault(); dupliquerInstance(i.id) }
-      else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) tournerInstance(i.id)
+      else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) i.meuble.flanc ? tournerCote.current(i) : tournerInstance(i.id)
       else if (e.key.toLowerCase() === 'g' && !e.ctrlKey) setGeste('deplacer')
       else if (e.key.toLowerCase() === 's' && !e.ctrlKey) setGeste('taille')
       else if (e.key.toLowerCase() === 'o' && !e.ctrlKey) {
@@ -190,6 +191,15 @@ export function Amenagement() {
     setVue(x)
     scene.current?.regarder(x)
   }
+  /** Passe une fenêtre ou un store sur une autre paroi, et la montre. */
+  const passerSur = (id: string, f: CoteVan) => {
+    changerCote(id, f)
+    const x = enVue.current
+    // Seule une vue où cette paroi serait cachée change ; la scène attend d'abord le nouveau projet.
+    if (x === 'exterieur' || (x !== f && (x === 'gauche' || x === 'droite' || x === 'arriere'))) requestAnimationFrame(() => regarder(x === 'exterieur' ? x : f))
+  }
+  const tournerCote = useRef((_: Instance) => {})
+  tournerCote.current = (i) => { const l = cotesDe(i.meuble); passerSur(i.id, l[(l.indexOf(faceDe(i) as CoteVan) + 1) % l.length]) }
   const basculerPorte = (p: Porte) => {
     if (p === 'arriere') ouvertesEnEntrant.current = false
     if (!ouvertes[p]) {
@@ -202,6 +212,7 @@ export function Amenagement() {
   }
   const basculerParoi = (p: Paroi) => { const s = new Set(choix ?? autos); if (!s.delete(p)) s.add(p); setChoix(s) }
   const instance = projet.instances.find((i) => i.id === selection)
+  const hayon = !!v.portes?.arriere?.hayon
   const bloc = instance?.meuble.modele === 'bloc', partie = useZone(instance)
   // Un bloc se modèle d'abord : ses poignées de taille sont là dès qu'on le choisit.
   const gesteAuto = useRef(false)
@@ -222,7 +233,8 @@ export function Amenagement() {
           onDrop={(e) => {
             const m = trouverMeuble(e.dataTransfer.getData('text/meuble'))
             const p = scene.current?.pointAuSol(e.nativeEvent)
-            if (m) poserMeuble(m, p ?? undefined)
+            const paroi = m?.flanc ? scene.current?.paroiSous(e.nativeEvent, m) : null
+            if (m) poserMeuble(m, paroi?.ou ?? (m.flanc ? undefined : p ?? undefined), undefined, paroi ?? undefined)
           }} />
         <div className="outils haut">
           <div className="groupe" role="group" aria-label="Point de vue">{VUES.map((x) => <button key={x.v} aria-pressed={vue === x.v} onClick={() => regarder(x.v)}>{x.t}</button>)}<button className="main" aria-label="Déplacer la vue" aria-pressed={main} title="Déplacer la vue avec la souris. Sans ce bouton : garde Espace appuyé et bouge la souris." onClick={() => setMain(!main)}><Hand /></button></div>
@@ -240,8 +252,11 @@ export function Amenagement() {
           {bloc && !partie && vue !== 'interieur' && !main && <p className="astuce haute">Tire une face pour donner sa taille au bloc. Clique sur une façade pour y mettre un tiroir ou un placard.</p>}
           {main && <p className="astuce haute">Glisse pour déplacer la vue. Plus rapide : garde Espace appuyé et bouge la souris.</p>}
         </div>
-        {instance && vue !== 'interieur' && !main && <div className="groupe gestes" role="group" aria-label="Avec la souris">
+        {instance && vue !== 'interieur' && !main && <div className={instance.meuble.flanc ? 'groupe gestes en-haut' : 'groupe gestes'} role="group" aria-label="Avec la souris">
           {GESTES.map((x) => <button key={x.v} aria-pressed={geste === x.v} title={x.aide} onClick={() => { gesteAuto.current = false; setGeste(x.v) }}><x.icone />{x.t}<kbd>{x.k}</kbd></button>)}
+          {instance.meuble.flanc && <div className="cotes-van" role="group" aria-label="Paroi du van">
+            {cotesDe(instance.meuble).map((f) => <button key={f} aria-pressed={faceDe(instance) === f} title={`Poser ${nomCote(f, hayon)}`} onClick={() => passerSur(instance.id, f)}>{{ gauche: 'Gauche', arriere: hayon ? 'Hayon' : 'Arrière', droite: 'Droite' }[f]}</button>)}
+          </div>}
         </div>}
         {bloc && partie && scene.current && vue !== 'interieur' && <BulleZone i={instance!} z={partie} scene={scene.current} />}
         {vue === 'interieur' && !main && !metre && <p className="astuce">Glisse pour regarder autour de toi. Avance avec la molette ou Z Q S D.</p>}
@@ -260,7 +275,7 @@ export function Amenagement() {
           </button>
         </div>
       </div>
-      {instance ? <InspecteurMeuble key={instance.id} i={instance} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : personnage ? <InspecteurPersonnage key={personnage.id} p={personnage} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
+      {instance ? <InspecteurMeuble key={instance.id} i={instance} passerSur={passerSur} corriger={() => setChoixVehicule(paroiEstimee(v) ? 'mesurer' : 'corriger')} /> : personnage ? <InspecteurPersonnage key={personnage.id} p={personnage} /> : <Resume mesurer={() => setChoixVehicule('mesurer')} />}
       {photos && <Photos fermer={() => setPhotos(false)} />}
       {choixVehicule && <Vehicules ouvre={choixVehicule} fermer={() => setChoixVehicule(false)} />}
     </main>
@@ -465,13 +480,14 @@ function Paroi({ i, corriger }: { i: Instance; corriger: () => void }) {
   )
 }
 
-const COTES: { v: Exclude<Face, 'toit'>; t: string }[] = [{ v: 'gauche', t: 'Côté conducteur (gauche)' }, { v: 'droite', t: 'Côté passager (droite)' }, { v: 'arriere', t: 'Portes arrière' }]
+const COTES: { v: CoteVan; t: string }[] = [{ v: 'gauche', t: 'Côté conducteur (gauche)' }, { v: 'droite', t: 'Côté passager (droite)' }, { v: 'arriere', t: 'Portes arrière' }]
 /** Place d'un équipement posé sur la carrosserie : elle suit la tôle, il ne reste qu'à le faire glisser. */
-function PositionDehors({ i, position }: { i: Instance; position: (a: number, v: number) => void }) {
+type PasserSur = (id: string, f: CoteVan) => void
+function PositionDehors({ i, position, passerSur }: { i: Instance; position: (a: number, v: number) => void; passerSur: PasserSur }) {
   const m = i.meuble, f = faceDe(i), trou = decoupeDe(m), hayon = useEtat().projet.vehicule.portes?.arriere?.hayon
   return (
     <Section titre="Position">
-      {f !== 'toit' && <Choix nom="Côté" valeur={f} options={estStore(m) ? COTES.slice(0, 2) : hayon ? COTES.map((x) => (x.v === 'arriere' ? { ...x, t: 'Hayon' } : x)) : COTES} surChange={(v) => changerInstance(i.id, { rotY: angleDe(v), pos: [0, i.pos[1], (v === 'arriere') === (f === 'arriere') ? i.pos[2] : 0] })} />}
+      {f !== 'toit' && <Choix nom="Côté" valeur={f} options={estStore(m) ? COTES.slice(0, 2) : hayon ? COTES.map((x) => (x.v === 'arriere' ? { ...x, t: 'Hayon' } : x)) : COTES} surChange={(v) => passerSur(i.id, v)} />}
       {(f === 'toit' || f === 'arriere') && <Cote nom="Décalage à gauche" valeur={i.pos[0]} surChange={(v) => position(0, v)} />}
       {f !== 'toit' && <Cote nom="Hauteur au-dessus du plancher" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />}
       {f !== 'arriere' && <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />}
@@ -516,7 +532,7 @@ function Matelas({ i }: { i: Instance }) {
   )
 }
 
-function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }) {
+function InspecteurMeuble({ i, corriger, passerSur }: { i: Instance; corriger: () => void; passerSur: PasserSur }) {
   const { projet } = useEtat()
   const m = i.meuble
   const mod = modele(m.modele)
@@ -570,7 +586,7 @@ function InspecteurMeuble({ i, corriger }: { i: Instance; corriger: () => void }
           {ROLES.map((r) => <Choix key={r.cle} nom={r.nom} valeur={m.materiaux![r.cle]} options={panneaux.map((x) => ({ v: x.id, t: x.nom }))}
             surChange={(id) => changerInstance(i.id, { meuble: reconstruire(m, { materiaux: { ...m.materiaux!, [r.cle]: id } }) })} />)}
         </Section>}
-        {dehors(m) ? <PositionDehors i={i} position={position} /> : <Section titre="Position">
+        {dehors(m) ? <PositionDehors i={i} position={position} passerSur={passerSur} /> : <Section titre="Position">
           <Cote nom="Décalage à gauche" valeur={i.pos[0]} surChange={(v) => position(0, v)} />
           <Cote nom="Hauteur de pose" valeur={i.pos[1]} min={0} surChange={(v) => position(1, v)} />
           <Cote nom="Vers l’avant" valeur={i.pos[2]} surChange={(v) => position(2, v)} />

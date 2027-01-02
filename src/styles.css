@@ -175,6 +175,8 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .cote.bulle.refus { background: var(--danger); color: var(--carte); }
 .gestes { position: absolute; left: 12px; top: 50%; translate: 0 -50%; flex-direction: column; align-items: stretch; z-index: 1; }
 .gestes button { display: flex; align-items: center; justify-content: flex-start; gap: 7px; } .gestes kbd { margin-left: auto; }
+.gestes.en-haut { top: 64px; translate: 0 0; flex-direction: row; align-items: center; max-width: calc(100% - 24px); flex-wrap: wrap; }
+.cotes-van { display: flex; gap: 2px; border-left: 1px solid var(--trait); margin-left: 4px; padding-left: 6px; }
 .bulle-zone { position: absolute; left: 0; top: 0; z-index: 3; width: 344px; background: var(--carte); border-radius: 16px; box-shadow: var(--ombre-forte); padding: 10px 12px 12px; display: grid; gap: 10px; }
 .bulle-zone header { display: flex; align-items: center; gap: 8px; } .bulle-zone header span { color: var(--encre2); font-size: 13px; } .bulle-zone header .icone { margin-left: auto; width: 28px; height: 28px; }
 .bulle-zone h4 { font-size: 13px; font-weight: 600; }
@@ -189,7 +191,7 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .outils { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; pointer-events: none; z-index: 2; }
 .groupe { gap: 2px; display: flex; align-items: center; background: var(--carte); border-radius: 12px; padding: 4px; pointer-events: auto; box-shadow: var(--ombre); }
 .groupe button { border: 0; background: none; padding: 6px 11px; border-radius: 8px; }
-.groupe > button[aria-pressed=true], .groupe > button[aria-pressed=true]:hover { background: var(--sapin-clair); color: var(--sapin); font-weight: 600; }
+.groupe > button[aria-pressed=true], .groupe > button[aria-pressed=true]:hover, .cotes-van button[aria-pressed=true], .cotes-van button[aria-pressed=true]:hover { background: var(--sapin-clair); color: var(--sapin); font-weight: 600; }
 .groupe > .main { margin-left: 4px; padding-inline: 9px; }
 .groupe > span { padding: 0 4px 0 9px; color: var(--encre2); font-size: 13px; }
 .volet { position: relative; }
@@ -208,6 +210,7 @@ h4 { font-size: 13px; font-weight: 600; margin-top: 8px; }
 @container (max-width: 650px) {
   .volet-corps { right: auto; left: -4px; }
   .gestes button { font-size: 0; gap: 5px; padding: 8px; }
+  .gestes .cotes-van button { font-size: 13px; }
   .battants { flex-direction: column; align-items: flex-end; max-width: none; }
   .battants button { font-size: 13px; padding: 6px 12px; white-space: nowrap; }
   .plaque u, .plaque span:not(.plaque-cotes) { font-size: 12px; }

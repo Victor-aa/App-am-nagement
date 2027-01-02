@@ -7,7 +7,7 @@ import { controler, largeurEntre } from '../modele/controles'
 import { listeCourses } from '../modele/courses'
 import { bilanEauGaz, texteJours, type NomReserve } from '../modele/eauGaz'
 import { bilanElectrique, MOIS } from '../modele/electricite'
-import { angleDe, dehors } from '../modele/exterieur'
+import { dehors, placeProche } from '../modele/exterieur'
 import { construireMeuble, MODELES, modele, varianteDe, type ModeleMeuble, type Variante } from '../modele/meublesPrets'
 import { bilanPoids } from '../modele/poids'
 import { RELEVE } from '../modele/prix'
@@ -213,8 +213,8 @@ const tailleOffre = (o: Offre) => ('perso' in o ? o.perso.taille : (o.vendu?.tai
 function versCote(i: Instance, vers: 'gauche' | 'droite'): Partial<Instance> | null {
   const { projet } = get(), v = projet.vehicule, s = vers === 'gauche' ? 1 : -1
   if (i.meuble.toit) return null
-  // Sur un flanc, l'application colle d'elle-même l'équipement à la carrosserie du côté choisi.
-  if (i.meuble.flanc) return { rotY: angleDe(vers), pos: [0, i.pos[1], i.pos[2]] }
+  // Fenêtre ou store : l'application cherche la place permise la plus proche, sur la carrosserie de ce côté.
+  if (i.meuble.flanc) return placeProche(i, vers, projet)
   const [L, H, P] = i.meuble.taille, y = i.pos[1], rotY = s > 0 ? 270 : 90
   const autres = instancesReelles({ ...projet, instances: projet.instances.filter((x) => x.id !== i.id) })
   const paroi = largeurEntre(v, y, Math.min(y + H, v.chargement.hauteur)) / 2
