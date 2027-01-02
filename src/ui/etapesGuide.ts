@@ -69,6 +69,8 @@ export interface EtapeProjet {
   id: string
   titre: string
   texte: string
+  /** Même consigne, quand on commande au doigt. */
+  doigt?: string
   cible: string
   onglet: Onglet
   /** La section n'existe que dans le résumé, quand aucun meuble n'est choisi. */
@@ -82,7 +84,8 @@ export const PARCOURS: EtapeProjet[] = [
   { id: 'van', titre: 'Choisir ton van', onglet: 'amenagement', cible: '.plaque', faite: () => true,
     texte: 'Un modèle de la liste, tes propres cotes ou un fichier 3D. Tu peux en changer ici.' },
   { id: 'meubles', titre: 'Placer les meubles', onglet: 'amenagement', cible: '[data-guide=bibliotheque]', faite: (p) => p.instances.length > 0,
-    texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».' },
+    texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».',
+    doigt: 'Touche un meuble prêt pour le poser, puis change sa taille dans « Réglages ». Ou crée le tien avec « Créer un meuble ».' },
   { id: 'verifier', titre: 'Vérifier le projet', onglet: 'amenagement', resume: true, cible: '[data-guide=verification]', faite: (p, alertes) => p.instances.length > 0 && !alertes,
     texte: 'Une liste signale ce qui coince : meubles qui se touchent, portes bouchées, passages trop étroits, aération oubliée.' },
   { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),

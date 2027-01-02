@@ -47,7 +47,7 @@ function Montre({ n }: { n: number }) {
   const { onglet, selection } = useEtat()
   const fermer = () => useGuide.setState({ montre: null })
   return (
-    <Bulle cibles={[e.cible]} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${PARCOURS.length}`} fermer={fermer} preparer={() => montrer(n)} ailleurs={onglet !== e.onglet || (!!e.resume && !!selection)}>
+    <Bulle cibles={[e.cible]} titre={e.titre} texte={(tactile && e.doigt) || e.texte} rang={`${n + 1} sur ${PARCOURS.length}`} fermer={fermer} preparer={() => montrer(n)} ailleurs={onglet !== e.onglet || (!!e.resume && !!selection)}>
       {n > 0 && <button className="discret" onClick={() => montrer(n - 1)}>Précédent</button>}
       <button className="principal" onClick={fin ? fermer : () => montrer(n + 1)}>{fin ? 'Terminer' : 'Suivant'}</button>
     </Bulle>
@@ -144,7 +144,7 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
             return (
               <li key={e.id} className={faite ? 'faite' : undefined}>
                 <i>{faite ? <Check /> : k + 1}</i>
-                <div><b>{e.titre}{faite && <span className="invisible">, fait</span>}</b><p>{e.texte}</p></div>
+                <div><b>{e.titre}{faite && <span className="invisible">, fait</span>}</b><p>{(tactile && e.doigt) || e.texte}</p></div>
                 {projetId && <button onClick={() => montrer(k)}>Me montrer</button>}
               </li>
             )
