@@ -35,6 +35,12 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 - **Partager** : un lien ouvre une visite 3D du van, sur ordinateur ou téléphone. Le van est écrit dans l'adresse elle-même (`src/modele/partage.ts`) : pas de serveur. Prix, poids, relevé de mesures et dossier d’homologation n’y sont pas. Le même bouton enregistre le projet dans un fichier `.van`, qui passe de l'application au site et inversement.
 - **Mises à jour** : l'application installée télécharge les nouvelles versions en arrière-plan. Le bouton « Mettre à jour » apparaît quand l'une d'elles est prête.
 
+## Droits
+
+Tous droits réservés, voir [LICENSE](LICENSE). Ce dépôt est lisible mais n'est pas un logiciel libre.
+
+Les mentions légales, les conditions d'utilisation et la confidentialité sont dans `src/ui/Mentions.tsx` ; `EDITEUR` et `CONTACT` y sont à remplir avant toute vente, publicité ou affiliation. `outils/licences.ts` réunit les licences des bibliothèques dans `licences-tierces.txt` à chaque construction, et l'arrête si une nouvelle bibliothèque n'y est pas.
+
 ## Publier une version
 
 Augmenter `version` dans `package.json` et l'envoyer sur `main` (`npm version 0.5.0 --no-git-tag-version`). GitHub fabrique l'installateur, l'essaie, essaie la mise à jour depuis une version plus ancienne, puis publie la version. Sans changement de numéro, rien n'est publié.
@@ -57,7 +63,8 @@ Tant que `compte.config.json` est vide, le compte n'apparaît nulle part. Pour l
 
 1. Créer un projet Supabase et y exécuter `supabase/migrations/`.
 2. Dans Supabase, régler un serveur d'e-mails (SMTP), puis mettre `{{ .Token }}` dans les modèles « Magic link or OTP » et « Confirm sign up » : l'application attend un code, pas un lien.
-3. Mettre l'adresse du projet et sa clé **publishable** dans `compte.config.json`. Ces deux valeurs sont publiques ; la clé secrète ne doit jamais être dans le dépôt.
+3. Remplir `EDITEUR` et `CONTACT` dans `src/ui/Mentions.tsx`, et y nommer le service d'e-mails.
+4. Mettre l'adresse du projet et sa clé **publishable** dans `compte.config.json`. Ces deux valeurs sont publiques ; la clé secrète ne doit jamais être dans le dépôt.
 
 Essais : `tests/synchro.test.ts` (règles), `tests/essai-compte.mjs` (deux navigateurs et un faux service), `tests/comptes.sql` (droits de la base).
 

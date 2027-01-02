@@ -5,6 +5,7 @@ import { demanderCode, ErreurCompte, expliquer, SERVICE } from '../compte/servic
 import { useEtat } from '../etat/etat'
 import { quand } from './Accueil'
 import { Fenetre } from './commun'
+import { LienMentions } from './Mentions'
 
 /** Dans la barre. Absent tant que le service des comptes n'est pas ouvert. */
 export function BoutonCompte({ reduit }: { reduit: boolean }) {
@@ -82,6 +83,7 @@ function Connexion() {
       <button className="principal" disabled={occupe}>{occupe ? 'Envoi…' : 'Recevoir un code'}</button>
       <p className="aide">Pas de mot de passe : un code t’est envoyé à chaque connexion. Si tu n’as pas encore de compte, il est créé.</p>
       <p className="aide">{nombre > 0 && `${nombre > 1 ? `Les ${nombre} projets` : 'Le projet'} de cet appareil et tes meubles seront copiés dans le compte. `}Ton adresse, tes projets et tes meubles sont alors gardés en ligne. Tu peux tout effacer quand tu veux.</p>
+      <LienMentions nom="Confidentialité" />
     </form>
   )
 }
