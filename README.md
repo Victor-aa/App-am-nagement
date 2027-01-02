@@ -5,7 +5,7 @@ Concevoir l'aménagement de son van en 3D : véhicule, meubles, matériaux et pl
 ## Utiliser
 
 - **Projets** : l'accueil liste les projets, enregistrés automatiquement. Un nouveau projet part d'un véhicule de la bibliothèque, d'un GLB importé ou de cotes saisies, à partir desquelles l'application dessine le van.
-- **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape.
+- **Guide** : au premier lancement, une visite fait modifier un projet d'exemple, étape par étape. Le bouton « ? » rouvre le guide et montre où faire chaque étape, l'une après l'autre.
 - **Comparer** : depuis l'accueil, deux projets côte à côte, avec des vues 3D liées, de jour ou lits dépliés, et leur prix, leur poids et la place qu'ils laissent. Rien n'est modifié.
 - **Vues** : portes qui s'ouvrent, parois à masquer (toit, côtés, arrière), visite de l'intérieur, aménagement seul.
 - **Véhicule** : 51 véhicules intégrés (50 fourgons et ludospaces, et la Volkswagen Golf Plus de 2005), ou import d'un fichier GLB. Les cotes intérieures se corrigent après mesure.

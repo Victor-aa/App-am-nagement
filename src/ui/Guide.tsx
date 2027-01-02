@@ -26,14 +26,31 @@ export function Guide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
   useEffect(() => { void chargerGuide() }, [])
   // « Me montrer » ne concerne que le projet affiché.
   useEffect(() => { useGuide.setState({ montre: null }) }, [projetId])
-  const etape = PARCOURS.find((e) => e.id === montre)
+  const n = PARCOURS.findIndex((e) => e.id === montre)
   return (
     <>
-      {projetId && etape ? <Bulle key={etape.id} cibles={[etape.cible]} titre={etape.titre} texte={etape.texte} fermer={() => useGuide.setState({ montre: null })}>
-        <button className="principal" onClick={() => useGuide.setState({ montre: null })}>J’ai compris</button>
-      </Bulle> : visite && visite.projetId === projetId && <Visite key={visite.etape} n={Math.min(visite.etape, VISITE.length - 1)} />}
+      {projetId && n >= 0 ? <Montre key={n} n={n} /> : visite && visite.projetId === projetId && <Visite key={visite.etape} n={Math.min(visite.etape, VISITE.length - 1)} />}
       {fenetre && <FenetreGuide quitterAtelier={quitterAtelier} />}
     </>
+  )
+}
+
+/** « Me montrer » : toutes les étapes du projet à la suite, sans rien y changer. */
+function montrer(n: number) {
+  const e = PARCOURS[n]
+  useEtat.setState({ onglet: e.onglet, ...(e.resume && { selection: null }) })
+  useGuide.setState({ montre: e.id, fenetre: false })
+}
+
+function Montre({ n }: { n: number }) {
+  const e = PARCOURS[n], fin = n === PARCOURS.length - 1
+  const { onglet, selection } = useEtat()
+  const fermer = () => useGuide.setState({ montre: null })
+  return (
+    <Bulle cibles={[e.cible]} titre={e.titre} texte={e.texte} rang={`${n + 1} sur ${PARCOURS.length}`} fermer={fermer} preparer={() => montrer(n)} ailleurs={onglet !== e.onglet || (!!e.resume && !!selection)}>
+      {n > 0 && <button className="discret" onClick={() => montrer(n - 1)}>Précédent</button>}
+      <button className="principal" onClick={fin ? fermer : () => montrer(n + 1)}>{fin ? 'Terminer' : 'Suivant'}</button>
+    </Bulle>
   )
 }
 
@@ -83,8 +100,12 @@ function Bulle({ cibles, titre, texte, rang, fait, fermer, preparer, ailleurs, c
       const c = cibles?.map((s) => document.querySelector(s)).find((x) => x) ?? null
       // Une seule fois par cible : ensuite, la personne fait défiler comme elle veut.
       if (c !== cherchee) { cherchee = c; if (c) montrerVolet(c) }
-      if (c && c !== vue && c.getClientRects().length) { c.scrollIntoView({ block: 'nearest' }); vue = c }
-      const b = c?.getBoundingClientRect(), r: Rect | null = b && b.width ? { x: b.x, y: b.y, l: b.width, h: b.height } : null
+      const defile = c?.parentElement?.closest('.defile')
+      if (c && c !== vue && c.getClientRects().length) { c.scrollIntoView({ block: defile && c.clientHeight > defile.clientHeight ? 'start' : 'nearest' }); vue = c }
+      const b = c?.getBoundingClientRect(), d = defile?.getBoundingClientRect()
+      // Le cadre s'arrête où s'arrête la colonne qui défile.
+      const haut = Math.max(b?.top ?? 0, d?.top ?? -Infinity), bas = Math.min(b?.bottom ?? 0, d?.bottom ?? Infinity)
+      const r: Rect | null = b && b.width && bas > haut ? { x: b.x, y: haut, l: b.width, h: bas - haut } : null
       const t = carte.current!, { x, y } = placer(r, { l: t.offsetWidth, h: t.offsetHeight }, { l: innerWidth, h: innerHeight })
       t.style.translate = `${x}px ${y}px`
       const a = cadre.current!
@@ -113,13 +134,10 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
   const alertes = useMemo(() => (projetId ? aRegler(projet).filter((c) => c.theme !== 'poids' && c.theme !== 'electricite').length : 0), [projet, projetId])
   const fermer = () => useGuide.setState({ fenetre: false })
   const enCours = visite && visite.etape > 0 && projets.some((p) => p.id === visite.projetId)
-  const montrer = (id: string, onglet: (typeof PARCOURS)[number]['onglet']) => {
-    useEtat.setState({ onglet, ...((id === 'verifier' || id === 'poids' || id === 'personnages') && { selection: null }) })
-    useGuide.setState({ montre: id, fenetre: false })
-  }
   return (
     <Fenetre titre="Guide" fermer={fermer}>
       <div className="guide-fenetre">
+        {projetId && <div className="guide-tout"><p>Toutes les étapes à la suite, dans ton projet et sans rien y changer. Tu peux aussi partir de l’une d’elles.</p><button onClick={() => montrer(0)}>Tout me montrer</button></div>}
         <ol className="guide-parcours">
           {PARCOURS.map((e, k) => {
             const faite = projetId ? e.faite(projet, alertes) : null
@@ -127,7 +145,7 @@ function FenetreGuide({ quitterAtelier }: { quitterAtelier: () => boolean }) {
               <li key={e.id} className={faite ? 'faite' : undefined}>
                 <i>{faite ? <Check /> : k + 1}</i>
                 <div><b>{e.titre}{faite && <span className="invisible">, fait</span>}</b><p>{e.texte}</p></div>
-                {projetId && <button onClick={() => montrer(e.id, e.onglet)}>Me montrer</button>}
+                {projetId && <button onClick={() => montrer(k)}>Me montrer</button>}
               </li>
             )
           })}

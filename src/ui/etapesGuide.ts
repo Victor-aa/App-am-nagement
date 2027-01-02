@@ -71,28 +71,40 @@ export interface EtapeProjet {
   texte: string
   cible: string
   onglet: Onglet
+  /** La section n'existe que dans le résumé, quand aucun meuble n'est choisi. */
+  resume?: boolean
   /** null : rien ne permet de savoir si c'est fait. */
   faite: (p: Projet, alertes: number) => boolean | null
 }
 
-/** Le parcours complet, de la page blanche au meuble monté. */
+/** Le parcours complet, de la page blanche au van terminé. */
 export const PARCOURS: EtapeProjet[] = [
   { id: 'van', titre: 'Choisir ton van', onglet: 'amenagement', cible: '.plaque', faite: () => true,
     texte: 'Un modèle de la liste, tes propres cotes ou un fichier 3D. Tu peux en changer ici.' },
   { id: 'meubles', titre: 'Placer les meubles', onglet: 'amenagement', cible: '[data-guide=bibliotheque]', faite: (p) => p.instances.length > 0,
     texte: 'Clique sur un meuble prêt pour le poser, puis change sa taille à droite. Ou crée le tien avec « Créer un meuble ».' },
-  { id: 'verifier', titre: 'Vérifier le projet', onglet: 'amenagement', cible: '[data-guide=verification]', faite: (p, alertes) => p.instances.length > 0 && !alertes,
+  { id: 'verifier', titre: 'Vérifier le projet', onglet: 'amenagement', resume: true, cible: '[data-guide=verification]', faite: (p, alertes) => p.instances.length > 0 && !alertes,
     texte: 'Une liste signale ce qui coince : meubles qui se touchent, portes bouchées, passages trop étroits, aération oubliée.' },
   { id: 'mesurer', titre: 'Mesurer ton van', onglet: 'amenagement', cible: '.mesurer', faite: (p) => toutMesure(p.vehicule),
     texte: 'À faire avant d’acheter ou de couper : les cotes de départ sont en partie estimées. Les meubles suivent tes mesures.' },
-  { id: 'personnages', titre: 'Voir si tu tiens dedans', onglet: 'amenagement', cible: '[data-guide=personnages]', faite: (p) => !!p.personnages?.length,
+  { id: 'habillage', titre: 'Isoler et habiller', onglet: 'amenagement', resume: true, cible: '[data-guide=habillage]', faite: (p) => !!p.vehicule.habille,
+    texte: 'Choisis l’isolant, les panneaux et le sol : leur épaisseur est retirée de la place pour tes meubles.' },
+  { id: 'personnages', titre: 'Voir si tu tiens dedans', onglet: 'amenagement', resume: true, cible: '[data-guide=personnages]', faite: (p) => !!p.personnages?.length,
     texte: 'Entre ta taille : l’application te montre dans le van, debout, assis et allongé, et dit ce qui te manque.' },
-  { id: 'poids', titre: 'Contrôler le poids', onglet: 'amenagement', cible: '[data-guide=poids]', faite: (p) => { const b = bilanPoids(p); return !b.masses.ptacEstime && !b.masses.videEstime && !b.alertes.length },
+  { id: 'rangement', titre: 'Compter tes rangements', onglet: 'amenagement', resume: true, cible: '[data-guide=rangement]', faite: () => null,
+    texte: 'Combien de litres tu peux ranger dans tes tiroirs, tes placards et tes coffres.' },
+  { id: 'poids', titre: 'Contrôler le poids', onglet: 'amenagement', resume: true, cible: '[data-guide=poids]', faite: (p) => { const b = bilanPoids(p); return !b.masses.ptacEstime && !b.masses.videEstime && !b.alertes.length },
     texte: 'Donne les chiffres de ta carte grise : une surcharge ou une charge mal répartie est signalée ici.' },
-  { id: 'electricite', titre: 'Prévoir l’électricité', onglet: 'amenagement', cible: '[data-guide=electricite]', faite: (p) => { const b = bilanElectrique(p); return b.batterie.ah > 0 && b.conso > 0 && !b.alertes.length },
+  { id: 'electricite', titre: 'Prévoir l’électricité', onglet: 'amenagement', resume: true, cible: '[data-guide=electricite]', faite: (p) => { const b = bilanElectrique(p); return b.batterie.ah > 0 && b.conso > 0 && !b.alertes.length },
     texte: 'Place une batterie et tes appareils : tu vois ici combien de temps tu tiens, et quel panneau solaire prévoir.' },
+  { id: 'eaugaz', titre: 'Prévoir l’eau et le gaz', onglet: 'amenagement', resume: true, cible: '[data-guide=eaugaz]', faite: () => null,
+    texte: 'Place un réservoir ou une bouteille de gaz : tu vois ici combien de jours tu tiens.' },
+  { id: 'homologation', titre: 'Préparer l’homologation', onglet: 'amenagement', resume: true, cible: '[data-guide=homologation]', faite: () => null,
+    texte: 'Si tu veux passer ton van en camping-car sur la carte grise, prépare ton dossier ici.' },
   { id: 'decoupe', titre: 'Acheter et couper le bois', onglet: 'decoupe', cible: '[data-guide=onglet-decoupe]', faite: () => null,
     texte: 'Dans cet onglet : la liste de courses avec des prix indicatifs, et les plans de découpe à emporter en PDF.' },
   { id: 'montage', titre: 'Monter les meubles', onglet: 'notice', cible: '[data-guide=onglet-notice]', faite: () => null,
     texte: 'Dans cet onglet : une notice dessinée pour chaque meuble, avec ses pièces, ses vis et ses outils.' },
+  { id: 'images', titre: 'Montrer ton van', onglet: 'amenagement', cible: '[data-guide=images]', faite: () => null,
+    texte: 'De belles images de ton van, à enregistrer. Le bouton « Partager », en haut, donne un lien pour le visiter en 3D.' },
 ]

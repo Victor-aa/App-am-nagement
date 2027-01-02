@@ -49,6 +49,19 @@ try {
   await page.locator('.sauve', { hasText: 'Enregistré' }).waitFor()
   await page.screenshot({ path: 'essai-site-projet.png' })
 
+  // « Tout me montrer » passe par toutes les étapes, chacune avec ce qu'elle désigne, même si un meuble est choisi.
+  await page.locator('.panneau.droite').getByText('Déplier et ouvrir').or(page.locator('[data-guide=dimensions]')).first().waitFor()
+  await bouton('Guide').click()
+  await bouton('Tout me montrer').click()
+  const carte = page.locator('.guide-carte'), total = Number((await carte.locator('header span').innerText()).split(' ').at(-1))
+  assert.ok(total > 10)
+  for (let n = 1; n <= total; n++) {
+    await carte.locator('header span', { hasText: `${n} sur ${total}` }).waitFor()
+    await page.locator('.guide-cadre:not([hidden])').waitFor()
+    await carte.locator('.principal').click()
+  }
+  await carte.waitFor({ state: 'detached' })
+
   // Recharger la page retrouve le projet ouvert ; Précédent revient aux projets, Suivant y retourne.
   await page.reload()
   const liste = page.locator('.panneau.droite .liste li')
