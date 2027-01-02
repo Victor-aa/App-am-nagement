@@ -2,6 +2,7 @@
 // Changer MISE_A_JOUR quand un de ces textes change. Le plan de protection du projet dit quelles règles ils suivent.
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { SERVICE } from '../compte/service'
 import { enLigne } from '../plateforme'
 import { Fenetre } from './commun'
 
@@ -23,7 +24,7 @@ const TEXTES: Record<Page, () => ReactNode> = { mentions: Legales, conditions: C
 export function LienMentions({ nom = 'Mentions légales et confidentialité' }: { nom?: string }) {
   const [ouvert, setOuvert] = useState(false)
   return <>
-    <button className="lien" onClick={() => setOuvert(true)}>{nom}</button>
+    <button type="button" className="lien" onClick={() => setOuvert(true)}>{nom}</button>
     {/* Hors de la page qui porte le lien, pour ne pas prendre ses styles. */}
     {ouvert && createPortal(<Mentions fermer={() => setOuvert(false)} />, document.body)}
   </>
@@ -84,7 +85,7 @@ function Conditions() {
         <li>Pour l’homologation, seuls comptent les textes officiels et la réponse de l’administration.</li>
       </ul></section>
     <section><h3>Garde des copies</h3>
-      <p>Tes projets sont sur ton appareil : personne ne peut les retrouver à ta place. Enregistre les plus importants avec « Partager », dans un fichier .van.</p></section>
+      <p>{SERVICE ? 'Sans compte, tes projets sont seulement sur ton appareil' : 'Tes projets sont sur ton appareil'} : personne ne peut les retrouver à ta place. Enregistre les plus importants avec « Partager », dans un fichier .van.</p></section>
     <section><h3>Responsabilité</h3>
       <p>Atelier Van est fourni gratuitement et en l’état : il peut changer, tomber en panne ou s’arrêter. Dans les limites permises par la loi, l’éditeur ne répond pas des pertes de données, ni des dépenses ou des dommages dus à un aménagement construit sans ces vérifications. Rien ici ne retire les droits que la loi garantit, notamment en cas de dommage corporel.</p></section>
     <section><h3>Changements et droit applicable</h3>
@@ -95,7 +96,10 @@ function Conditions() {
 function Donnees() {
   return <>
     <section><h3>En bref</h3>
-      <p>Pas de compte, pas de publicité, pas de mesure d’audience, pas de cookie. L’éditeur ne reçoit ni tes projets ni aucune information sur toi.</p></section>
+      <p>{SERVICE
+        ? 'Pas de publicité, pas de mesure d’audience, pas de cookie. Le compte est facultatif : sans lui, l’éditeur ne reçoit ni tes projets ni aucune information sur toi.'
+        : 'Pas de compte, pas de publicité, pas de mesure d’audience, pas de cookie. L’éditeur ne reçoit ni tes projets ni aucune information sur toi.'}</p></section>
+    {SERVICE && <DonneesDuCompte />}
     <section><h3>Sur ton appareil</h3>
       <p>{enLigne
         ? 'Tes projets, tes réglages et le thème choisi sont enregistrés dans ce navigateur. C’est nécessaire pour que le site fonctionne, donc aucun accord n’est demandé. Effacer les données du navigateur efface aussi tes projets.'
@@ -111,6 +115,14 @@ function Donnees() {
       <p>Si tu penses que tes droits ne sont pas respectés, tu peux t’adresser à la <Adresse url="https://www.cnil.fr/fr/plaintes" nom="CNIL" />.</p></section>
   </>
 }
+
+/** À compléter avant d'ouvrir les comptes : EDITEUR, CONTACT et le nom du service d'e-mails. Le RGPD les demande. */
+const DonneesDuCompte = () => (
+  <section><h3>Si tu crées un compte</h3>
+    <p>Le compte garde ton adresse e-mail, les dates de tes connexions, tes projets (véhicule, cotes, meubles, prix et masses saisis) et les meubles de ta bibliothèque. Ils servent seulement à te reconnaître et à retrouver tes projets sur tes appareils, c’est-à-dire à rendre le service que tu demandes.{EDITEUR && <> Le responsable de ces données est l’éditeur, {EDITEUR}.</>}</p>
+    <p>Ils sont enregistrés à Paris chez Supabase. Supabase et le service qui envoie les codes par e-mail les traitent pour l’éditeur, sans les revendre.</p>
+    <p>Ils sont gardés tant que le compte existe. « Mon compte », puis « Supprimer mon compte », les efface ; des copies de sécurité peuvent rester quelques jours chez l’hébergeur. « Partager » te donne une copie de chaque projet. Tu peux aussi demander à voir, corriger ou effacer tes données{CONTACT && <> en écrivant à {CONTACT}</>}.</p></section>
+)
 
 function Licences() {
   const [texte, setTexte] = useState('')

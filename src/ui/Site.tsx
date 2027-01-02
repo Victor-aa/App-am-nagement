@@ -1,14 +1,16 @@
 // Bas de l'accueil, et ce qu'on ne voit que sur le site.
 import { Share } from 'lucide-react'
 import { APPLICATION_WINDOWS, enLigne } from '../plateforme'
+import { useCompte } from '../compte/compte'
 import { Logo } from './Logo'
 import { LienMentions } from './Mentions'
 
 export function PiedDePage() {
+  const connecte = useCompte((e) => !!e.email)
   return (
     <footer className="pied-site">
       {enLigne && <>
-        <p>Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».</p>
+        <p>{connecte ? 'Tes projets sont enregistrés sur cet appareil et dans ton compte.' : 'Tes projets sont enregistrés dans ce navigateur, sur cet appareil. Garde une copie des plus importants avec « Partager ».'}</p>
         <a className="lien" href={APPLICATION_WINDOWS} target="_blank" rel="noreferrer">Application Windows</a>
       </>}
       <LienMentions />

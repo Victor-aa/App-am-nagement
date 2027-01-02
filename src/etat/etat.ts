@@ -869,6 +869,39 @@ export async function supprimerProjet(id: string) {
   set({ projets: get().projets.filter((x) => x.id !== id) })
 }
 
+/* Synchronisation avec le compte en ligne */
+
+/** Vrai pendant qu'un projet reçu remplace celui qui est ouvert : ce n'est pas une modification à enregistrer. */
+let reception = false
+
+/** Range un projet venu d'un autre appareil. S'il est ouvert, il est remplacé à l'écran ; « Annuler » revient à la version d'avant. */
+export async function recevoirProjet(p: ProjetRange) {
+  await ranger(p)
+  const { projetId, projet, passe, selection } = get()
+  if (projetId !== p.id) return
+  const neuf = projetOuvert(p.projet)
+  reception = true
+  try { set({ projet: neuf, passe: [...passe.slice(-99), projet], futur: [], modifie: false, selection: garder(neuf, selection), zone: null }) } finally { reception = false }
+}
+
+/** Garde la version de cet appareil à part. Si le projet est ouvert, on continue dans cette version. */
+export async function separerProjet(id: string) {
+  const p = get().projets.find((x) => x.id === id)
+  if (!p) return
+  const nom = `${p.projet.nom} (autre version)`, copie = nouvelId('p')
+  await ranger({ ...p, id: copie, projet: { ...p.projet, nom } })
+  if (get().projetId !== id) return
+  reception = true
+  try { set({ projetId: copie, projet: { ...get().projet, nom } }) } finally { reception = false }
+}
+
+/** Ajoute ou remplace des meubles de la bibliothèque. */
+export async function rangerMeubles(f: (l: Meuble[]) => Meuble[]) {
+  const liste = f(get().meublesPerso)
+  await ecrireJson('meubles.json', liste)
+  set({ meublesPerso: liste })
+}
+
 async function lireProjets(): Promise<ProjetRange[]> {
   const ids = await pont.listerProjets()
   const lus = await Promise.all(ids.map((id) => lireJson<ProjetRange | null>(cheminProjet(id), null)))
@@ -911,7 +944,7 @@ export async function demarrer() {
   set({ pret: true, catalogue, vehiculesPerso, meublesPerso, projet: projetVide(catalogue[0], completerMateriaux(materiaux)) })
   let t: ReturnType<typeof setTimeout> | undefined
   useEtat.subscribe((e, avant) => {
-    if (e.projet === avant.projet || !e.projetId || e.projetId !== avant.projetId) return
+    if (reception || e.projet === avant.projet || !e.projetId || e.projetId !== avant.projetId) return
     if (!e.modifie) set({ modifie: true })
     clearTimeout(t)
     t = setTimeout(() => void sauverProjet().catch((x) => { console.error(x); dire('Le projet n’a pas pu être enregistré. Vérifie l’espace libre sur ton disque.', true) }), 800)
