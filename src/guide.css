@@ -16,6 +16,9 @@
 .guide-parcours .faite i { background: var(--sapin-clair); color: var(--sapin); }
 .guide-parcours i svg { width: 16px; height: 16px; }
 .guide-fenetre p { font-size: 13px; color: var(--encre2); }
+.guide-tout { display: flex; align-items: center; gap: 16px; }
+.guide-tout p { flex: 1; }
+.guide-tout button { white-space: nowrap; }
 .guide-visite { display: flex; align-items: center; gap: 8px; background: var(--creux); border-radius: 12px; padding: 14px 16px; }
 .guide-visite > div { flex: 1; }
 .guide-visite button { white-space: nowrap; }
