@@ -3,7 +3,7 @@ import { vehiculeExemple } from '../modele/exemple'
 import { completerMateriaux, MATERIAUX_DE_BASE } from '../modele/materiaux'
 import { adaptation, instanceReelle, instancesReelles, JEU_PAROI } from '../modele/adaptation'
 import { deposer, ranger as mettreDansTiroir, rattacher, suivre, tiroirDe, tiroirSous } from '../modele/tiroirs'
-import { dehors, estStore, faceDe, placeDehors, rangerDehors, tailleAdaptee } from '../modele/exterieur'
+import { cotesDe, dehors, faceDe, placeDehors, placeProche, rangerDehors, tailleAdaptee, type CoteVan } from '../modele/exterieur'
 import { controler, hauteurToit, largeurEntre, largeurPour } from '../modele/controles'
 import { bornesTaille, construireMeuble, modele, suivreModele, type Variante } from '../modele/meublesPrets'
 import { banquetteRelevee, glissement, reglerBanquette } from '../modele/banquette'
@@ -303,12 +303,18 @@ export function laisserAir(id: string) {
 export const toutOuvrir = (v: 0 | 1) =>
   ouvrir(Object.fromEntries(get().projet.instances.map((i) => [i.id, Object.fromEntries((i.meuble.ouvertures ?? []).map((o) => [o.id, v]))])))
 
+/** Passe une fenêtre ou un store sur une autre paroi, à la bonne place la plus proche. */
+export function changerCote(id: string, f: CoteVan) {
+  const { projet } = get(), i = projet.instances.find((x) => x.id === id)
+  if (i?.meuble.flanc && faceDe(i) !== f) changerInstance(id, placeProche(i, f, projet))
+}
+
 /** Tourne d'un quart de tour, en gardant le meuble à l'intérieur du véhicule. */
 export function tournerInstance(id: string) {
   const { projet } = get()
   const i = projet.instances.find((x) => x.id === id)
   if (!i) return
-  if (i.meuble.flanc) { changerInstance(id, { rotY: estStore(i.meuble) ? (faceDe(i) === 'droite' ? 90 : 270) : (i.rotY % 270) + 90, pos: [0, i.pos[1], faceDe(i) === 'arriere' ? 0 : i.pos[2]] }); return }
+  if (i.meuble.flanc) { const l = cotesDe(i.meuble); changerCote(id, l[(l.indexOf(faceDe(i) as CoteVan) + 1) % l.length]); return }
   const n = { ...i, rotY: (i.rotY + 90) % 360 }
   changerInstance(id, { rotY: n.rotY, meuble: versPortesArriere(i.meuble, n.rotY), pos: i.dans ? i.pos : aimanter(n, i.pos, projet, false) })
 }
@@ -396,7 +402,7 @@ function placeSousLeCurseur(m: Meuble, projet: Projet, y: number, [x, z]: [numbe
   return { pos: aimanter({ id: '?', meuble: m, pos: [x, y, z], rotY }, [x, y, z], projet, false), rotY }
 }
 
-export function poserMeuble(m: Meuble, ou?: [number, number], sur?: string) {
+export function poserMeuble(m: Meuble, ou?: [number, number], sur?: string, paroi?: { face: CoteVan; hauteur: number }) {
   const { projet } = get()
   const id = nouvelId('i')
   const mod = modele(m.modele)
@@ -423,10 +429,10 @@ export function poserMeuble(m: Meuble, ou?: [number, number], sur?: string) {
     return id
   }
   // Lâché sur un tiroir ouvert, il va dedans.
-  const objet: Instance = { id, meuble: copie, pos: ou ? [ou[0], 0, ou[1]] : [0, 0, 0], rotY: face }, tiroir = ou && !vide && !m.toit ? tiroirSous(projet, objet, objet.pos) : null
+  const objet: Instance = { id, meuble: copie, pos: ou ? [ou[0], 0, ou[1]] : [0, 0, 0], rotY: face }, tiroir = ou && !vide && !m.toit && !m.flanc ? tiroirSous(projet, objet, objet.pos) : null
   const range = tiroir && mettreDansTiroir(projet, objet, tiroir.tiroir, objet.pos.map((x, a) => x - tiroir.ecart[a]) as V3)
   if (typeof range === 'string') ou = undefined
-  const place = vide ? { pos: vide.pos, rotY: vide.rotY } : range && typeof range !== 'string' ? range : m.flanc ? placeDehors(copie, projet, libre, ou) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
+  const place = vide ? { pos: vide.pos, rotY: vide.rotY } : range && typeof range !== 'string' ? range : m.flanc ? placeDehors(copie, projet, libre, ou, paroi && paroi.hauteur - copie.taille[1] / 2, paroi?.face) : ou ? placeSousLeCurseur(copie, projet, y, ou, !!mod?.auCentre, face) : placeLibre(copie, projet, y, !!mod?.auCentre, face, mod?.sortieArriere)
   // Un appareil à compresseur garde d'emblée la place pour l'air derrière lui.
   place.pos = degager(projet, { ...objet, ...place }) ?? place.pos
   modifierProjet((p) => { const q = avecMateriaux(p, m); return { ...q, instances: [...q.instances, { id, meuble: versPortesArriere(copie, place.rotY), ...place }] } })

@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import { instanceReelle } from '../modele/adaptation'
 import { espacesAir, zoneAir } from '../modele/aeration'
 import { AIMANT, boiteInstance, coller, collerAngle, collerHauteur, collerTaille, croise, placeApres, proportions, voisinsDe, type Boite, type Repere } from '../modele/aimants'
-import { boitesPassages, largeurA, largeurPour, matriceInstance, niveaux, pencheA, reculA } from '../modele/controles'
-import { dehors, faceDe, rangerDehors } from '../modele/exterieur'
+import { boitesPassages, hauteurToit, largeurA, largeurPour, matriceInstance, niveaux, pencheA, reculA } from '../modele/controles'
+import { portesDe } from '../modele/passages'
+import { angleDe, cotesDe, decoupeDe, dehors, faceDe, rangerDehors, type CoteVan } from '../modele/exterieur'
 import { decorDe, hauteurAssise, hauteurPose, reposer, verifier, type Decor } from '../modele/personnage'
 import { cadrer, boites } from '../modele/photos'
 import { zonesVues, type ZoneVue } from '../modele/bloc'
@@ -54,6 +55,9 @@ const MUETS: Rappels = {
   selection() {}, zone() {}, deplacer() {}, deplacerPersonnage() {}, absent() {}, tourner() {}, redimensionner: (meuble) => ({ meuble, butee: null }), appliquerTaille() {}, ouvrir() {}, parois() {}, portes() {}, basculerPorte() {}, basculer() {},
 }
 
+/** Place laissée au montant arrière et aux feux sur un flanc, en mm. */
+const MONTANT = 90
+
 export class SceneAmenagement {
   readonly vue: Vue3D
   readonly metre: Metre
@@ -77,7 +81,7 @@ export class SceneAmenagement {
   /** Faces du meuble tenu qui viennent de se coller à quelque chose. */
   private colles = new THREE.Group()
   private geste: Geste = 'deplacer'
-  private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; depart: V3; pos: V3; bouge: boolean } | null = null
+  private glisse: { id: string; plan: THREE.Plane; ecart: THREE.Vector3; depart: V3; pos: V3; bouge: boolean; face?: CoteVan } | null = null
   private clic: { x: number; y: number; id: string | null; piece?: string; zone?: ZoneVue | null } | null = null
   /** Façade de bloc choisie, et celle que la souris survole. */
   private zone: { instance: string; face: FaceBloc; id: string } | null = null
@@ -232,7 +236,7 @@ export class SceneAmenagement {
     const p = this.choix ?? (this.interieur ? new Set<Paroi>() : paroisGenantes(this.vue.camera, centre))
     // On ne travaille pas sur une fenêtre dont la paroi vient de disparaître.
     const choisi = !this.choix && this.projet?.instances.find((i) => i.id === this.selection && dehors(i.meuble))
-    if (choisi) (p as Set<Paroi>).delete(faceDe(choisi))
+    if (choisi) (p as Set<Paroi>).delete(this.glisse?.face ?? faceDe(choisi))
     const cle = [...p].join()
     if (cle === this.retirees) return
     this.retirees = cle
@@ -691,6 +695,8 @@ export class SceneAmenagement {
     if (!g || !this.projet) return
     if (!g.bouge && this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) return
     if (!g.bouge) { g.bouge = true; if (this.selection !== g.id) this.rappels.selection(g.id) }
+    const flanc = !e.shiftKey && this.projet.instances.find((x) => x.id === g.id && x.meuble.flanc)
+    if (flanc) this.changerFace(flanc, g, e)
     const p = this.vue.rayon(e).ray.intersectPlane(g.plan, new THREE.Vector3())
     if (!p) return
     p.add(g.ecart)
@@ -705,7 +711,36 @@ export class SceneAmenagement {
     const q = this.projet.personnages?.find((x) => x.id === g.id)
     if (q) { this.glisserPersonnage(q, g, p); return }
     const i = this.projet.instances.find((x) => x.id === g.id)
-    if (i) g.pos = this.mener(i, p.toArray() as V3, axes, e.altKey)
+    if (i) g.pos = this.mener(g.face ? { ...i, rotY: angleDe(g.face), pos: g.depart } : i, p.toArray() as V3, axes, e.altKey)
+  }
+
+  /** Paroi du van sous le pointeur, et le point visé. `garder` : paroi qu'on ne quitte qu'en sortant de son contour. */
+  private faceSous(e: MouseEvent, faces: CoteVan[], garder?: CoteVan): { face: CoteVan; point: THREE.Vector3 } | null {
+    const v = this.projet!.vehicule, { dimensions: d, chargement: c } = v, haut = hauteurToit(v), { ray } = this.vue.rayon(e)
+    const l = faces.filter((f) => f === garder || !this.choix?.has(f)).flatMap((face) => {
+      const n = face === 'arriere' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(face === 'gauche' ? 1 : -1, 0, 0)
+      const loin = face === 'arriere' ? d.longueur / 2 + c.position.z : d.largeur / 2 + (face === 'gauche' ? -1 : 1) * c.position.x
+      const point = ray.intersectPlane(new THREE.Plane(n, -loin), new THREE.Vector3())
+      if (!point || point.y < 0 || point.y > haut || (face === 'arriere' ? Math.abs(point.x) > d.largeur / 2 : point.z < -d.longueur / 2 - c.position.z || point.z > c.longueur / 2)) return []
+      // Le dos d'une paroi ne se voit que si une autre a été retirée.
+      if (face !== garder && ray.direction.dot(n) > 0 && !this.retireesVues.size) return []
+      return [{ face, point, retiree: this.retireesVues.has(face), distance: point.distanceTo(ray.origin) }]
+    })
+    l.sort((a, b) => a.distance - b.distance)
+    // La première paroi en place arrête le regard ; à travers une paroi retirée, on vise celle qui se voit derrière.
+    return l.find((x) => x.face === garder) ?? l.find((x) => !x.retiree) ?? l[0] ?? null
+  }
+
+  /** Une fenêtre tirée hors de sa paroi passe sur celle que vise la souris. */
+  private changerFace(i: Instance, g: NonNullable<SceneAmenagement['glisse']>, e: PointerEvent) {
+    const avant = g.face ?? (faceDe(i) as CoteVan), s = this.faceSous(e, cotesDe(i.meuble), avant)
+    if (!s || s.face === avant) return
+    g.face = s.face
+    const x = this.ranger({ ...i, rotY: angleDe(s.face), pos: [s.point.x, s.point.y - i.meuble.taille[1] / 2, s.point.z] })
+    g.depart = g.pos = x.pos
+    g.plan = new THREE.Plane().setFromNormalAndCoplanarPoint(s.face === 'arriere' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), s.point)
+    g.ecart = new THREE.Vector3(0, -i.meuble.taille[1] / 2, 0)
+    this.retirees = '?'
   }
   private enFlanc(id: string) { return !!this.projet?.instances.find((x) => x.id === id)?.meuble.flanc }
 
@@ -777,7 +812,12 @@ export class SceneAmenagement {
   /** Une fenêtre ou un store glisse dans le plan de sa paroi, et s'aligne sur les autres. */
   private glisserFlanc(i: Instance, p: THREE.Vector3, libre: boolean): V3 {
     const f = faceDe(i), k = f === 'arriere' ? 0 : 2, [L, H] = i.meuble.taille, r: V3 = [i.pos[0], p.y, i.pos[2]]
-    r[k] = p.getComponent(k)
+    // La découpe reste dans la zone de chargement, et le cadre devant le montant arrière et les feux (65 à 85 mm relevés sur les modèles).
+    const trou = decoupeDe(i.meuble), v = this.projet!.vehicule, porteArriere = portesDe(v)?.arriere
+    const bord = trou ? Math.max(0, ((f === 'arriere' ? porteArriere?.largeur ?? v.chargement.largeur : v.chargement.longueur) - trou.l) / 2) : Infinity
+    const fond = trou && f !== 'arriere' ? Math.min(bord, L / 2 + MONTANT - v.chargement.longueur / 2) : -bord
+    const borner = (x: number) => Math.max(fond, Math.min(bord, x))
+    r[k] = borner(p.getComponent(k))
     if (libre) return r.map(Math.round) as V3
     const coller = (x: number, demi: number, cibles: { centre: number; demi: number }[]) => {
       let mieux = AIMANT / 2, val = Math.round(x / 10) * 10
@@ -786,7 +826,11 @@ export class SceneAmenagement {
     }
     const autres = this.projet!.instances.filter((x) => x.id !== i.id && x.meuble.flanc && x.meuble.modele === i.meuble.modele)
     r[1] = coller(r[1] + H / 2, H / 2, autres.map((x) => ({ centre: x.pos[1] + x.meuble.taille[1] / 2, demi: x.meuble.taille[1] / 2 }))) - H / 2
-    r[k] = coller(r[k], L / 2, autres.filter((x) => faceDe(x) === 'arriere' === (f === 'arriere')).map((x) => ({ centre: x.pos[k], demi: x.meuble.taille[0] / 2 })))
+    // À l'arrière, le milieu de chaque porte attire la fenêtre.
+    const porte = f === 'arriere' && porteArriere
+    const milieux = porte ? (porte.hayon ? [0] : [-porte.largeur / 4, porte.largeur / 4]).map((centre) => ({ centre, demi: L / 2 })) : []
+    r[k] = coller(r[k], L / 2, [...milieux, ...autres.filter((x) => faceDe(x) === 'arriere' === (f === 'arriere')).map((x) => ({ centre: x.pos[k], demi: x.meuble.taille[0] / 2 }))])
+    r[k] = borner(r[k])
     return r
   }
 
@@ -829,7 +873,8 @@ export class SceneAmenagement {
     const g = this.glisse
     this.glisse = null
     this.vue.orbite.enabled = true
-    if (g?.bouge) this.poser(() => (this.gens.has(g.id) ? this.rappels.deplacerPersonnage : this.rappels.deplacer)(g.id, g.pos))
+    if (g?.bouge && g.face) { const rotY = angleDe(g.face); this.poser(() => this.rappels.tourner(g.id, rotY, g.pos)) }
+    else if (g?.bouge) this.poser(() => (this.gens.has(g.id) ? this.rappels.deplacerPersonnage : this.rappels.deplacer)(g.id, g.pos))
     else if (this.clic && Math.hypot(e.clientX - this.clic.x, e.clientY - this.clic.y) < 4) {
       const { id, piece, zone } = this.clic
       if (id && zone) {
@@ -906,6 +951,12 @@ export class SceneAmenagement {
     this.montrerColles({ min: [0, 0, 0], max: [0, 0, 0] }, [])
     appliquer()
     this.vue.demander()
+  }
+
+  /** Paroi visée en déposant une fenêtre ou un store depuis la bibliothèque. */
+  paroiSous(e: DragEvent, m: Meuble): { ou: [number, number]; face: CoteVan; hauteur: number } | null {
+    const s = this.projet && !this.interieur ? this.faceSous(e, cotesDe(m)) : null
+    return s && { ou: [s.point.x, s.point.z], face: s.face, hauteur: s.point.y }
   }
 
   /** Point du plancher, ou du tiroir ouvert, sous le pointeur, pour déposer un meuble depuis la bibliothèque. */
